@@ -651,6 +651,35 @@ estimated, any other box trusted. `enqueue_pdf_files(pdf_dpi=…, auto_dpi=…)`
 takes the per-file measurements (`StartupChoice.pdf_dpi`); the headless
 commands print one line per PDF (see [cli.md](cli.md#scanned-pdfs-the-input-dpi)).
 
+## Measuring a scanned PDF in the New-project page
+
+Dropping PDFs in the New-project page (`StartupWindow._on_files_changed`)
+runs `analyse_pdf` on each; the **scanned** ones open the measuring step,
+`aglaia/gui/PdfDpiDialog.py` (#218). Born-digital PDFs skip it — their box is
+real — and so do images, which keep the "Input DPI (images only)" spin.
+
+The dialog sets the true DPI `D` of each file's page images, one value per
+file, with **Same resolution for all files** (on by default) when several are
+dropped. Three tabs:
+
+- **Manual** — type the DPI; prefilled with the box value.
+- **On-screen line** — a page at fit-to-view on `CalibrationDialogs._LineMeasureLabel`,
+  with Previous / Next. It opens on the page the automatic estimate starts
+  from (`pdf_dpi.first_qualifying_page`: the middle page, or the nearest one
+  with a full text block). The user clicks two points on a known length and
+  types it in mm; `line_dpi` divides the drawn length by the preview scale
+  (preview px per native px), so `D = px_native / (mm / 25.4)` whatever the
+  zoom and the page.
+- **Automatic** — the x-height estimate with its confidence; the tab selected
+  when the box is suspicious.
+
+Below the tabs the dialog shows the resulting DPI, the page size it implies in
+cm, and the box value it replaces. **OK** stores the values in
+`StartupChoice.pdf_dpi` (str(path) → D), which `app.py` hands to
+`enqueue_pdf_files(pdf_dpi=…)`. **Cancel** keeps the files and the box value
+(also written to `pdf_dpi`, so nothing is estimated behind the user's back),
+and the page shows a warning with a **Measure…** button to reopen the step.
+
 ## Estimating a scanned PDF's DPI
 
 `aglaia/workers/pdf_dpi.py` guesses the true density of a scanned page from

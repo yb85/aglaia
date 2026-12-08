@@ -65,6 +65,7 @@ from aglaia.gui.colors import (
     COLOR_PRIMARY_BG_SOFT,
     COLOR_PRIMARY_BORDER,
     COLOR_PRIMARY_BORDER_STRONG,
+    COLOR_WARNING,
     active_palette_name,
 )
 
@@ -928,11 +929,26 @@ class StartupWindow(QDialog):
         self._files_dpi_spin.setSuffix(" dpi")
         self._files_dpi_spin.setValue(120.0)
         self._files_dpi_spin.setToolTip(self.tr(
-            "Assumed resolution for imported images. PDFs ignore this — "
-            "each page's DPI is estimated from its paper size."))
+            "Assumed resolution for imported images. Scanned PDFs are "
+            "measured when you drop them."))
         dpi_row.addWidget(self._files_dpi_spin)
         dpi_row.addStretch(1)
         files_v.addLayout(dpi_row)
+
+        # Scanned PDFs: the measured DPI, or a warning when it was skipped.
+        pdf_row = QHBoxLayout()
+        pdf_row.setSpacing(8)
+        self._pdf_dpi_lbl = QLabel()
+        self._pdf_dpi_lbl.setWordWrap(True)
+        pdf_row.addWidget(self._pdf_dpi_lbl, 1)
+        self._pdf_measure_btn = QPushButton(self.tr("Measure…"))
+        self._pdf_measure_btn.clicked.connect(self._measure_pdfs)
+        pdf_row.addWidget(self._pdf_measure_btn)
+        files_v.addLayout(pdf_row)
+        self._pdf_dpi: dict[str, Optional[float]] = {}
+        self._pdf_scales: dict = {}
+        self._set_pdf_status(None)
+        self._drop_zone.files_changed.connect(self._on_files_changed)
 
         self._src_group.add_card(
             "files", self.tr("From files"),
@@ -1094,10 +1110,68 @@ class StartupWindow(QDialog):
             choice.mode = self.MODE_PDF if kind == "pdf" else self.MODE_IMAGES
             choice.input_files = list(files)
             choice.input_dpi = float(self._files_dpi_spin.value())
+            if kind == "pdf":
+                choice.pdf_dpi = dict(self._pdf_dpi)
 
         self._remember_parent("default", str(parent))
         self._choice = choice
         self.accept()
+
+    # ── scanned PDFs: measuring step (#218) ───────────────────────────
+    def _on_files_changed(self) -> None:
+        """New selection: measure the scanned PDFs in it. Born-digital PDFs
+        (box trusted) and images skip the step."""
+        from aglaia.workers.pdf_extract import analyse_pdf
+        self._pdf_dpi = {}
+        self._pdf_scales = {}
+        if self._drop_zone.kind() == "pdf":
+            for p in self._drop_zone.files():
+                try:
+                    sc = analyse_pdf(p)
+                except Exception:  # noqa: BLE001 — unreadable: import reports it
+                    continue
+                if sc.scanned:
+                    self._pdf_scales[str(p)] = sc
+        self._set_pdf_status(None)
+        if self._pdf_scales:
+            self._measure_pdfs()
+
+    def _measure_pdfs(self) -> None:
+        if not self._pdf_scales:
+            return
+        from aglaia.gui import PdfDpiDialog as _dlg_mod
+        paths = [Path(p) for p in self._pdf_scales]
+        dlg = _dlg_mod.PdfDpiDialog(paths, self, scales=self._pdf_scales)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            self._pdf_dpi = dlg.results()
+            self._set_pdf_status("measured")
+        else:
+            # Cancel keeps the files and the value the page box gives — said
+            # in the open, because that value is often a placeholder.
+            self._pdf_dpi = {p: float(sc.native_box_dpi)
+                             for p, sc in self._pdf_scales.items()}
+            self._set_pdf_status("box")
+
+    def _set_pdf_status(self, state: Optional[str]) -> None:
+        """None = nothing to say; "measured" / "box" after the step."""
+        show = state is not None and bool(self._pdf_scales)
+        self._pdf_dpi_lbl.setVisible(show)
+        self._pdf_measure_btn.setVisible(show)
+        if not show:
+            return
+        vals = sorted({round(v) for v in self._pdf_dpi.values() if v})
+        shown = ", ".join(f"{v:.0f}" for v in vals) or "—"
+        if state == "measured":
+            self._pdf_dpi_lbl.setStyleSheet(
+                f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
+            self._pdf_dpi_lbl.setText(self.tr(
+                "Scanned PDF resolution: {dpi} dpi").format(dpi=shown))
+        else:
+            self._pdf_dpi_lbl.setStyleSheet(
+                f"color: {COLOR_WARNING}; font-size: 11px;")
+            self._pdf_dpi_lbl.setText(self.tr(
+                "Resolution not measured: using {dpi} dpi from the page size "
+                "in the file, which may be wrong.").format(dpi=shown))
 
     def _warn(self, msg: str):
         QMessageBox.warning(self, self.tr("Incomplete selection"), msg)
