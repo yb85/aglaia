@@ -10,7 +10,7 @@ Single SQLite file per project: `<workspace>/<slug>.agl`.
 aglaia/storage/
   __init__.py          re-exports
   db.py                open_db / ensure_schema / PRAGMAs
-  schema/0001_initial.sql … 0014_mistral_batch_outputs.sql  (applied in order)
+  schema/0001_initial.sql … 0015_scan_source_scale.sql  (applied in order)
   repo.py              ProjectRepo / PipelineRepo / CalibrationRepo /
                        ImageRepo / ThumbRepo / ScanRepo / NodeRepo /
                        BranchRepo / StepOverrideRepo /
@@ -28,7 +28,7 @@ aglaia/storage/
 | `calibrations` | Frozen camera-calibration snapshots. Active row is current. |
 | `images` | Encoded JPG/PNG blob + width/height/dpi/type. sha256-deduped. |
 | `thumbs` | Per-image rasterized thumbnail (one per `max_dim`, e.g. 256). |
-| `scans` | One row per capture root (webcam frame or PDF page). Soft-delete via `deleted_at`. |
+| `scans` | One row per capture root (webcam frame or PDF page). Soft-delete via `deleted_at`. `source_scale` (0015) is a scanned PDF's scale factor `k` = true DPI ÷ box density of its page images; NULL = 1 (born-digital PDF, capture, image). `rerender_pdf_sources` reads it (#217). |
 | `nodes` | One row per pipeline-step output. Self-FK forms a tree. |
 | `branches` | One row per terminal branch. `chosen_node_id` (the export node) now always tracks `terminal_node_id` — per-page output is shaped by `step_overrides`, not by moving the chosen node. Soft-delete via `trashed_at`. |
 | `step_overrides` | Per-page-layout processor disable. A row `(scan_id, branch_path, step_idx, disabled)` makes the chain bypass that step for that layout. |

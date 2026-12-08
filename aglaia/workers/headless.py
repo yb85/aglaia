@@ -31,6 +31,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from typing import Optional
 
 import numpy as np
 from PIL import Image
@@ -48,6 +49,7 @@ from aglaia.workers.ImportHelpers import (
     catchup_active_scans,
     enqueue_image_files,
     enqueue_pdf_files,
+    resolve_pdf_decisions,
 )
 from aglaia.workers.PDFprocessor import OcrLayerError, create_pdf_from_db
 from aglaia.workers.md_export import write_markdown
@@ -839,6 +841,7 @@ def _ingest_one(
     *,
     source: str,
     source_ref: str,
+    source_scale: Optional[float] = None,
 ) -> None:
     """Persist a raw page + a single branch (chosen node = the raw image)."""
     scan_id, root_node_id, _fs, _idx, _img = _persist_raw(
@@ -849,6 +852,7 @@ def _ingest_one(
         dpi,
         source=source,
         source_ref=source_ref,
+        source_scale=source_scale,
     )
     conn = open_db(db_path)  # autocommit (isolation_level=None)
     try:
@@ -884,11 +888,13 @@ def _ingest_images_no_chain(
 
 
 def _ingest_pdfs_no_chain(
-    db_path: str, pv_id: int, slug: str, pdf_paths, *, render_dpi: float
+    db_path: str, pv_id: int, slug: str, pdf_paths, *, render_dpi: float,
+    decisions: Optional[dict] = None,
 ) -> int:
-    from aglaia.workers.pdf_extract import open_pdf, render_page
+    from aglaia.workers.pdf_extract import iter_pdf_pages, open_pdf
 
     pdfs = sorted(pdf_paths, key=lambda p: Path(p).name.lower())
+    decisions = decisions or {}
     n = 0
     for pdf in pdfs:
         try:
@@ -897,21 +903,69 @@ def _ingest_pdfs_no_chain(
             print(f"  ! skipped (cannot open): {pdf} ({e})", file=sys.stderr)
             continue
         try:
-            for pno in range(len(doc)):
-                arr = render_page(doc, pno, render_dpi)
+            for pno, arr, dpi, k in iter_pdf_pages(
+                    doc, decisions.get(str(pdf)), render_dpi=render_dpi):
                 _ingest_one(
                     db_path,
                     pv_id,
                     slug,
                     arr,
-                    render_dpi,
+                    dpi,
                     source="pdf",
                     source_ref=f"{pdf}#{pno + 1}",
+                    source_scale=k,
                 )
                 n += 1
         finally:
             doc.close()
     return n
+
+
+def _pdf_decisions(cfg: CliConfig) -> dict:
+    """The scale-model decision per input PDF (#217), printed one line each:
+    the DPI chosen, how (given / estimated / page box) and the implied page
+    size. `--input-dpi N` is the true DPI of the page images; `auto` (or a
+    suspicious box with nothing given) uses the x-height estimate."""
+    given = None if cfg.input_dpi_auto else cfg.input_dpi
+    decisions = resolve_pdf_decisions(
+        cfg.inputs,
+        pdf_dpi={str(p): given for p in cfg.inputs} if given else None,
+        auto=cfg.input_dpi_auto)
+    for p in sorted(cfg.inputs, key=lambda p: Path(p).name.lower()):
+        d = decisions.get(str(p))
+        if d is None:
+            continue
+        print(d.describe())
+        if d.warning:
+            print(f"  ! {Path(p).name}: {d.warning}", file=sys.stderr)
+    return decisions
+
+
+def _image_default_dpi(cfg: CliConfig) -> float:
+    """DPI for images with no embedded DPI: `--input-dpi N`, or with `auto`
+    the x-height estimate over the images (middle-out, median), else 120."""
+    if not cfg.input_dpi_auto:
+        return float(cfg.input_dpi) if cfg.input_dpi else 120.0
+    import cv2
+
+    from aglaia.workers.pdf_dpi import estimate_pages
+
+    paths = sorted(cfg.inputs, key=lambda p: Path(p).name.lower())
+
+    def _load(i: int):
+        arr = cv2.imread(str(paths[i]), cv2.IMREAD_GRAYSCALE)
+        if arr is None:
+            raise ValueError("unreadable")
+        return arr
+
+    est = estimate_pages(len(paths), _load)
+    if est is None:
+        print("  ! no body text found to estimate the DPI; using 120 dpi",
+              file=sys.stderr)
+        return 120.0
+    print(f"  images: {est.dpi:.0f} dpi (estimated, confidence "
+          f"{est.confidence:.2f})")
+    return float(est.dpi)
 
 
 def run_ocr_only(cfg: CliConfig) -> int:
@@ -964,17 +1018,19 @@ def run_ocr_only(cfg: CliConfig) -> int:
                 pv_id,
                 slug,
                 cfg.inputs,
-                default_dpi=float(cfg.input_dpi) if cfg.input_dpi else 120.0,
+                default_dpi=_image_default_dpi(cfg),
                 force_dpi=cfg.input_dpi_force,
             )
         else:  # pdfs
             print(f"Ingesting {len(cfg.inputs)} PDF(s) (no processing)…")
+            decisions = _pdf_decisions(cfg)
             n = _ingest_pdfs_no_chain(
                 str(project_file),
                 pv_id,
                 slug,
                 cfg.inputs,
                 render_dpi=float(cfg.input_dpi) if cfg.input_dpi else 200.0,
+                decisions=decisions,
             )
         if n == 0:
             print("No pages ingested.", file=sys.stderr)
@@ -1120,6 +1176,7 @@ def run(cfg: CliConfig) -> int:
                 chain=chain,
                 pdf_paths=cfg.inputs,
                 render_dpi=float(cfg.input_dpi) if cfg.input_dpi else 200.0,
+                decisions=_pdf_decisions(cfg),
                 log_queue=log_queue,
             )
         elif cfg.source == "images":
@@ -1130,7 +1187,7 @@ def run(cfg: CliConfig) -> int:
                 slug=slug,
                 chain=chain,
                 image_paths=cfg.inputs,
-                default_dpi=float(cfg.input_dpi) if cfg.input_dpi else 120.0,
+                default_dpi=_image_default_dpi(cfg),
                 force_dpi=cfg.input_dpi_force,
                 log_queue=log_queue,
             )

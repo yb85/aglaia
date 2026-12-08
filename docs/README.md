@@ -17,7 +17,7 @@ Detailed docs for the Aglaïa project. Start at the project root `CLAUDE.md` for
 | [configuration.md](./configuration.md) | Config layers (defaults / YAML / CLI), `args.options` shape, path resolution |
 | [ui-writing.md](./ui-writing.md) | **Writing for the user** — the UI/log register split, measured length budgets, error slots, case & punctuation, the do-not-write list |
 | [development.md](./development.md) | Env setup, module map, multiprocessing constraints, adding processors, conventions |
-| [storage.md](./storage.md) | SQLite schema (migrations 0001–0014): tables, branches, per-page `manual_overrides`, the stored raw Mistral output, query cookbook |
+| [storage.md](./storage.md) | SQLite schema (migrations 0001–0015): tables, branches, per-page `manual_overrides`, the stored raw Mistral output, query cookbook |
 | [ocr.md](./ocr.md) | OCR engine interface + registry, bundled engines (Apple Vision / Apple Document, Surya, GLM-OCR, Unlimited, Mistral cloud), Mistral batch and its stored raw output, shared DPI / confidence knobs, cloud key storage |
 | [export.md](./export.md) | PDF export (JBIG2 / G4 bitonal, JPEG colour, invisible OCR text layer that fails loudly when it cannot be written), the **OCR textpack** for corpus, Markdown pointer, visibility filtering |
 | [destinations.md](./destinations.md) | Sending an export somewhere — the `destinations` plugin kind, the `Destination` contract, and the ones in the registry (folder, calibre, Kindle, corpus) |

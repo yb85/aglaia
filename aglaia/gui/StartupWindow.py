@@ -92,8 +92,14 @@ class StartupChoice:
     input_files: list[Path] = field(default_factory=list)
     camera_index: Optional[int] = None
     pipeline_yaml: str = ""
-    # File imports: assumed DPI for images / render DPI for PDFs.
+    # File imports: assumed DPI for images / render DPI for born-digital PDFs.
     input_dpi: Optional[float] = None
+    # Scanned PDFs (#217): true DPI of each file's page images, keyed by
+    # str(path). A file absent (or None) is decided at ingest: the x-height
+    # estimate for a suspicious box, the box otherwise.
+    pdf_dpi: dict[str, Optional[float]] = field(default_factory=dict)
+    # Estimate every scanned PDF (`--input-dpi auto`).
+    pdf_dpi_auto: bool = False
 
 
 # ── recent / new card ──────────────────────────────────────────────────

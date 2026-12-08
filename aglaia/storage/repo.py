@@ -308,23 +308,26 @@ class ScanRepo:
 
     def create(self, source: str, pipeline_version_id: int, *,
                source_ref: Optional[str] = None, transform: Optional[str] = None,
-               capture_dpi: Optional[float] = None, calibration_id: Optional[int] = None) -> int:
+               capture_dpi: Optional[float] = None, calibration_id: Optional[int] = None,
+               source_scale: Optional[float] = None) -> int:
         """
         Race-safe scan insert. idx is computed inline by the database, so two
         concurrent writers (different connections, WAL mode) cannot land on
         the same idx and trip the UNIQUE constraint. page_order is seeded
         from MAX + 1.0 — `reorder` then assigns the mean of neighbours when
         the user drags a card, so siblings never need a rewrite.
+        `source_scale` is the PDF scale factor k (#217); None means 1.
         """
         cur = execute_write(
             self.conn,
             "INSERT INTO scans (idx, source, source_ref, transform, capture_dpi, "
-            "calibration_id, pipeline_version_id, created_at, page_order) "
+            "calibration_id, pipeline_version_id, created_at, page_order, "
+            "source_scale) "
             "VALUES ((SELECT COALESCE(MAX(idx), 0) + 1 FROM scans), "
             "?, ?, ?, ?, ?, ?, ?, "
-            "(SELECT COALESCE(MAX(page_order), 0) + 1.0 FROM scans))",
+            "(SELECT COALESCE(MAX(page_order), 0) + 1.0 FROM scans), ?)",
             (source, source_ref, transform, capture_dpi, calibration_id,
-             pipeline_version_id, _now()),
+             pipeline_version_id, _now(), source_scale),
         )
         return cur.lastrowid
 

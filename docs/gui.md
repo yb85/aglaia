@@ -619,6 +619,38 @@ and relabelling is the whole fix. A source file that has moved is named in the
 Log tab and counted in a dialog, because its number changed and its pixels did
 not.
 
+**Scanned PDFs (#217).** A page that carries a scan (an image covering at
+least half its box) keeps its native pixels: the new number is the true DPI of
+that image, so the page renders again at its native box density, is stamped
+with the new DPI, and `scans.source_scale` becomes `dpi ÷ native density`. A
+page with no scan renders at box density `dpi ÷ k` with the stored `k` (NULL =
+1: born-digital, as before).
+
+## Importing a PDF: the scale model
+
+A scanned PDF places each page image in a page box whose size often comes from
+a producer default (72 or 96 points per pixel) when the scanner wrote none, so
+the box says nothing physical: a 3 000 px scan becomes a 104 cm page.
+`aglaia/workers/pdf_extract.py` therefore separates three things (#217):
+
+- **native image** — per page, the largest image object (`native_image`, from
+  pypdfium2 page objects: pixel size ÷ displayed size from the object's quad
+  points gives the native box density `n_box`). A page with no image covering
+  half its box is **born-digital**: its box is real and it renders at the
+  requested density, exactly as before.
+- **true DPI** `D` of the native image, per file (`decide_pdf_dpi`): given by
+  the user (`--input-dpi N`), estimated from the text x-height (below), or read
+  from the box. `k = D ÷ n_box`.
+- **render**: each page at its native box density (every native pixel, no
+  up-sampling), stamped `k × n_box` = `D`; `k` is stored per scan
+  (`scans.source_scale`).
+
+A box is **suspicious** when its native density is 72 or 96 (±1) or the page
+it implies is under 7 cm or over 45 cm; a suspicious box with nothing given is
+estimated, any other box trusted. `enqueue_pdf_files(pdf_dpi=…, auto_dpi=…)`
+takes the per-file measurements (`StartupChoice.pdf_dpi`); the headless
+commands print one line per PDF (see [cli.md](cli.md#scanned-pdfs-the-input-dpi)).
+
 ## Estimating a scanned PDF's DPI
 
 `aglaia/workers/pdf_dpi.py` guesses the true density of a scanned page from

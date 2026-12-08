@@ -28,7 +28,7 @@ def run(
     send_to: Annotated[Optional[str], typer.Option("--send-to", help="After exporting, hand the files to these export plugins: '+'-joined slugs, e.g. 'send-to-kindle+send-to-corpus'. `aglaia list destinations` shows what is installed.")] = None,
     project_name: Annotated[Optional[str], typer.Option("--project-name", help="Name for a new project (default: from the input filename).")] = None,
     parent_dir: Annotated[Optional[Path], typer.Option("--parent-dir", help="Parent folder for a new project.")] = None,
-    input_dpi: Annotated[Optional[str], typer.Option("--input-dpi", metavar="[force:]N", help="Input DPI for imported images; 'force:N' overrides every input.")] = None,
+    input_dpi: Annotated[Optional[str], typer.Option("--input-dpi", metavar="N|force:N|auto", help="Images: DPI for files with none embedded ('force:N' overrides every input). PDFs: the true DPI of the scanned page images. 'auto' estimates it from the text size. Default for a PDF: estimated when its page size looks like a placeholder, else read from the page size.")] = None,
     check_ocr: Annotated[bool, typer.Option("--check-ocr", help="Poll + import pending Mistral batch OCR jobs for the project, then exit.")] = False,
 ) -> None:
     """Run the full pipeline headlessly (no Qt). `run` is always headless — there

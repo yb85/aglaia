@@ -89,11 +89,12 @@ def ocr_config(
         _parse_input_dpi,
     )
 
-    dpi, dpi_force = _parse_input_dpi(input_dpi)
+    dpi, dpi_force, dpi_auto = _parse_input_dpi(input_dpi)
     cfg = CliConfig(
         paths=[Path(p).expanduser() for p in paths],
         input_dpi=dpi,
         input_dpi_force=dpi_force,
+        input_dpi_auto=dpi_auto,
         exports=_parse_export_arg(export),
         md_refine=md_refine,
         send_to=[t for t in (send_to or '').split('+') if t.strip()],
@@ -130,7 +131,7 @@ def run_config(
         _parse_input_dpi,
     )
 
-    dpi, dpi_force = _parse_input_dpi(input_dpi)
+    dpi, dpi_force, dpi_auto = _parse_input_dpi(input_dpi)
     cfg = CliConfig(
         paths=[Path(p).expanduser() for p in paths],
         pipeline=pipeline,
@@ -138,6 +139,7 @@ def run_config(
         force_proc=force_proc,
         input_dpi=dpi,
         input_dpi_force=dpi_force,
+        input_dpi_auto=dpi_auto,
         exports=_parse_export_arg(export),
         md_refine=md_refine,
         send_to=[t for t in (send_to or '').split('+') if t.strip()],
