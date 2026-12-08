@@ -78,7 +78,7 @@ new project.
 | `--md-refine BACKEND` | On-device LLM backend for Markdown cleanup, e.g. `apple_fm`. |
 | `--project-name NAME` | Name for a new project (default: from the input filename). |
 | `--parent-dir DIR` | Parent folder for a new project. |
-| `--input-dpi [force:]N` | Input DPI for imported images; `force:N` overrides every input. |
+| `--input-dpi [force:]N` | Input DPI for imported images (`force:N` overrides every input), and the render DPI for imported PDF pages (default 200). |
 | `--check-ocr` | Poll + import pending Mistral batch OCR jobs for the project (the raw output JSONL is stored in the `.agl`; jobs imported without it are backfilled), then exit. |
 | `--send-to SLUG[+SLUG…]` | After the exports, hand the written files to these export plugins (`aglaia list destinations` shows what is installed). Each plugin gets every file whose format it accepts. A plugin that is missing or unconfigured **fails the run** and names the fix (`aglaia plugins install …` / `aglaia plugins config …`): a batch that "succeeded" without sending is the expensive kind of success. |
 | shared | `-p/--pipeline`, `--workers`, `--force-proc`. |
@@ -133,6 +133,12 @@ aglaia ocr ~/scans/clean.pdf --project-name clean --export pdf:g4+md
 # OCR a folder of page images with a specific engine + language
 aglaia ocr ~/pages/*.png --ocr surya --ocr-lang fr-FR --export md
 ```
+
+**Exit status** (`run` and `ocr`): non-zero when OCR left any page pending —
+a page whose engine failed, or one a whole-document engine (Cloud OCR) dropped
+because the upload went over the provider's cap (`meta.truncated`). Those pages
+are recorded failed, not done, so running OCR again continues them; the run
+prints how many came back. Exports still run on what did.
 
 When to use `ocr` vs `run`: reach for `run` when the photos need straightening,
 page-splitting, or binarizing; reach for `ocr` when the input is already a clean

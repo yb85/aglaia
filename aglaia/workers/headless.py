@@ -207,7 +207,20 @@ def _run_ocr(
                 return 1
             req_s = time.perf_counter() - _t0
             done = 0
+            truncated = 0
             for (run_id, _sid, _bp), result in zip(handles, results):
+                # Same rule as the GUI's OcrWorker: a page the provider cut
+                # off (`meta.truncated`, upload over its cap) is failed, not
+                # finished, so it stays "needing OCR" and a re-run picks it up.
+                rmeta = result.get("meta") or {}
+                if rmeta.get("truncated"):
+                    truncated += 1
+                    ocr.fail(
+                        run_id,
+                        "truncated: " + str(rmeta.get("reason", "over provider limit"))
+                        + " — run OCR again to continue",
+                    )
+                    continue
                 try:
                     ocr.finish(run_id, result)
                     done += 1
@@ -219,7 +232,17 @@ def _run_ocr(
                 f"one whole-document request) + {load_s:.1f}s model load",
                 flush=True,
             )
-            return 0 if done > 0 else 1
+            total = len(handles)
+            if truncated:
+                print(
+                    f"OCR: Cloud OCR truncated: {total - truncated} of {total} "
+                    f"page(s) OCR'd; {truncated} exceeded the provider's "
+                    f"per-upload limit and were left pending. Run OCR again "
+                    f"to continue the remaining pages.",
+                    file=sys.stderr,
+                    flush=True,
+                )
+            return 0 if done == total else 1
 
         done = 0
         page_ms: list[float] = []
@@ -290,7 +313,8 @@ def _run_ocr(
                 f"+ {load_s:.1f}s model load",
                 flush=True,
             )
-        return 0 if done > 0 else 1
+        # Non-zero when any page was left pending, so a script sees it.
+        return 0 if done == len(rows) else 1
     finally:
         conn.close()
 
@@ -963,7 +987,7 @@ def run_ocr_only(cfg: CliConfig) -> int:
         return _submit_batch_ocr(
             str(project_file), engine_name=engine, languages=cfg.ocr_languages
         )
-    _run_ocr(
+    ocr_rc = _run_ocr(
         str(project_file),
         engine_name=engine,
         languages=cfg.ocr_languages,
@@ -991,7 +1015,9 @@ def run_ocr_only(cfg: CliConfig) -> int:
         compact_db(str(project_file))
     except Exception:
         pass
-    return 0
+    # Pages left pending by OCR (failed, or truncated by the provider) make
+    # the run exit non-zero, after the exports of what did come back (#195).
+    return ocr_rc
 
 
 def run(cfg: CliConfig) -> int:
@@ -1093,6 +1119,7 @@ def run(cfg: CliConfig) -> int:
                 slug=slug,
                 chain=chain,
                 pdf_paths=cfg.inputs,
+                render_dpi=float(cfg.input_dpi) if cfg.input_dpi else 200.0,
                 log_queue=log_queue,
             )
         elif cfg.source == "images":
@@ -1158,6 +1185,7 @@ def run(cfg: CliConfig) -> int:
             pass
 
     # OCR
+    ocr_rc = 0
     if cfg.do_ocr:
         if cfg.ocr_batch:
             # `--do-ocr mistral:batch` — submit + leave pending (retrieve
@@ -1169,7 +1197,7 @@ def run(cfg: CliConfig) -> int:
                 languages=cfg.ocr_languages,
             )
             return 0
-        _run_ocr(
+        ocr_rc = _run_ocr(
             str(project_file),
             engine_name=cfg.ocr_engine,
             languages=cfg.ocr_languages,
@@ -1200,4 +1228,6 @@ def run(cfg: CliConfig) -> int:
         compact_db(str(project_file))
     except Exception:
         pass
-    return 0
+    # Pages left pending by OCR (failed, or truncated by the provider) make
+    # the run exit non-zero, after the exports of what did come back (#195).
+    return ocr_rc
