@@ -77,6 +77,8 @@ def test_dewarper_summary_ignores_an_upstream_fallback_reason():
 # ── #142: the debug strip band is keyed by trait ──────────────────────
 
 def test_debug_strip_band_follows_the_trait_not_the_name():
+    # The macOS CI job syncs without the `gui` extra: no PySide6 there.
+    pytest.importorskip("PySide6")
     from aglaia.gui import DebugViewerTab as dv
     for cls in processor_classes().values():
         trait = cls.REPLAY_TRAIT
