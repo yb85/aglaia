@@ -39,6 +39,7 @@ SUPPORTED_LOCALES: list[tuple[str, str]] = [
     ("", "Auto (system)"),
     ("en_US", "English (US)"),
     ("fr_FR", "Français"),
+    ("zh_CN", "简体中文"),
 ]
 
 _I18N_DIR = Path(__file__).resolve().parent
