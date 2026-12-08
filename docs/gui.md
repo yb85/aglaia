@@ -558,7 +558,7 @@ pages that got no text. A page with no OCR run is not a failure.
 ## Capture DPI
 
 `effective_dpi()` is `_dpi_base × zoom`, and `_dpi_base` is unset until
-someone calibrates — so it quietly falls back to `input_dpi` (100). The DPI is
+someone calibrates — so it falls back to `input_dpi`. The DPI is
 per-session and distance-dependent, not a camera intrinsic: moving the rig
 changes it, and nothing on screen insists.
 
@@ -572,6 +572,15 @@ live with no DPI set, on both paths (launched with `--camera-id`, and Activate
 capture). Once per activation; closing it proceeds with the default, because
 this is a reminder and not a gate. `_deactivate_capture_clicked` re-arms it —
 the next camera may be at a different distance (#174).
+
+That fallback is the **last DPI the user set**, not a bare 100 (#208). Every
+`_apply_dpi()` (card, measure-a-distance, typed value) stores the value in the
+app-data config DB under `input_dpi` — the same key as Settings → *Input DPI* —
+and `app.py` seeds `options.general.input_dpi` from it when the session was
+given no DPI (`--input-dpi` or the start window win). The rig often has not
+moved, so the old value is the best guess; but it was not measured in this
+session, so the readout keeps its "(uncalibrated)" flag and the reminder above
+still opens. With nothing stored it is 100, as before.
 
 ## Fixing a PDF's input DPI
 

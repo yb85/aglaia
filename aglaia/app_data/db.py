@@ -60,7 +60,7 @@ KEY_WORKERS = "workers"                # int
 KEY_WORKERS_RAM_WARN_DISMISSED = "workers_ram_warn_dismissed"  # bool
 KEY_DEWARP_BATCH = "dewarp_batch"      # "auto" | "on" | "off" — GPU-batched dewarp
 KEY_VOICE_CONTROL = "voice_control"    # bool
-KEY_INPUT_DPI = "input_dpi"            # float
+KEY_INPUT_DPI = "input_dpi"            # float — capture DPI default; the last one set wins (#208)
 KEY_CAMERA_TRANSFORMS = "camera_transforms"  # {camera name: "90+mirror+flip"} — the rig stays put between projects
 KEY_CAMERA_ID = "camera_id"            # int
 KEY_VIEW_MODE = "scans_view_mode"      # "list" | "grid" | "gallery"
@@ -251,6 +251,26 @@ def set(conn: sqlite3.Connection, key: str, value: Any) -> None:  # noqa: A001
         "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
         (key, json.dumps(value)),
     )
+
+
+def capture_dpi_default() -> float:
+    """The capture DPI a session starts from before anyone calibrates: the
+    last one the user set (Settings, card, measure-a-distance or typed), else
+    100. Shown as "(uncalibrated)" — it was not measured in this session (#208)."""
+    try:
+        with session() as conn:
+            return float(get(conn, KEY_INPUT_DPI, 100.0) or 100.0)
+    except Exception:
+        return 100.0
+
+
+def remember_capture_dpi(dpi: float) -> None:
+    """Store `dpi` as the next session's capture DPI default. Best-effort."""
+    try:
+        with session() as conn:
+            set(conn, KEY_INPUT_DPI, float(dpi))
+    except Exception:
+        pass
 
 
 def tip_buttons_disabled() -> bool:

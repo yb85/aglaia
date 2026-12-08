@@ -73,3 +73,38 @@ def test_a_new_camera_session_asks_again(qapp):
     m.prompt_dpi_if_uncalibrated()
     m._dpi_prompted = False          # what _deactivate_capture_clicked does
     assert m.prompt_dpi_if_uncalibrated() is True
+
+
+# ── #208: the last DPI set is the next session's starting point ─────────────
+
+def test_capture_dpi_default_is_100_until_one_is_set(tmp_path, monkeypatch):
+    monkeypatch.setenv("AGLAIA_APP_DATA_DIR", str(tmp_path))
+    from aglaia.app_data import db as cfg
+
+    assert cfg.capture_dpi_default() == 100.0
+    cfg.remember_capture_dpi(287.0)
+    assert cfg.capture_dpi_default() == 287.0
+
+
+def test_setting_the_dpi_remembers_it_but_the_next_session_is_uncalibrated(
+        qapp, tmp_path, monkeypatch):
+    monkeypatch.setenv("AGLAIA_APP_DATA_DIR", str(tmp_path))
+    from types import SimpleNamespace
+
+    from aglaia.app_data import db as cfg
+
+    m = _mw(qapp, camera=False)
+    m.args = SimpleNamespace(options={"general": {"input_dpi": 100.0}})
+    m.processing_queue = None
+    m._refresh_dpi_readout = lambda: None
+    m._apply_dpi(310.0, at_zoom=1.0)
+    assert cfg.capture_dpi_default() == 310.0
+
+    # Next session: starts from 310, but nothing was measured yet, so the
+    # readout's "(uncalibrated)" flag holds and the #174 reminder still opens.
+    nxt = _mw(qapp, camera=True)
+    nxt.args = SimpleNamespace(
+        options={"general": {"input_dpi": cfg.capture_dpi_default()}})
+    assert nxt.effective_dpi() == 310.0
+    assert nxt._dpi_base is None
+    assert nxt.prompt_dpi_if_uncalibrated() is True

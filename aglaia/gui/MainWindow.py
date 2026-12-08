@@ -1798,6 +1798,9 @@ class MainWindow(QMainWindow):
             self.args.options["general"]["input_dpi"] = self.effective_dpi()
         except Exception:
             pass
+        # Next session starts from this value, flagged uncalibrated (#208).
+        from aglaia.app_data import db as _cfg
+        _cfg.remember_capture_dpi(self.effective_dpi())
         if self.processing_queue:
             for _ in range(self.total_workers + 2):
                 self.processing_queue.put(('reload_params',))
