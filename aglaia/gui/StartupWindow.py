@@ -28,6 +28,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+import sys
 from typing import Optional
 
 from PySide6.QtCore import QEvent, QSettings, QSize, Qt, QTimer, Signal
@@ -625,6 +626,10 @@ class StartupWindow(QDialog):
         size in WM_WINDOWPOSCHANGING lets every move proceed but keeps cx/cy at
         the fixed size, so only the position changes.
         """
+        # These messages and the MSG layout are Win32-specific; on other
+        # platforms the native event type and its payload mean something else.
+        if sys.platform != "win32" or eventType != b"windows_generic_MSG":
+            return super().nativeEvent(eventType, message)
         try:
             import ctypes
             from ctypes import wintypes
