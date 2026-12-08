@@ -26,9 +26,10 @@ Returns a `StartupChoice` describing what should happen next.
 
 from __future__ import annotations
 
+import logging
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-import sys
 from typing import Optional
 
 from PySide6.QtCore import QEvent, QSettings, QSize, Qt, QTimer, Signal
@@ -68,6 +69,48 @@ from aglaia.gui.colors import (
     COLOR_PRIMARY_BORDER_STRONG,
     active_palette_name,
 )
+
+
+_log = logging.getLogger(__name__)
+
+if sys.platform == "win32":
+    # Win32 message structures for the native size lock in
+    # StartupWindow.nativeEvent. Defined once: nativeEvent sees every
+    # Windows message, including every mouse move during a drag.
+    import ctypes
+    from ctypes import wintypes
+
+    _USER32 = ctypes.windll.user32
+
+    class _MSG(ctypes.Structure):
+        _fields_ = [
+            ("hwnd", wintypes.HWND),
+            ("message", wintypes.UINT),
+            ("wParam", wintypes.WPARAM),
+            ("lParam", wintypes.LPARAM),
+            ("time", wintypes.DWORD),
+            ("pt", wintypes.POINT),
+        ]
+
+    class _WINDOWPOS(ctypes.Structure):
+        _fields_ = [
+            ("hwnd", wintypes.HWND),
+            ("hwndInsertAfter", wintypes.HWND),
+            ("x", ctypes.c_int),
+            ("y", ctypes.c_int),
+            ("cx", ctypes.c_int),
+            ("cy", ctypes.c_int),
+            ("flags", wintypes.UINT),
+        ]
+
+    class _MINMAXINFO(ctypes.Structure):
+        _fields_ = [
+            ("ptReserved", wintypes.POINT),
+            ("ptMaxSize", wintypes.POINT),
+            ("ptMaxPosition", wintypes.POINT),
+            ("ptMinTrackSize", wintypes.POINT),
+            ("ptMaxTrackSize", wintypes.POINT),
+        ]
 
 
 SETTINGS_ORG = "aglaia"
@@ -597,6 +640,9 @@ class StartupWindow(QDialog):
         # floored to fit the taller New-project page (see _window_size).
         self._fixed_w, self._fixed_h = self._window_size()
         self.setFixedSize(self._fixed_w, self._fixed_h)
+        # State for the Win32 native size lock (see nativeEvent).
+        self._native_size: Optional[tuple[int, int]] = None
+        self._native_lock = True
 
         self._install_shortcuts()
         # Honour the ⌘N / ⌘O pre-navigation once the dialog is up.
@@ -609,12 +655,12 @@ class StartupWindow(QDialog):
         # Re-assert the fixed size on first show so the very first drag does
         # not have to normalise the window.
         super().showEvent(ev)
-        try:
-            self.setFixedSize(self._fixed_w, self._fixed_h)
-        except Exception:
-            pass
-        # Forget any cached size; it will be recaptured on the first move.
-        self._fixed_win = None
+        w = getattr(self, "_fixed_w", None)
+        h = getattr(self, "_fixed_h", None)
+        if w is not None and h is not None:
+            self.setFixedSize(w, h)
+        # Forget any cached native size; it is recaptured on the next move.
+        self._native_size = None
 
     def nativeEvent(self, eventType, message):
         """Windows: keep the native window size pinned during an interactive
@@ -630,48 +676,23 @@ class StartupWindow(QDialog):
         # platforms the native event type and its payload mean something else.
         if sys.platform != "win32" or eventType != b"windows_generic_MSG":
             return super().nativeEvent(eventType, message)
+        # A resize we initiated ourselves (`_on_remove_recent`) must go
+        # through, otherwise Qt's geometry and the HWND disagree.
+        if not getattr(self, "_native_lock", True):
+            return super().nativeEvent(eventType, message)
         try:
-            import ctypes
-            from ctypes import wintypes
-
-            class _MSG(ctypes.Structure):
-                _fields_ = [
-                    ("hwnd", wintypes.HWND),
-                    ("message", wintypes.UINT),
-                    ("wParam", wintypes.WPARAM),
-                    ("lParam", wintypes.LPARAM),
-                    ("time", wintypes.DWORD),
-                    ("pt", wintypes.POINT),
-                ]
-
-            class _WINDOWPOS(ctypes.Structure):
-                _fields_ = [
-                    ("hwnd", wintypes.HWND),
-                    ("hwndInsertAfter", wintypes.HWND),
-                    ("x", ctypes.c_int),
-                    ("y", ctypes.c_int),
-                    ("cx", ctypes.c_int),
-                    ("cy", ctypes.c_int),
-                    ("flags", wintypes.UINT),
-                ]
-
-            class _MINMAXINFO(ctypes.Structure):
-                _fields_ = [
-                    ("ptReserved", wintypes.POINT),
-                    ("ptMaxSize", wintypes.POINT),
-                    ("ptMaxPosition", wintypes.POINT),
-                    ("ptMinTrackSize", wintypes.POINT),
-                    ("ptMaxTrackSize", wintypes.POINT),
-                ]
-
             msg = _MSG.from_address(int(message))
-            u = ctypes.windll.user32
-            fixed = getattr(self, "_fixed_win", None)
+            if msg.message == 0x02E0:  # WM_DPICHANGED
+                # Moving to a monitor with another DPI changes the physical
+                # size; the cached one is stale. Recapture on the next message.
+                self._native_size = None
+                return super().nativeEvent(eventType, message)
+            fixed = getattr(self, "_native_size", None)
             if fixed is None:
                 r = wintypes.RECT()
-                u.GetWindowRect(msg.hwnd, ctypes.byref(r))
+                _USER32.GetWindowRect(msg.hwnd, ctypes.byref(r))
                 fixed = (r.right - r.left, r.bottom - r.top)
-                self._fixed_win = fixed
+                self._native_size = fixed
             if msg.message == 0x0024:  # WM_GETMINMAXINFO
                 mi = _MINMAXINFO.from_address(int(msg.lParam))
                 mi.ptMinTrackSize.x, mi.ptMinTrackSize.y = fixed
@@ -679,22 +700,29 @@ class StartupWindow(QDialog):
                 return True, 0
             if msg.message == 0x0046:  # WM_WINDOWPOSCHANGING
                 wp = _WINDOWPOS.from_address(int(msg.lParam))
-                wp.cx = fixed[0]
-                wp.cy = fixed[1]
-        except Exception:
-            pass
+                wp.cx, wp.cy = fixed
+        except (AttributeError, TypeError, ValueError):
+            # Never let the native hook take Qt's event loop down; falling
+            # back to the default handling below is harmless.
+            _log.debug("native window size lock skipped", exc_info=True)
         return super().nativeEvent(eventType, message)
 
     def sizeHint(self):
         # Lock the layout's preferred size to the fixed window size, so the
         # first drag cannot make Qt request a taller window (the content
         # layout otherwise hinted 766px, which the OS applied once).
-        from PySide6.QtCore import QSize
-        return QSize(self._fixed_w, self._fixed_h)
+        w = getattr(self, "_fixed_w", None)
+        h = getattr(self, "_fixed_h", None)
+        if w is None or h is None:
+            return super().sizeHint()
+        return QSize(w, h)
 
     def minimumSizeHint(self):
-        from PySide6.QtCore import QSize
-        return QSize(self._fixed_w, self._fixed_h)
+        w = getattr(self, "_fixed_w", None)
+        h = getattr(self, "_fixed_h", None)
+        if w is None or h is None:
+            return super().minimumSizeHint()
+        return QSize(w, h)
 
     def _install_shortcuts(self) -> None:
         """⌘Q quit · ⌘N new project · ⌘O open project — so the launcher
@@ -931,10 +959,16 @@ class StartupWindow(QDialog):
         # gives the edge cards' 1.5 px accent borders slack so they don't clip.
         chrome_h = 46 + 16 + 40 + 12 + 56 + 12 + 14 + 18 + 30
         # The New-project page is taller than a 3-row recents grid; floor the
-        # height to what that page actually needs (measured 766) so switching
-        # pages — and the first drag — never change the window size.
+        # height to what that page actually asks for so switching pages -- and
+        # the first drag -- never change the window size. The page's own
+        # sizeHint follows fonts and scaling, unlike a measured constant.
         h = grid_h + chrome_h
-        return grid_w + 48, max(h, 766)
+        new_page = self._stack.widget(1) if hasattr(self, "_stack") else None
+        if new_page is not None:
+            page_h = new_page.sizeHint().height()
+            if page_h > 0:
+                h = max(h, page_h + chrome_h)
+        return grid_w + 48, h
 
     def _build_new_page(self) -> QWidget:
         w = QWidget()
@@ -1104,7 +1138,13 @@ class StartupWindow(QDialog):
         self.setMinimumSize(0, 0)
         self.setMaximumSize(16777215, 16777215)
         self._fixed_w, self._fixed_h = self._window_size()
-        self.setFixedSize(self._fixed_w, self._fixed_h)
+        # Let this resize through the native hook, then make it recapture.
+        self._native_lock = False
+        try:
+            self.setFixedSize(self._fixed_w, self._fixed_h)
+        finally:
+            self._native_lock = True
+            self._native_size = None
 
     def _open_recent(self, path: str) -> None:
         from aglaia.storage import (
