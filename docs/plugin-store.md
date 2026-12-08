@@ -65,6 +65,11 @@ Built and shipping:
 * The registry itself: <https://github.com/yb85/aglaia-plugins>, with
   `scripts/build_plugin_index.py` generating `index.json` and CI checking that
   the committed copy is current.
+* Index signing (#129): `aglaia/app_data/minisign.py` verifies
+  `index.json.minisig` against `INDEX_PUBLIC_KEY` in `plugin_registry.py`. An
+  index that does not verify is refused, never cached, and the last verified
+  copy is shown instead. While `INDEX_PUBLIC_KEY` is empty the index is taken
+  on HTTPS + per-file hashes and `IndexResult.signed` is False.
 
 * Plugin-contributed **windows**: `PluginWindow` + `register_window`, gated on
   a declared `ui` capability, listed under a *Plugins* menu grouped by slug
@@ -183,6 +188,22 @@ against a public key **compiled into the app**, and refuses the index outright
 on mismatch. A compromised CDN or a hijacked repo cannot inject a plugin
 without the signing key. The key lives offline; CI does not hold it — signing
 is a release step, like notarization.
+
+**The signing step.** After a merge, the maintainer regenerates the index
+and signs it offline, then commits both files:
+
+```bash
+python scripts/build_plugin_index.py          # writes index.json
+minisign -Sm index.json -s ~/.minisign/aglaia-plugins.key \
+         -t "aglaia-plugins $(git rev-parse --short HEAD)"
+git add index.json index.json.minisig && git commit -m "chore: sign the index"
+```
+
+Between a merge and its signature the pair does not match, and clients keep
+showing the last copy that verified — a late signature delays new plugins, it
+does not break the store. The format is stock minisign (Ed25519, BLAKE2b
+pre-hashed by default); the client only verifies, it never handles a secret
+key. Rotating the key means shipping an app with the new `INDEX_PUBLIC_KEY`.
 
 `source_url` is pinned to the **merged commit**, not to `main`: the install
 dialog links to the code that was actually reviewed, and it keeps pointing
