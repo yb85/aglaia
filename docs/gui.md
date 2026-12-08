@@ -619,6 +619,25 @@ and relabelling is the whole fix. A source file that has moved is named in the
 Log tab and counted in a dialog, because its number changed and its pixels did
 not.
 
+## Estimating a scanned PDF's DPI
+
+`aglaia/workers/pdf_dpi.py` guesses the true density of a scanned page from
+its pixels alone, for PDFs whose page box is a producer default (#219).
+It binarizes the page, takes connected components, and reads the dominant
+lowercase **x-height** as the mode of their heights on a log histogram; specks
+and tall components are rejected by their ratio to that mode, never by an
+absolute size (which would assume the DPI being estimated). Body text is
+assumed to be **11 pt with a 0.47 em x-height**, so
+`D = xh_px / (0.47 × 11 / 72)`.
+
+Pages are taken from the **middle of the book outward** (m, m+1, m−1, …): a
+page counts only if its text zone — the bounding box of the x-height-band
+components — covers at least half of it, so plates, blanks and chapter
+openings are skipped. The estimate is the median over up to 5 qualifying pages
+(at most 15 examined), with a 0–1 confidence that falls with the spread across
+pages and with few components; `None` when no page qualifies. Expect **±20 %**
+on real books: enough to replace a 72 or 96 dpi default, not a calibration.
+
 ## Opening a project from the Finder
 
 macOS does not pass a double-clicked document in argv; it sends a
