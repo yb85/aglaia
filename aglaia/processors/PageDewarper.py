@@ -506,11 +506,17 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
 
     @classmethod
     def summary(cls, meta: dict) -> str:
+        # Meta describes the page, so `fallback_reason` may be an upstream
+        # step's (TrapezoidalCorrection's). Only the dewarp's own state counts:
+        # its passthrough is success=False with status WARNING — the one path
+        # that writes a reason; success=False otherwise is its ERROR fallback.
         parts = []
-        if meta.get("fallback_reason"):
-            parts.append(f"fallback: {meta['fallback_reason']}")
-        elif meta.get("success") is False:
-            parts.append("failed")
+        if meta.get("success") is False:
+            if (meta.get("status") == int(Status.WARNING)
+                    and meta.get("fallback_reason")):
+                parts.append(f"fallback: {meta['fallback_reason']}")
+            else:
+                parts.append("failed")
         if meta.get("oob_forced"):
             parts.append("OOB forced")
         return " · ".join(parts)

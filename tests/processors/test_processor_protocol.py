@@ -18,6 +18,7 @@ import pytest
 
 from aglaia import meta_schema as ms
 from aglaia.ImageBuffer import ImageBuffer, ImageType
+from aglaia.Status import Status
 from aglaia.meta_schema import kind_of
 from aglaia.processors.abstraction import AbstractImageProcessor, ReplayTrait
 from aglaia.processors.registry import processor_classes
@@ -58,8 +59,19 @@ def test_every_registered_processor_summarises_any_meta_without_raising():
 def test_dewarper_summary_reads_its_meta():
     from aglaia.processors.PageDewarper import PageDewarper
     assert "too few spans" in PageDewarper.summary(
-        {"fallback_reason": "too few spans (3 < 6)"})
+        {"fallback_reason": "too few spans (3 < 6)", "success": False,
+         "status": int(Status.WARNING)})
     assert PageDewarper.summary({"success": True}) == ""
+
+
+def test_dewarper_summary_ignores_an_upstream_fallback_reason():
+    """A successful dewarp after a failed keystone inherits its reason."""
+    from aglaia.processors.PageDewarper import PageDewarper
+    keystone = {"fallback_reason": "too few baselines", "trapezoid_success": False}
+    assert PageDewarper.summary({**keystone, "success": True,
+                                 "status": int(Status.SUCCESS)}) == ""
+    assert PageDewarper.summary({**keystone, "success": False,
+                                 "status": int(Status.ERROR)}) == "failed"
 
 
 # ── #142: the debug strip band is keyed by trait ──────────────────────
