@@ -24,6 +24,7 @@ while IFS= read -r f; do SOURCES+=("$f"); done < <(find aglaia/workers -name "*.
 TS_FILES=(
     aglaia/i18n/aglaia_en_US.ts
     aglaia/i18n/aglaia_fr_FR.ts
+    aglaia/i18n/aglaia_zh_CN.ts
 )
 
 echo "lupdate: scanning ${#SOURCES[@]} files → ${TS_FILES[*]}"

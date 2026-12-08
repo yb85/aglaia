@@ -187,22 +187,25 @@ def _status_color(meta: dict, default: str = COLOR_FONT_MUTED) -> str:
 def _tr_summary(text: str) -> str:
     """A class `summary()` translated for the canvas. The summary is plain
     English — it is also the log line — so its fixed vocabulary is looked up
-    here, part by part (`" · "`-joined); anything else is shown as is."""
-    def tr(source: str) -> str:
-        return QCoreApplication.translate("DebugViewer", source)
+    here, part by part (`" · "`-joined); anything else is shown as is.
+
+    Each call spells out `QCoreApplication.translate("DebugViewer", "…")`:
+    lupdate only records a context for that literal form — through a local
+    wrapper (or an alias named `tr`) the entries land in an empty context and
+    never match at runtime."""
     out = []
     for part in text.split(" · "):
         head, sep, rest = part.partition(": ")
         if sep and head == "fallback":
-            out.append(tr("fallback: {reason}").format(reason=rest))
+            out.append(QCoreApplication.translate("DebugViewer", "fallback: {reason}").format(reason=rest))
         elif sep and head == "keystone failed":
-            out.append(tr("keystone failed: {reason}").format(reason=rest))
+            out.append(QCoreApplication.translate("DebugViewer", "keystone failed: {reason}").format(reason=rest))
         elif part == "keystone failed":
-            out.append(tr("keystone failed"))
+            out.append(QCoreApplication.translate("DebugViewer", "keystone failed"))
         elif part == "failed":
-            out.append(tr("failed"))
+            out.append(QCoreApplication.translate("DebugViewer", "failed"))
         elif part == "OOB forced":
-            out.append(tr("OOB forced"))
+            out.append(QCoreApplication.translate("DebugViewer", "OOB forced"))
         else:
             out.append(part)
     return " · ".join(out)
