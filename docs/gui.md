@@ -122,25 +122,43 @@ Click a stage thumb and a closable tab walks that page's chain, root → leaf.
 Two panes: the stage strip on the left, the selected stage on the right.
 
 **The strip** lists one row per pipeline step: a small thumbnail, the step
-name, and a background that identifies the **processor**. It used to zebra on
+name, and a background that identifies the **kind of step** — the processor's
+declared `REPLAY_TRAIT`: warps (COORDINATE), crops/splits (ROI), pixel ops
+(PIXEL_VALUE); a step with no trait gets the plain zebra. It used to zebra on
 the row INDEX, which carries no information — two adjacent look-alike stages
 got two different shades and two unrelated stages got the same one, so
-scrolling had no visible effect. Keyed by processor it reads as bands, and the
-two DPIfixers and two SkewFinders of the default pipeline get a light/dark
-variant so a repeat is still a seam. Thumbnails are small on purpose: at the
+scrolling had no visible effect. Keyed by trait it reads as bands, a plugin
+step included, and consecutive rows of one band (DPIfixer → SkewFinder)
+alternate light/dark so a repeat is still a seam. Thumbnails are small on purpose: at the
 old 200-px portrait thumb a ten-step chain needed ~3700 px of strip, so the
 whole thing was a scroll with no landmarks; a default `book_curved_x2` chain
 now fits a normal window without scrolling.
 
 **The stage pane** shows the per-processor overlay composite — spans,
-baselines, the fitted quad and grid — rendered in the background by
-`storage/debug_renderers.py`. There is no "show overlays" toggle: this view
-exists to show the debug data.
+baselines, the fitted quad and grid — rendered in the background by the
+processor class's `render_debug` (the built-ins' live in
+`storage/debug_renderers.py`; a plugin overrides it or registers one with
+`plugin_api.register_debug_renderer`). There is no "show overlays" toggle:
+this view exists to show the debug data.
 
-**Manual tuning** (M9). Three stages can be corrected by hand; the edit is
-stored per page-layout in `manual_overrides` and the page-branch is rerun.
-See [storage.md](storage.md#per-page-manual-overrides-manual_overrides) and
+**Manual tuning** (M9). Stages can be corrected by hand; the edit is stored
+per page-layout in `manual_overrides` and the page-branch is rerun. See
+[storage.md](storage.md#per-page-manual-overrides-manual_overrides) and
 [processors.md](processors.md).
+
+What a stage can edit is read off its **class**, not its name (#141): its
+`EDITABLE` fields (field → `MetaKind`) and the geometry its `render_debug`
+puts under those names in a pane's `geom`. A `POLYGON` field gets vertex
+handles, a `POLYGONS` field the region editor (a trash badge per region, an
+add badge); the edit is stored under the field with the frame it was drawn on
+(`frame_wh` / `<field>_frame_wh`), and **Clear override** drops exactly the
+stage's fields. A plugin declaring `EDITABLE` therefore gets handles and Clear
+with no host change; a pane offering `erase` owns the erase set even without
+it. The sliders and hint text are keyed by FIELD (`skew_deg`, `roi`, `quad`,
+`curl`); two field rules remain in the host — `quad` takes no inserted vertex,
+and `layouts` is stored scan-wide because it decides how many branches exist.
+A plugin `SCALAR` field has no generic editor (there is no range to draw a
+slider from).
 
 | Stage | Control |
 |---|---|

@@ -13,10 +13,12 @@ leaf_node_id)`` walks the node chain and returns one
 ``{label, url}`` dict per step. ``url`` is a ``data:image/png;…``
 payload the GUI can decode straight into a QPixmap.
 
-The renderer table (``_RENDERERS``) is keyed by ``processor_name``.
-Each renderer takes ``(this_image, parent_image_or_None, meta_dict)``
-and (optionally) ``siblings=[...]``. Default renderer just stamps a
-"no debug renderer" caption on the bare image.
+There is no table keyed by processor name: a node's renderer is its
+processor CLASS's ``render_debug(img, parent, meta, siblings=None)`` (#141).
+The built-ins' implementations live here and their classes delegate to
+them; a plugin overrides ``render_debug`` or registers a function with
+``plugin_api.register_debug_renderer``, which the base ``render_debug``
+reads. Default: the bare image with a "no debug renderer" caption.
 
 Adapted from the now-removed ``aglaia/web/routes/debug.py``. The two
 production processors that actually carry rich meta — ``Trap`` and
@@ -766,14 +768,6 @@ def _default_renderer(img: np.ndarray, parent: Optional[np.ndarray],
     return [{"url": _png_data_url(canvas), "label": "output"}]
 
 
-_RENDERERS: dict[str, callable] = {
-    "SkewFinder": _skew_renderer,
-    "PageDetector": _page_renderer,
-    "TrapezoidalCorrection": _trap_renderer,
-    "PageDewarper": _dewarp_renderer,
-}
-
-
 def _guarded(fn, processor_name: str):
     def _run(img, parent, meta):
         try:
@@ -853,38 +847,37 @@ def _walk_chain(conn: sqlite3.Connection, leaf_node_id: int) -> list[dict]:
 
 
 def _resolve_renderer(proc: str):
-    """Renderer for a node's ``processor_name``.
+    """Renderer for a node's ``processor_name``: its class's ``render_debug``.
 
-    Renderers are keyed by processor CLASS name, but a node stores the
-    CONFIGURED step name — a pipeline may name its PageDetector step
-    "LayoutDetector". Try the name directly, then map it through the registry
-    to its class name; only then fall back to ``_default_renderer``. Without
-    the alias step its overlay (e.g. the layout page bboxes) silently shows
-    "no debug renderer for this step"."""
-    renderer = _lookup(proc)
-    if renderer is None and proc:
+    A node may store an ALIAS of the processor name (a pipeline naming its
+    PageDetector step "LayoutDetector"); the registry resolves it to the
+    class. A function registered with ``plugin_api.register_debug_renderer``
+    for the node's name or its class comes first. A processor that is no
+    longer installed gets the default."""
+    cls = None
+    if proc:
         try:
             from aglaia.processors.registry import get_processor
             info = get_processor(proc)
-            if info is not None:
-                renderer = _lookup(info.processor_cls.__name__)
+            cls = info.processor_cls if info is not None else None
         except Exception:
-            renderer = None
-    return renderer or _default_renderer
-
-
-def _lookup(name: str):
-    """Plugin renderers first — a plugin IS that processor."""
-    if not name:
-        return None
+            cls = None
+    # Plugin renderers first: a function registered for a built-in's name
+    # wins over that class's own `render_debug` override.
     try:
         from aglaia.plugin_api import DEBUG_RENDERER_REGISTRY
-        fn = DEBUG_RENDERER_REGISTRY.get(name)
+    except Exception:  # noqa: BLE001
+        DEBUG_RENDERER_REGISTRY = {}
+    keys = [proc]
+    if cls is not None:
+        keys += [cls.REGISTRY_NAME, cls.__name__, getattr(cls, "name", None)]
+    for key in keys:
+        fn = DEBUG_RENDERER_REGISTRY.get(key) if key else None
         if fn is not None:
-            return _guarded(fn, name)
-    except Exception:
-        pass
-    return _RENDERERS.get(name)
+            return _guarded(fn, str(key))
+    if cls is None:
+        return _default_renderer
+    return cls.render_debug
 
 
 def _render_one(conn: sqlite3.Connection, node: dict) -> list[dict]:

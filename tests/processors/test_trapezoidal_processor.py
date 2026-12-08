@@ -127,7 +127,7 @@ def test_processor_runs_on_clean_page_passthrough():
     """Sanity: a perfectly axis-aligned page should produce a near-identity warp."""
     img = _make_text_page()
     buf = _wrap_bw(img)
-    out = TrapezoidalCorrection(TrapezoidalOption()).process(buf)
+    out = TrapezoidalCorrection(TrapezoidalOption()).run(buf)
     assert out.meta.get("trapezoid_success") is True
     tilts = _measure_baseline_tilts(out.buffer)
     assert abs(np.median(tilts)) < 1.0
@@ -137,7 +137,7 @@ def test_processor_recovers_horizontal_baselines_under_horizontal_perspective():
     img = _make_text_page()
     warped, _ = _perspective_warp(img, tilt_deg=18.0, direction="horizontal")
     buf = _wrap_bw(warped)
-    out = TrapezoidalCorrection(TrapezoidalOption()).process(buf)
+    out = TrapezoidalCorrection(TrapezoidalOption()).run(buf)
     assert out.meta.get("trapezoid_success") is True
     tilts = _measure_baseline_tilts(out.buffer)
     median_tilt = float(np.median(tilts))
@@ -151,7 +151,7 @@ def test_metric_mode_emits_recovered_aspect():
     img = _make_text_page()
     warped, _ = _perspective_warp(img, tilt_deg=15.0, direction="vertical")
     buf = _wrap_bw(warped)
-    out = TrapezoidalCorrection(TrapezoidalOption()).process(buf)
+    out = TrapezoidalCorrection(TrapezoidalOption()).run(buf)
     assert out.meta.get("trapezoid_success") is True
     assert out.meta.get("mode_used") in {"metric_zhang_he", "bbox"}
     assert out.meta.get("recovered_aspect_w_h") is not None
@@ -162,7 +162,7 @@ def test_passthrough_when_too_few_lines():
     img = _make_text_page(lines=8)
     buf = _wrap_bw(img)
     opt = TrapezoidalOption(min_line_count=50)
-    out = TrapezoidalCorrection(opt).process(buf)
+    out = TrapezoidalCorrection(opt).run(buf)
     assert out.meta.get("trapezoid_success") is False
     assert out.meta.get("mode_used") == "fallback_passthrough"
     # Passthrough should preserve buffer dimensions.
@@ -187,7 +187,7 @@ def test_page_side_survives_the_correction(min_lines, expect_success):
     buf = _wrap_bw(img)
     buf.meta["page_side"] = "left"
     out = TrapezoidalCorrection(
-        TrapezoidalOption(min_line_count=min_lines)).process(buf)
+        TrapezoidalOption(min_line_count=min_lines)).run(buf)
     assert out.meta.get("trapezoid_success") is expect_success
     assert out.meta.get("page_side") == "left"
 

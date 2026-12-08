@@ -293,6 +293,13 @@ declare_meta("stamps_found", MetaKind.SCALAR)
 an **undeclared key is dropped at the first warp** with a log line. `add_erase` writes the pre-declared `erase` key, so a
 plugin that only erases declares nothing. Schema and rationale: [imagebuffer.md](imagebuffer.md).
 
+A plugin processor also says which keys it **provides**, **requires** and reads when present — `PROVIDES_META`,
+`REQUIRES_META`, `OPTIONAL_META`, sets of declared keys. The chain refuses to build when a required key has no earlier
+provider. A `COORDINATE` plugin implements `replay_transform` and nothing else: the host carries every coordinate key
+through it after `process()`. In the debug view a plugin declares `EDITABLE` (override field → kind) and draws its pane
+with `render_debug` — or `register_debug_renderer`, which sets it — and gets handles and "Clear override" exactly as a
+built-in does. Contract: [processors.md](processors.md#processor-contract-abstractimageprocessor).
+
 ## 6. Allowed imports
 
 A plugin may import:

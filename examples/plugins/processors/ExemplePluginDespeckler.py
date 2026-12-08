@@ -23,8 +23,9 @@
 #      REPLAY_TRAIT and implementing apply_replay(), the replay engine applies
 #      it last, on the final fused geometry, with no special-casing in
 #      Replay.py.
-#   4. DECLARING what metadata it stamps via PROVIDES_META (documentation +
-#      discoverability for the next plugin author).
+#   4. DECLARING the metadata it reads (OPTIONAL_META here; REQUIRES_META for
+#      a key it cannot work without, which the chain then checks at build) and
+#      stamps (PROVIDES_META).
 #
 # Algorithm: remove "speckle" — tiny isolated ink blobs (scanner grain,
 # binarisation noise) whose largest side is a small fraction of a character's
@@ -127,13 +128,14 @@ class ExemplePluginDespeckler(AbstractImageProcessor):
     # Field names surfaced in the pipeline card's one-line description.
     _ESSENTIAL_PARAMS = ("speckle_frac", "min_size_px", "connectivity")
 
-    # DECLARE the metadata this step stamps. Documentary only — it does not
-    # perform the stamping (process() does), but it tells the next author /
-    # the generated docs what this processor contributes.
-    PROVIDES_META = {
-        "replay_kind": "'despeckle' — marks this step for the replay engine",
-        "replay_params": "dict of the resolved despeckle parameters",
-    }
+    # DECLARE the metadata this step uses — sets of keys from
+    # aglaia/meta_schema.py. char_h_frac is OPTIONAL, not REQUIRED: without
+    # it the step falls back to min_size_px, so a pipeline with no Trap/Dewarp
+    # upstream must still build. A REQUIRES_META key no earlier step PROVIDES
+    # makes the chain refuse to build. (replay_kind / replay_params are host
+    # plumbing and are not declared.)
+    OPTIONAL_META = frozenset({"char_h_frac", "roi"})
+    PROVIDES_META = frozenset({"char_h_frac", "roi"})
 
     # REQUIRED: the option_name → ParamSpec map the GUI form and the YAML
     # loader read. Helpers: _f(float), _i(int), _e(enum), _b(bool), _s(str).

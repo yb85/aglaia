@@ -224,7 +224,7 @@ class _PreviewWorker(QThread):
         proc = processors[idx]
         el = elements[idx]
         try:
-            result = proc.process(buf)
+            result = proc.run(buf)  # run(): carries coordinate meta (#139)
         except Exception as e:
             raise RuntimeError(
                 f"step {idx + 1} ({el.processor_name}): {e}"

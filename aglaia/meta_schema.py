@@ -68,7 +68,6 @@ META_SCHEMA: dict[str, MetaKind] = {
     # geometry that rides the page
     "roi": MetaKind.POLYGON,             # page outline (PageDetector → everyone)
     "erase": MetaKind.POLYGONS,          # regions to remove (erase.py)
-    "parent_crop_xywh": MetaKind.RECT_XYWH,  # where this child sits in its parent
     # records for the producer's debug view — in ITS input frame
     "column_quad": MetaKind.RECORD_GEOM,
     "line_boxes": MetaKind.RECORD_GEOM,
@@ -113,6 +112,8 @@ META_SCHEMA: dict[str, MetaKind] = {
     "oob_stats": MetaKind.OPAQUE,
     "manual_overrides": MetaKind.OPAQUE,
     "manual_overrides_all": MetaKind.OPAQUE,
+    "parent_crop_xywh": MetaKind.OPAQUE,  # where this child sits in its PARENT's
+                                          # frame — no warp of the child moves it
     "frame_wh": MetaKind.OPAQUE,         # a size, not a position — never transformed
     "erase_frame_wh": MetaKind.OPAQUE,
     "layouts_frame_wh": MetaKind.OPAQUE,
@@ -187,8 +188,8 @@ def transform_geometry(meta: dict, map_points: PointMap, *,
     dropped. `affine=False` (a nonlinear sample map) additionally drops
     RECT_XYWH, since an axis-aligned rectangle does not survive it.
 
-    This is the one place the rule lives. #139 makes the base class call it
-    after every COORDINATE processor, using the same `replay_transform` the
+    This is the one place the affine rule lives; `carry_geometric` calls it
+    for every COORDINATE processor, using the same `replay_transform` the
     replay engine fuses warps with — one geometry, forward and replay.
     """
     out: dict = {}
@@ -219,6 +220,87 @@ def transform_geometry(meta: dict, map_points: PointMap, *,
                 out[key] = [float(x0), float(y0), float(x1 - x0), float(y1 - y0)]
         except Exception as e:  # noqa: BLE001 — a bad value must not kill the page
             print(f"[meta] could not transform {key!r}: {type(e).__name__}: {e}")
+    return out
+
+
+#: `forward_transform` raised: the geometric keys cannot be carried.
+CARRY_FAILED = object()
+
+_carry_warned: set[str] = set()
+
+
+def warn_carry_failed(where: str, exc: BaseException) -> None:
+    """Log, once per step, that its warp could not be built — its geometric
+    keys are dropped rather than the page failed."""
+    if where in _carry_warned:
+        return
+    _carry_warned.add(where)
+    print(f"[meta] {where or 'a step'}: could not build its warp "
+          f"({type(exc).__name__}: {exc}); dropping its coordinate meta")
+
+
+def is_empty(value) -> bool:
+    """None or a zero-length sequence — nothing to transform."""
+    if value is None:
+        return True
+    try:
+        return len(value) == 0
+    except TypeError:
+        return False
+
+
+def carry_geometric(meta: dict, warp, in_wh: tuple[int, int], *,
+                    where: str = "") -> dict:
+    """Every geometric key of `meta`, moved through `warp` — what the base
+    class writes on a COORDINATE step's output (#139).
+
+    `warp` is what the processor's `replay_transform` returns (or None for
+    "no warp happened": the values are carried as they are):
+
+    * an `AffineTransform` — through `transform_geometry` and its `map_points`;
+    * a `SampleMapTransform` — each polygon rasterised through the sampling
+      grid and read back (`polygon_mapper`). A POLYGON keeps its largest
+      piece; POLYGONS keep every piece of 4 px² or more; POINTS and RECT_XYWH
+      have no meaning through a nonlinear map and are dropped.
+
+    Empty values (None, []) are not coordinates and are left out. `warp` is
+    `CARRY_FAILED` when the step's transform raised: nothing can be carried.
+
+    A key absent from the result could not be carried and must be removed
+    from the output, not left at the old coordinates."""
+    geo = {k: v for k, v in (meta or {}).items()
+           if (kind := kind_of(k)) is not None and kind.geometric
+           and not is_empty(v)}
+    if not geo or warp is CARRY_FAILED:
+        return {}
+    if warp is None:
+        return dict(geo)
+    if hasattr(warp, "map_points"):
+        return transform_geometry(geo, warp.map_points, affine=True, where=where)
+    import cv2
+
+    try:
+        mapper = warp.polygon_mapper((int(in_wh[1]), int(in_wh[0])))
+    except Exception as e:  # noqa: BLE001 — a plugin's warp must not kill the page
+        warn_carry_failed(where, e)
+        return {}
+    out: dict = {}
+    for key, value in geo.items():
+        kind = kind_of(key)
+        try:
+            if kind is MetaKind.POLYGON:
+                pieces = mapper(value)
+                if pieces:
+                    out[key] = max(pieces, key=lambda p: cv2.contourArea(
+                        np.asarray(p, np.float32)))
+            elif kind is MetaKind.POLYGONS:
+                polys = [p for poly in (value or []) for p in mapper(poly)
+                         if cv2.contourArea(np.asarray(p, np.float32)) >= 4]
+                if polys:
+                    out[key] = polys
+        except Exception as e:  # noqa: BLE001 — a bad value must not kill the page
+            print(f"[meta] could not carry {key!r}{' in ' + where if where else ''}: "
+                  f"{type(e).__name__}: {e}")
     return out
 
 

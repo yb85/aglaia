@@ -233,6 +233,8 @@ class Binarizer(AbstractImageProcessor):
     REPLAY_TRAIT = ReplayTrait.PIXEL_VALUE  # windowed thresholding → applied last
     OPTION_CLASS = BinarizerOption
     OPTIONS = _build_binarizer_options()
+    # roi masks the page (full frame when absent); erase regions are removed.
+    OPTIONAL_META = frozenset({"roi", "erase"})
 
     @classmethod
     def describe_options(cls, options, verbosity: str = "essential") -> str:

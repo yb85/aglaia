@@ -184,13 +184,13 @@ def test_a_rejected_fit_walks_the_whole_ladder_then_concedes():
     rungs = []
     real_spine, real_flat = d._retry_without_spine, d._retry_flat
 
-    def spy_spine(buf, orig, roi):
+    def spy_spine(buf, orig):
         rungs.append(("spine", tuple(d.spine_gammas)))
-        return real_spine(buf, orig, roi)
+        return real_spine(buf, orig)
 
-    def spy_flat(buf, orig, roi):
+    def spy_flat(buf, orig):
         rungs.append(("flat", d._flat_fit))
-        return real_flat(buf, orig, roi)
+        return real_flat(buf, orig)
 
     d._retry_without_spine, d._retry_flat = spy_spine, spy_flat
     out = d.process(_buf())
@@ -251,4 +251,4 @@ def test_a_flat_fallback_does_not_poison_the_warm_start():
 
 def test_no_spine_grid_means_nothing_to_back_off_to():
     d = _lm(spine_gammas="")
-    assert d._retry_without_spine(_buf(), None, None) is None
+    assert d._retry_without_spine(_buf(), None) is None

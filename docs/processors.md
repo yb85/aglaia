@@ -11,17 +11,60 @@ All processors live in `aglaia/processors/`. Each has:
 |---|---|---|
 | `SUMMARY: str` | yes (UI-exposed) | One-liner for the add-step menu. |
 | `OPTIONS: dict[str, ParamSpec]` | yes (UI-exposed) | Option specs; the registry's discovery gate. |
-| `REPLAY_TRAIT: ReplayTrait` | for replayable steps | `COORDINATE` / `PIXEL_VALUE` / `ROI` — drives the replay engine (see [pipeline.md](pipeline.md) → Replay pass). Also gates **per-page disable**: only COORDINATE/PIXEL_VALUE steps are toggleable; ROI / branch-emitting steps (e.g. PageDetector) are locked because skipping them would restructure the branch tree. A disabled step is bypassed with a passthrough node (see [storage.md](storage.md#per-page-processor-disable-step_overrides)). |
+| `REPLAY_TRAIT: ReplayTrait` | for replayable steps | `COORDINATE` / `PIXEL_VALUE` / `ROI` — drives the replay engine (see [pipeline.md](pipeline.md) → Replay pass). Also gates **per-page disable**: only COORDINATE/PIXEL_VALUE steps are toggleable; ROI / branch-emitting steps (e.g. PageDetector) are locked because skipping them would restructure the branch tree. A disabled step is bypassed with a passthrough node (see [storage.md](storage.md#per-page-processor-disable-step_overrides)). Also picks the step's colour band in the debug strip. |
 | `process(buffer) -> ImageBuffer \| list[ImageBuffer] \| None` | yes | The transform. Mutate `buffer` and return it; return a list (or set `buffer.children`) to branch; return `None` to stop the branch. |
 | `replay(buffer)` | no | End-of-chain reconstruction. Default re-runs `process()`; geometric processors stamp `replay_kind`/`replay_params` so the engine fuses their warp instead. |
 | `OPTION_CLASS` | no | Explicit options dataclass; default is synthesised from `OPTIONS`. |
 | `REGISTRY_NAME` | no | Registry key; default is the class name. |
-| `PROVIDES_META: dict[str, str]` | no | Documentary declaration of the `meta` keys this step stamps onto its output buffer (key → meaning), beyond the `replay_kind`/`replay_params` plumbing. Lets a downstream processor or plugin author discover what's available upstream, and feeds the generated reference. Declaring a key does **not** stamp it — the processor still writes `buffer.meta[key]` itself. |
+| `summary(meta) -> str` (classmethod) | no | One-line outcome of the step read from its output meta (`fallback: too few spans`, `edges=… baselines=…`). The op-log prints it after the `(W×H@DPI)` size chain; the default (empty) leaves the line at the size chain plus the instance's `last_stats`. The debug view draws it as a caption coloured by the step's `status` (not amber by default), translating the shared vocabulary (`fallback: …`, `failed`, `OOB forced`, `keystone failed…`). No host table: a plugin's line is as rich as it chooses. |
+| `EDITABLE: dict[str, MetaKind]` | no | Manual-override fields this step owns in the debug view (`{"roi": POLYGON}`, `{"quad": POLYGON}`, `{"skew_deg": SCALAR}`, a plugin's `{"erase": POLYGONS}`). The kind picks the editor; the geometry comes from the pane's `geom` under the same name; "Clear override" drops these fields (and their frames). See [gui.md](gui.md#debug-view--per-page-editor-debugviewertab). |
+| `render_debug(img, parent, meta, siblings=None)` (classmethod) | no | The debug view's panes for a stored node: `[{"url", "label", "geom"}]`. Default: the function registered with `plugin_api.register_debug_renderer` for this class, else the plain output. The built-ins delegate to `storage/debug_renderers.py`. A registered function wins over a class's own override (plugin renderers first), so a plugin can redraw a built-in step. |
+| `PROVIDES_META` / `REQUIRES_META` / `OPTIONAL_META` | no | Sets of `meta` keys, each declared in `aglaia/meta_schema.py` (which gives its kind): what the step may stamp on its output, what it cannot work without, and what it reads when present. `Initializer.create_processing_chain` refuses a chain where a `REQUIRES_META` key is not in an **earlier** step's `PROVIDES_META` (`UnmetMetaRequirementError`, a `MissingProcessorError`, raised before the run). Meta is a cache: a step that can compute a value or fall back without it lists it as OPTIONAL, not REQUIRED. The host plumbing (`replay_*`, `status`, `manual*`) and private `_keys` are not declared. A dict counts as its keys, so the old documentary `{key: meaning}` form still works. `tests/processors/test_processor_protocol.py` scans each built-in's source: writes ⊆ PROVIDES, reads ⊆ REQUIRES ∪ OPTIONAL ∪ PROVIDES. |
 
-The chain calls `run(buffer)`, which wraps `process()` and enforces the
-output-format contract (`ImageBuffer`, list, or `None`). `__init_subclass__`
+The chain calls `run(buffer)`, which wraps `process()`, enforces the
+output-format contract (`ImageBuffer`, list, or `None`) and, for a COORDINATE
+step, carries the coordinate meta (below). `__init_subclass__`
 validates the contract at import (warns on a missing `SUMMARY`, or `OPTIONS`
 keys with no matching option field).
+
+### Coordinate meta is carried by the base class (#139)
+
+A COORDINATE step moves pixels, so every coordinate-kind meta key — `roi`,
+`erase`, and any key declared later in `aglaia/meta_schema.py` (or by a
+plugin's `declare_meta`) with a geometric kind — must move with them.
+(`parent_crop_xywh` is in the parent's frame, not the page's: it is OPAQUE
+and rides through unchanged.) **The processor does not do it.** `run()`
+snapshots the input's meta and size; after `process()` it asks the class for
+`forward_transform(params, in_wh, out_wh)` and moves each such key through it
+(`meta_schema.carry_geometric`):
+
+- `params` is the `replay_params` the call stamped. The default
+  `forward_transform` is `replay_transform(params, in_wh)` — the **same**
+  geometry the replay engine fuses, so forward and replay cannot disagree. An
+  `AffineTransform` maps the points; a `SampleMapTransform` (dewarp)
+  rasterises each polygon through its sampling grid (decimated:
+  `make_coarse_map`) and reads it back. `RECT_XYWH` / `POINTS` cannot survive
+  a nonlinear map and are dropped.
+- No fresh `replay_params` (a no-op: DPI already in range, a skew under
+  `min_angle`, a keystone passthrough) → no warp; keys carried unchanged.
+  `PageDewarper` overrides `forward_transform` for its one passthrough that
+  still moves pixels — the padded fallback — as a translation by the pad.
+- A key the processor **writes** (absent from the input, or replaced by a new
+  value) is its own, in the output frame, and is never carried over — e.g.
+  SkewFinder's rotated full-frame `roi` when none came in. An empty input
+  value (`roi: None` / `[]`) is not a coordinate and is not carried either.
+- If `forward_transform` (or the dewarp's `polygon_mapper`) raises — a plugin
+  with a buggy `replay_transform` — the step does not fail: the error is
+  logged once per step and the input's coordinate keys are dropped.
+- A processor returning a **fresh** buffer (TrapezoidalCorrection) also gets
+  the input's other declared keys the output lacks (`page_side`, `blank_page`,
+  …) — what its `_CARRIED_META` allow-list did by hand. Geometric records
+  (`column_quad`, `H`, …) and undeclared keys are not inherited.
+
+A path that bypasses `run()` takes the snapshot itself: PageDewarper's batched
+`to_request` / `apply_result` call `carry_snapshot` / `carry_meta`.
+ROI-trait steps (PageDetector, MarginSetter) crop and branch and are not
+carried by this mechanism.
 
 ### Common option fields
 
@@ -203,11 +246,15 @@ and the `Binarizer` consumes them.
 Polygons rather than rasters, because the region has to survive the geometry —
 deskew rotates, keystone applies a homography, dewarp remaps a curved sheet,
 and the mask must arrive at the binarizer sitting exactly where the stamp is.
-`roi` already makes that trip. **The rule for carriers is one line: if you
-transform `roi`, transform `erase` on the same line.** A mask left at the old
-coordinates erases the wrong part of the page, silently. `erase.py` provides
-`transform_affine`, `transform_perspective`, `transform_translate`,
-`transform_remap` and `carry` so no carrier has to invent it.
+`roi` already makes that trip. No processor carries either by hand: both are
+coordinate kinds in `aglaia/meta_schema.py`, and the base class moves every
+coordinate key through a COORDINATE step's own `replay_transform` after
+`process()` (see [Coordinate meta is carried by the base class](#coordinate-meta-is-carried-by-the-base-class-139)).
+A processor that writes one in its input frame and returns would leave it at
+the old coordinates — which is why it doesn't. `erase.py` keeps
+`transform_affine` / `transform_perspective` / `transform_translate` for the
+producers (`PageDetector` shifting a parent's masks into a child) and for
+replay's inverse composition (`Replay._anchor_erase`).
 
 ### Removing a region without leaving a rim
 
@@ -477,8 +524,8 @@ features stay off for that page. That meta has to *survive* the intervening
 steps — `TrapezoidalCorrection` returns a fresh `ImageBuffer` and dropped it
 until 2026-08, which silently disabled the spine features **and**
 flat_spline's binding-side flip/penalty **and** the per-side warm-start ring
-for every page in the default pipeline. Anything added to that path must
-forward `_CARRIED_META`.
+for every page in the default pipeline. The base class now carries the
+input's declared meta onto a fresh buffer (#139), so no allow-list is needed.
 
 **Measured on `book_curved_x2` over the full fixture corpus (`test_athanase`,
 `test_augustin`, `test_balthasar` — 6 spreads → 12 pages), mean deviation of
@@ -832,7 +879,7 @@ is a complete, heavily-commented drop-in processor shipped for reference. It
 demonstrates the whole contract in one file: declaring `OPTIONS` /
 `OPTION_CLASS`, **consuming upstream metadata** (`meta["char_h_frac"]`),
 **joining the replay pass** as a `PIXEL_VALUE` step via `apply_replay()`, and
-**declaring** `PROVIDES_META`. Copy it into `<APP_DATA>/plugins/processors/`
+**declaring** the meta it reads (`OPTIONAL_META`) and stamps (`PROVIDES_META`). Copy it into `<APP_DATA>/plugins/processors/`
 and accept it in the trust prompt to try it live.
 
 ### Shared cross-step metadata: `char_h_frac`

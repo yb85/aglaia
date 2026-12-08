@@ -8,7 +8,6 @@
 import cv2
 from dataclasses import dataclass
 from aglaia.ImageBuffer import ImageBuffer, ImageType
-from aglaia.processors import erase as _erase
 from aglaia.processors.abstraction import AbstractImageProcessor, AbstractProcessorOption, ReplayTrait
 from aglaia.processors.option_specs import _i
 from typing import Optional
@@ -23,9 +22,6 @@ class DPIfixer(AbstractImageProcessor):
     SUMMARY = "Clamp DPI to [min, max] by resampling."
     REPLAY_TRAIT = ReplayTrait.COORDINATE  # uniform scale resample → fuses with other warps
     OPTION_CLASS = DPIfixerOption
-    PROVIDES_META = {
-        "roi": "page quad polygon [[x,y],...] rescaled into output coords",
-    }
     _ESSENTIAL_PARAMS = ("min_dpi", "max_dpi")
     OPTIONS = {
         "min_dpi": _i(100, 50, 600,
@@ -100,28 +96,7 @@ class DPIfixer(AbstractImageProcessor):
         img_buf.meta["replay_kind"] = "resample"
         img_buf.meta["replay_params"] = {"in_wh": [w, h], "out_wh": [new_w, new_h]}
 
-
-        # Update ROI if present
-        if img_buf.meta and "roi" in img_buf.meta:
-            roi = img_buf.meta["roi"]
-            if isinstance(roi, list):
-                new_roi = []
-                for pt in roi:
-                    if isinstance(pt, (list, tuple)) and len(pt) == 2:
-                        new_roi.append([pt[0] * scale_factor, pt[1] * scale_factor])
-                    else:
-                        new_roi.append(pt) # Fallback / Passthrough
-                img_buf.meta["roi"] = new_roi
-
-        # Erase regions ride the same resample. The rule in `erase.py` is
-        # "if you transform roi, transform erase on the same line", and this
-        # step did the first and not the second — harmless while every erase
-        # producer ran AFTER the DPI normalise, and wrong the day a stamp
-        # finder was moved in front of it to work at native resolution: its
-        # polygons stayed in pre-resample coordinates, a factor of two out.
-        if img_buf.meta:
-            _erase.carry(img_buf.meta, img_buf.meta,
-                         lambda polys: [[[x * scale_factor, y * scale_factor]
-                                         for x, y in poly] for poly in polys])
-
+        # roi / erase / every other coordinate key are carried through this
+        # resample by the base class, from `replay_transform` (#139). This step
+        # carried roi and forgot erase for months (155ab37).
         return img_buf

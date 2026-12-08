@@ -171,3 +171,13 @@ them. Result: equivalent to the forward pipeline but at higher fidelity
 1. Copy `aglaia/config/pipelines/book_curved_x2.yaml`.
 2. Reorder / add / remove steps. Use unique `name:` fields.
 3. Pass it with `-p path/to/new.yaml`.
+
+The chain is checked when it is built, before any page runs:
+
+- a step naming a processor this install does not have (an uninstalled or
+  disabled plugin) → `MissingProcessorError`;
+- a step whose processor declares a `REQUIRES_META` key that no **earlier**
+  step's `PROVIDES_META` covers → `UnmetMetaRequirementError` (a subclass, so
+  the GUI and the CLI refuse it the same way). Keys a step only reads when
+  present (`OPTIONAL_META` — e.g. `page_side`, `char_h_frac`) never block a
+  pipeline. See [processors.md](processors.md#processor-contract-abstractimageprocessor).

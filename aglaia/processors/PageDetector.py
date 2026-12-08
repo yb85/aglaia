@@ -11,8 +11,9 @@ import cv2
 import itertools
 import numpy as np
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import ClassVar, List, Optional
 from aglaia.ImageBuffer import ImageBuffer, ImageType
+from aglaia.meta_schema import MetaKind
 from aglaia.processors.abstraction import AbstractImageProcessor, AbstractProcessorOption, ReplayTrait
 from aglaia.processors import erase as _erase
 from aglaia.processors.utils import is_binary, to_gray, to_rgb
@@ -520,12 +521,19 @@ class PageDetector(AbstractImageProcessor):
     SUMMARY = "Text detection → child crops (splits 2-page spreads)."
     REPLAY_TRAIT = ReplayTrait.ROI  # crop + branch → fixed barrier / source anchor
     OPTION_CLASS = PageOption
-    PROVIDES_META = {
-        "roi": "page polygon [[x,y],...] in the child's coords — convex "
-               "hull of the text boxes when roi_hull, else the bbox",
-        "page_side": "'left' | 'right' for a split 2-page spread",
-        "parent_crop_xywh": "[x,y,w,h] of this child's bbox in parent coords",
-    }
+    # roi: the child's page polygon; page_side: 'left'|'right' on a split
+    # spread (absent on a single page); parent_crop_xywh: the child's bbox in
+    # the parent; blank_page: a white page for a textless side (#196).
+    PROVIDES_META = frozenset({"roi", "erase", "page_side", "parent_crop_xywh",
+                               "blank_page"})
+    # The page outline, and the layout SET (stored scan-wide: it decides how
+    # many branches exist).
+    EDITABLE: ClassVar[dict[str, MetaKind]] = {"roi": MetaKind.POLYGON, "layouts": MetaKind.POLYGONS}
+
+    @classmethod
+    def render_debug(cls, img, parent, meta, siblings=None):
+        from aglaia.storage import debug_renderers as _dr
+        return _dr._page_renderer(img, parent, meta, siblings=siblings)
     _ESSENTIAL_PARAMS = ("backend", "max_pages", "margin_mm")
     OPTIONS = {
         "margin_mm": _f(2.0, 0.0, 50.0, 0.5,

@@ -49,6 +49,7 @@ from aglaia.gui.colors import (
     COLOR_SUCCESS,
     COLOR_WARNING,
 )
+from aglaia.meta_schema import MetaKind
 from aglaia.storage.db import db_session, open_db
 from aglaia.storage.debug_chain import _render_one, _walk_chain
 from aglaia.storage.repo import ManualOverrideRepo
@@ -89,8 +90,9 @@ def _draw_overlay(pix: QPixmap, processor: str, meta: dict) -> QPixmap:
 
     * ROI polygon (``meta['roi']``) — red outline. Every processor that
       tracks the image's content rect stores this.
-    * SkewFinder ``skew`` — magenta tilt indicator + angle caption.
-    * PageDewarper ``oob`` / ``fallback_reason`` — amber badge.
+    * ``skew`` — tilt indicator + angle caption, on the step that PROVIDES it.
+    * the processor class's ``summary(meta)`` — caption coloured by status,
+      its fixed vocabulary translated (`_tr_summary`).
     * Status badge from ``meta['status']`` (Status enum int) — green /
       amber / red dot upper-left.
 
@@ -116,9 +118,12 @@ def _draw_overlay(pix: QPixmap, processor: str, meta: dict) -> QPixmap:
         except Exception:
             pass
 
-    proc = (processor or "").lower()
+    cls = _processor_cls(processor)
     skew = meta.get("skew")
-    if "skew" in proc and isinstance(skew, (int, float)):
+    # The step that PROVIDES the skew draws it — not every later step whose
+    # meta still carries the value.
+    provides = cls.declared_meta("provides") if cls is not None else frozenset()
+    if "skew" in provides and isinstance(skew, (int, float)):
         import math
         # Tilt axis through image centre at the detected angle.
         cx, cy = w / 2, h / 2
@@ -140,28 +145,23 @@ def _draw_overlay(pix: QPixmap, processor: str, meta: dict) -> QPixmap:
                        COLOR_PRIMARY, anchor_right=True,
                        image_size=(w, h))
 
-    if "dewarp" in proc:
+    # The step's own one-liner (#142) — fallback reason, forced OOB, …
+    summary = ""
+    if cls is not None:
+        try:
+            summary = cls.summary(meta)
+        except Exception:  # noqa: BLE001 — a caption must not break the view
+            summary = ""
+    if summary:
         pad = max(8, int(min(w, h) / 120))
         gap = max(28, int(min(w, h) / 30))
-        if meta.get("fallback_reason"):
-            _draw_caption(p, pad, h - gap,
-                          QCoreApplication.translate(
-                              "DebugViewer", "fallback: {reason}"
-                          ).format(reason=meta.get("fallback_reason")),
-                          COLOR_WARNING, image_size=(w, h))
-        if meta.get("oob"):
-            _draw_caption(p, pad, h - gap * 2,
-                          QCoreApplication.translate("DebugViewer", "OOB"),
-                          COLOR_WARNING,
-                          image_size=(w, h))
+        _draw_caption(p, pad, h - gap, _tr_summary(summary),
+                      _status_color(meta, default=COLOR_FONT_PRIMARY),
+                      image_size=(w, h))
 
     status = meta.get("status")
     if isinstance(status, int):
-        # Status: 0=SUCCESS, 1=WARNING, 2=ERROR (matches Status enum).
-        color = {0: COLOR_SUCCESS, 1: COLOR_WARNING, 2: COLOR_ERROR}.get(
-            int(status), COLOR_FONT_MUTED
-        )
-        p.setBrush(QColor(color))
+        p.setBrush(QColor(_status_color(meta)))
         p.setPen(Qt.PenStyle.NoPen)
         dot = max(14, int(min(w, h) / 80))
         pad = max(8, int(min(w, h) / 120))
@@ -169,6 +169,43 @@ def _draw_overlay(pix: QPixmap, processor: str, meta: dict) -> QPixmap:
 
     p.end()
     return out
+
+
+def _status_color(meta: dict, default: str = COLOR_FONT_MUTED) -> str:
+    """The colour of a step's ``meta['status']`` (the `Status` enum):
+    green / amber / red; ``default`` when there is none."""
+    from aglaia.Status import Status
+    status = meta.get("status")
+    if not isinstance(status, int):
+        return default
+    return {int(Status.SUCCESS): COLOR_SUCCESS,
+            int(Status.WARNING): COLOR_WARNING,
+            int(Status.REVIEW): COLOR_WARNING,
+            int(Status.ERROR): COLOR_ERROR}.get(int(status), default)
+
+
+def _tr_summary(text: str) -> str:
+    """A class `summary()` translated for the canvas. The summary is plain
+    English — it is also the log line — so its fixed vocabulary is looked up
+    here, part by part (`" · "`-joined); anything else is shown as is."""
+    def tr(source: str) -> str:
+        return QCoreApplication.translate("DebugViewer", source)
+    out = []
+    for part in text.split(" · "):
+        head, sep, rest = part.partition(": ")
+        if sep and head == "fallback":
+            out.append(tr("fallback: {reason}").format(reason=rest))
+        elif sep and head == "keystone failed":
+            out.append(tr("keystone failed: {reason}").format(reason=rest))
+        elif part == "keystone failed":
+            out.append(tr("keystone failed"))
+        elif part == "failed":
+            out.append(tr("failed"))
+        elif part == "OOB forced":
+            out.append(tr("OOB forced"))
+        else:
+            out.append(part)
+    return " · ".join(out)
 
 
 def _draw_caption(p: QPainter, x: float, y: float, text: str,
@@ -202,47 +239,112 @@ def _draw_caption(p: QPainter, x: float, y: float, text: str,
     p.drawText(int(x + pad_x), int(y + th - pad_y - fm.descent()), text)
 
 
-#: Row background per PROCESSOR, not per row index (M9 #98).
+#: Row background per KIND OF STEP, not per row index (M9 #98) nor per name.
 #
 # The strip used to zebra on the row INDEX, which carries no information: two
 # adjacent look-alike stages got two different shades and two unrelated stages
-# got the same one. Scrolling then had no visible effect, because consecutive
-# stages often produce near-identical thumbnails (a deskew that found 0.2°, a
-# passthrough) and the banding did not distinguish them either.
-#
-# Keyed by processor, the strip reads as BANDS — one colour per kind of stage —
-# so any movement is immediate. The pipeline runs DPIfixer and SkewFinder twice
-# each, so two consecutive rows of the same processor also get a light/dark
-# variant (see `_band_for`); the pair reads as one band with a seam.
+# got the same one. Keyed by the processor's `REPLAY_TRAIT`, the strip reads as
+# BANDS — warps (COORDINATE), crops/splits (ROI), pixel ops (PIXEL_VALUE) — so
+# a plugin step gets its band from its declaration, with no table to extend
+# (#142). Consecutive rows of one band alternate light/dark (see `_band_for`),
+# so DPIfixer → SkewFinder read as one band with a seam.
 _BAND_HUES: dict[str, tuple[str, str]] = {
-    "DPIfixer":              ("#2a2f3a", "#232833"),
-    "SkewFinder":            ("#2b3327", "#242b21"),
-    "PageDetector":          ("#3a2f26", "#312820"),
-    "Binarizer":             ("#2a2a2e", "#232327"),
-    "TrapezoidalCorrection": ("#33262f", "#2b2029"),
-    "PageDewarper":          ("#26313a", "#202a33"),
-    "MarginSetter":          ("#2e2a35", "#27232e"),
+    "coordinate":  ("#26313a", "#202a33"),
+    "roi":         ("#3a2f26", "#312820"),
+    "pixel_value": ("#2a2a2e", "#232327"),
 }
 _BAND_LIGHT: dict[str, tuple[str, str]] = {
-    "DPIfixer":              ("#e8ecf5", "#dde2ee"),
-    "SkewFinder":            ("#e9f0e4", "#dee7d8"),
-    "PageDetector":          ("#f5eae0", "#eddfd2"),
-    "Binarizer":             ("#eeeef1", "#e4e4e9"),
-    "TrapezoidalCorrection": ("#f4e6ed", "#ecdae3"),
-    "PageDewarper":          ("#e2ecf5", "#d5e2ee"),
-    "MarginSetter":          ("#ece7f3", "#e2dbec"),
+    "coordinate":  ("#e2ecf5", "#d5e2ee"),
+    "roi":         ("#f5eae0", "#eddfd2"),
+    "pixel_value": ("#eeeef1", "#e4e4e9"),
 }
 
 
-def _band_for(processor: str, run: int) -> str:
-    """Row background for `processor`, `run` counting repeats of that same
-    processor down the chain. An unknown processor (a drop-in plugin) falls
-    back to the old zebra, which is still better than nothing."""
+def _processor_cls(processor: str):
+    """The registered class for a stored `processor_name`, or None (raw
+    root, replay node, a plugin no longer installed)."""
+    if not processor:
+        return None
+    try:
+        from aglaia.processors.registry import get_processor
+        info = get_processor(processor)
+    except Exception:  # noqa: BLE001
+        return None
+    return info.processor_cls if info else None
+
+
+def _trait_of(processor: str) -> str | None:
+    trait = getattr(_processor_cls(processor), "REPLAY_TRAIT", None)
+    return getattr(trait, "value", None)
+
+
+def _band_for(trait: str | None, run: int) -> str:
+    """Row background for a step of `trait`, `run` counting the rows of that
+    same trait just above it. A step with no trait falls back to the zebra."""
     table = _BAND_HUES if active_palette_name() == "dark" else _BAND_LIGHT
-    pair = table.get(processor)
+    pair = table.get(trait or "")
     if pair is None:
         return COLOR_BG_ZEBRA_EVEN if run % 2 == 0 else COLOR_BG_ZEBRA_ODD
     return pair[run % 2]
+
+
+#: POLYGON fields whose vertex count is fixed: a keystone is a projective map
+#: from exactly four points, so its quad takes no inserted vertex.
+_FIXED_VERTEX_FIELDS = frozenset({"quad"})
+
+#: The one POLYGONS field stored SCAN-wide rather than on the branch: the
+#: layout set decides how many branches exist, so it belongs to none of them.
+_TRUNK_FIELD = "layouts"
+
+
+def _editable(processor: str) -> dict:
+    """The stage's `EDITABLE` declaration (field → MetaKind), from its class."""
+    return dict(getattr(_processor_cls(processor), "EDITABLE", None) or {})
+
+
+def _stage_editable(processor: str, geom: dict) -> dict:
+    """`EDITABLE`, plus `erase` when the stage's pane offers it: a plugin
+    renderer that hands `debug_pane(erase=…)` owns the erase set even if its
+    class predates `EDITABLE`."""
+    ed = _editable(processor)
+    if (geom or {}).get("erase") is not None:
+        ed.setdefault("erase", MetaKind.POLYGONS)
+    return ed
+
+
+def _owned_fields(processor: str, geom: dict) -> tuple:
+    """The override fields this stage owns — what "Clear override" drops: its
+    editable fields, plus the frame each spatial one was drawn on."""
+    fields: list[str] = []
+    for f, kind in _stage_editable(processor, geom).items():
+        fields.append(f)
+        if kind is MetaKind.POLYGON:
+            fields.append("frame_wh")
+        elif kind is MetaKind.POLYGONS:
+            fields.append(f"{f}_frame_wh")
+    return tuple(dict.fromkeys(fields))
+
+
+def _editor_plan(processor: str, geom: dict) -> dict:
+    """What the handle layer edits on this stage, from its class.
+
+    ``field``: the override field the handles write (None: no shape);
+    ``kind``: POLYGON (vertex handles) or POLYGONS (one polygon per region,
+    trash/add badges); ``insert``: whether a vertex may be added;
+    ``rotation``: whether the stage edits an angle (`skew_deg`). A field gets
+    handles only when the stage's pane put its geometry under that name."""
+    geom = geom or {}
+    ed = _stage_editable(processor, geom)
+    for f, kind in ed.items():
+        if kind is MetaKind.POLYGONS and f != _TRUNK_FIELD and geom.get(f) is not None:
+            return {"field": f, "kind": kind, "insert": True, "rotation": False}
+    if ed.get(_TRUNK_FIELD) is MetaKind.POLYGONS and geom.get(_TRUNK_FIELD):
+        return {"field": _TRUNK_FIELD, "kind": MetaKind.POLYGONS,
+                "insert": True, "rotation": False}
+    poly = next((f for f, kind in ed.items() if kind is MetaKind.POLYGON), None)
+    return {"field": poly, "kind": MetaKind.POLYGON if poly else None,
+            "insert": poly not in _FIXED_VERTEX_FIELDS,
+            "rotation": "skew_deg" in ed}
 
 
 class DebugViewerWidget(QWidget):
@@ -274,6 +376,7 @@ class DebugViewerWidget(QWidget):
         self._pending_edit: dict = {}
         self._current_geom: dict = {}
         self._poly_field = "roi"
+        self._poly_kind = None
         self._busy = False
         self._pending_slider: dict = {}
         self._slider_timer = QTimer(self)
@@ -419,11 +522,20 @@ class DebugViewerWidget(QWidget):
         v.setSpacing(4)
 
         self._editor_stack = QStackedWidget()
-        self._editor_pages: dict[str, int] = {}
+        #: Controls by override FIELD, not by processor: a stage shows the
+        #: page of the first field its class declares `EDITABLE`. "" is the
+        #: blank page, "_shapes" the generic hint for any polygon field.
+        self._field_pages: dict[str, int] = {}
 
         blank = QLabel(self.tr("This step has no manual parameters."))
         blank.setStyleSheet(f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
-        self._editor_pages[""] = self._editor_stack.addWidget(blank)
+        self._field_pages[""] = self._editor_stack.addWidget(blank)
+
+        shapes = QLabel(self.tr("Drag the handles on the image to correct "
+                                "what this step found."))
+        shapes.setStyleSheet(f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
+        shapes.setWordWrap(True)
+        self._field_pages["_shapes"] = self._editor_stack.addWidget(shapes)
 
         self._sliders: dict[str, QSlider] = {}
         self._slider_labels: dict[str, QLabel] = {}
@@ -431,7 +543,7 @@ class DebugViewerWidget(QWidget):
         skew_page, _ = self._slider_page([("skew_deg", self.tr("Angle"))],
                                          self.tr("Drag the handle on the "
                                                  "image, or use the slider."))
-        self._editor_pages["SkewFinder"] = self._editor_stack.addWidget(skew_page)
+        self._field_pages["skew_deg"] = self._editor_stack.addWidget(skew_page)
 
         roi_page = QWidget()
         rv = QVBoxLayout(roi_page)
@@ -441,7 +553,7 @@ class DebugViewerWidget(QWidget):
         hint.setStyleSheet(f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
         hint.setWordWrap(True)
         rv.addWidget(hint)
-        self._editor_pages["PageDetector"] = self._editor_stack.addWidget(roi_page)
+        self._field_pages["roi"] = self._editor_stack.addWidget(roi_page)
 
         quad_page = QWidget()
         qv = QVBoxLayout(quad_page)
@@ -452,8 +564,7 @@ class DebugViewerWidget(QWidget):
         qhint.setStyleSheet(f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
         qhint.setWordWrap(True)
         qv.addWidget(qhint)
-        self._editor_pages["TrapezoidalCorrection"] = (
-            self._editor_stack.addWidget(quad_page))
+        self._field_pages["quad"] = self._editor_stack.addWidget(quad_page)
 
         curl_page, curl_layout = self._slider_page(
             [("arch", self.tr("Arch")), ("tilt", self.tr("Tilt")),
@@ -473,7 +584,7 @@ class DebugViewerWidget(QWidget):
             "the node records that you asked for it."))
         self.force_chk.toggled.connect(self._on_force_toggled)
         curl_layout.addWidget(self.force_chk)
-        self._editor_pages["PageDewarper"] = self._editor_stack.addWidget(curl_page)
+        self._field_pages["curl"] = self._editor_stack.addWidget(curl_page)
         v.addWidget(self._editor_stack)
 
         run = QHBoxLayout()
@@ -559,7 +670,8 @@ class DebugViewerWidget(QWidget):
         finally:
             conn.close()
 
-        runs: dict[str, int] = {}
+        prev_trait: str | None = None
+        run = 0
         for i, im in enumerate(images):
             label = im.get("label") or self.tr("step {n}").format(n=i)
             meta = im.get("meta") or {}
@@ -584,12 +696,12 @@ class DebugViewerWidget(QWidget):
                 self.THUMB_BOX * 2, Qt.TransformationMode.SmoothTransformation)
                 if base_pix is not None else None)
             del base_pix  # full-res copy not retained
-            # `run` counts repeats of this processor down the chain, so the
-            # pipeline's two DPIfixers and two SkewFinders stay distinguishable
-            # inside their own band.
-            run = runs.get(processor, 0)
-            runs[processor] = run + 1
-            row_w = self._build_strip_row(label, thumb, processor, run)
+            # `run` counts consecutive rows of one trait, so adjacent warps
+            # (DPIfixer → SkewFinder) stay distinguishable inside their band.
+            trait = _trait_of(processor)
+            run = run + 1 if (trait == prev_trait and i > 0) else 0
+            prev_trait = trait
+            row_w = self._build_strip_row(label, thumb, trait, run)
             item = QListWidgetItem()
             item.setData(Qt.ItemDataRole.UserRole, raw)
             item.setData(Qt.ItemDataRole.UserRole + 1, meta)
@@ -609,9 +721,9 @@ class DebugViewerWidget(QWidget):
     THUMB_BOX = 56
 
     def _build_strip_row(self, label: str, pix: Optional[QPixmap],
-                         processor: str, run: int) -> QWidget:
+                         trait: str | None, run: int) -> QWidget:
         """Per-step row: thumbnail left, step label right, on a background
-        that identifies the PROCESSOR (see `_band_for`)."""
+        that identifies the KIND of step (see `_band_for`)."""
         w = QWidget()
         w.setObjectName("debugRow")
         h = QHBoxLayout(w)
@@ -634,7 +746,7 @@ class DebugViewerWidget(QWidget):
         # The band lives on the row container so it stays visible under the
         # (transparent) child labels.
         w.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        bg = _band_for(processor, run)
+        bg = _band_for(trait, run)
         self._row_zebra.append(bg)
         w.setStyleSheet(
             f"QWidget#debugRow {{ background-color: {bg}; "
@@ -951,84 +1063,80 @@ class DebugViewerWidget(QWidget):
             return {}
 
     def _configure_editor(self, row: int) -> None:
-        """Point the handle layer and the sliders at this row's stage."""
+        """Point the handle layer and the sliders at this row's stage.
+
+        Everything here comes from the stage's CLASS — its `EDITABLE` fields
+        and the geometry its `render_debug` put under those names — so a
+        plugin stage gets handles and "Clear override" like a built-in."""
         key = self._row_key(row)
         processor = key[2] if key else ""
         geom = (self._overlay_geom[row]
                 if 0 <= row < len(self._overlay_geom) else {}) or {}
         stored = self._stored(row)
-        self._editor_stack.setCurrentIndex(
-            self._editor_pages.get(processor, self._editor_pages[""]))
+        editable = _editable(processor)
+        plan = _editor_plan(processor, geom)
+        field, kind = plan["field"], plan["kind"]
+        page = next((self._field_pages[f] for f in editable
+                     if f in self._field_pages), None)
+        if page is None:
+            page = self._field_pages["_shapes" if field else ""]
+        self._editor_stack.setCurrentIndex(page)
         self._current_geom = geom
+        self._poly_kind = kind
 
         origin = geom.get("origin") or (0, 0)
         frame = geom.get("frame_wh")
+        scale = float(geom.get("scale", 1.0) or 1.0)
         skew = stored.get("skew_deg")
         if skew is None:
             skew = geom.get("skew_deg")
-        if geom.get("erase") is not None:
-            # Only the row whose renderer OFFERS an erase set. Gating on the
-            # stored payload as well was wrong: `_stored` returns the whole
-            # branch's overrides, so the moment one erase existed every stage
-            # of that branch took this path — the ROI editor on PageDetector
-            # and the quad editor on TrapezoidalCorrection were replaced by
-            # it, and a drag there stored erase polygons measured on THAT
-            # stage's frame. `manual_erase` then rejected them for a frame
-            # mismatch, so the mask stopped responding and looked stuck.
-            #
-            # Same editor as the layout set — several polygons in one frame,
-            # each with a trash badge, plus an add badge — because it is the
-            # same gesture and the user should not have to learn it twice.
-            #
-            # A stored [] is not "nothing stored": it is the user having
-            # deleted every region, and it must win over what the processor
-            # found or a mask removed by hand comes back on the next run.
-            polys = (stored.get("erase") if stored.get("erase") is not None
-                     else geom.get("erase")) or []
-            if (stored.get("erase") is not None
-                    and stored.get("erase_frame_wh") and frame
-                    and list(stored["erase_frame_wh"]) != list(frame)):
-                polys = geom.get("erase") or []
-            self.canvas.set_layouts(
-                polys, labels=geom.get("erase_labels") or [],
-                origin=origin, frame_wh=frame,
-                scale=float(geom.get("scale", 1.0) or 1.0))
-            self._poly_field = "erase"
-            self._sync_editor_tail(row, stored, skew, geom)
-            return
-        if processor == "PageDetector" and geom.get("layouts"):
+        if kind is MetaKind.POLYGONS and field == _TRUNK_FIELD:
             # The whole layout SET, in PARENT coordinates (#118). Stored on
             # the trunk, because it decides how many branches exist.
             trunk = self._trunk_stored(row)
-            polys = trunk.get("layouts") or geom.get("layouts")
-            frame = geom.get("frame_wh")
-            if (trunk.get("layouts")
-                    and trunk.get("layouts_frame_wh") and frame
-                    and list(trunk["layouts_frame_wh"]) != list(frame)):
+            polys = trunk.get(field) or geom.get(field)
+            if (trunk.get(field)
+                    and trunk.get(f"{field}_frame_wh") and frame
+                    and list(trunk[f"{field}_frame_wh"]) != list(frame)):
                 # Drawn on another frame — the processor drops it too, so
                 # show what the detector actually produced.
-                polys = geom.get("layouts")
+                polys = geom.get(field)
             self.canvas.set_layouts(
                 polys, labels=geom.get("layout_labels") or [],
-                origin=origin, frame_wh=frame,
-                scale=float(geom.get("scale", 1.0) or 1.0))
-            self._poly_field = "layouts"
+                origin=origin, frame_wh=frame, scale=scale)
+            self._poly_field = field
             self._sync_editor_tail(row, stored, skew, geom)
             return
-        if processor == "PageDetector":
-            poly = stored.get("roi") or geom.get("roi")
-        elif processor == "TrapezoidalCorrection":
-            poly = stored.get("quad") or geom.get("quad")
-        else:
-            poly = None
+        if kind is MetaKind.POLYGONS:
+            # A set of regions on this page (`erase`, or a plugin's own field):
+            # the same editor as the layout set — several polygons in one
+            # frame, a trash badge each, an add badge — because it is the same
+            # gesture. Only the row whose pane OFFERS the set takes this path:
+            # `_stored` is the whole branch's payload, and gating on it made
+            # every stage of the branch edit erase polygons on its own frame.
+            #
+            # A stored [] is not "nothing stored": it is the user having
+            # deleted every region, and it must win over what the processor
+            # found or a set removed by hand comes back on the next run.
+            polys = (stored.get(field) if stored.get(field) is not None
+                     else geom.get(field)) or []
+            if (stored.get(field) is not None
+                    and stored.get(f"{field}_frame_wh") and frame
+                    and list(stored[f"{field}_frame_wh"]) != list(frame)):
+                polys = geom.get(field) or []
+            self.canvas.set_layouts(
+                polys, labels=geom.get(f"{field}_labels") or [],
+                origin=origin, frame_wh=frame, scale=scale)
+            self._poly_field = field
+            self._sync_editor_tail(row, stored, skew, geom)
+            return
+        poly = (stored.get(field) or geom.get(field)) if field else None
         self.canvas.set_editable(
             polygon=poly,
-            rotation_deg=skew if processor == "SkewFinder" else None,
-            origin=origin, frame_wh=frame,
-            scale=float(geom.get("scale", 1.0) or 1.0),
-            allow_insert=(processor != "TrapezoidalCorrection"))
-        self._poly_field = ("quad" if processor == "TrapezoidalCorrection"
-                            else "roi")
+            rotation_deg=skew if plan["rotation"] else None,
+            origin=origin, frame_wh=frame, scale=scale,
+            allow_insert=plan["insert"])
+        self._poly_field = field or "roi"
         self._sync_editor_tail(row, stored, skew, geom)
 
     def _sync_editor_tail(self, row: int, stored: dict, skew, geom: dict) -> None:
@@ -1195,18 +1303,20 @@ class DebugViewerWidget(QWidget):
         row = self.strip.currentRow()
         geom = (self._overlay_geom[row]
                 if 0 <= row < len(self._overlay_geom) else {}) or {}
-        if "layouts" in fields:
-            self._store_layouts(row, fields["layouts"], geom.get("frame_wh"))
-            return
-        if "erase" in fields:
-            self._store_erase(row, fields["erase"], geom.get("frame_wh"))
+        field = getattr(self, "_poly_field", None)
+        if getattr(self, "_poly_kind", None) is MetaKind.POLYGONS and field in fields:
+            if field == _TRUNK_FIELD:
+                self._store_layouts(row, fields[field], geom.get("frame_wh"))
+            else:
+                self._store_polys(row, field, fields[field], geom.get("frame_wh"))
             return
         self._store(fields)
 
-    def _store_erase(self, row: int, polys, frame_wh) -> None:
-        """Write the erase set and rerun this BRANCH.
+    def _store_polys(self, row: int, field: str, polys, frame_wh) -> None:
+        """Write a set of regions (`erase`, or a plugin's POLYGONS field) and
+        rerun this BRANCH.
 
-        Unlike the layout set, an erase region does not decide how many
+        Unlike the layout set, such a region does not decide how many
         branches exist — it is a property of the page it is drawn on — so the
         cheaper rerun is the correct one.
 
@@ -1216,10 +1326,10 @@ class DebugViewerWidget(QWidget):
         key = self._row_key(row)
         if key is None:
             return
-        fields = {"erase": [[[float(x), float(y)] for x, y in poly]
-                            for poly in (polys or [])]}
+        fields = {field: [[[float(x), float(y)] for x, y in poly]
+                          for poly in (polys or [])]}
         if frame_wh:
-            fields["erase_frame_wh"] = [int(frame_wh[0]), int(frame_wh[1])]
+            fields[f"{field}_frame_wh"] = [int(frame_wh[0]), int(frame_wh[1])]
         try:
             with db_session(self.db_path) as conn:
                 ManualOverrideRepo(conn).set(int(key[0]), key[1] or "", fields)
@@ -1227,7 +1337,7 @@ class DebugViewerWidget(QWidget):
         except Exception:
             return
         self._manual_note.setText(
-            self.tr("manual: {fields}").format(fields="erase"))
+            self.tr("manual: {fields}").format(fields=field))
         self._pending_edit = {"scan_id": int(key[0]),
                               "branch_path": key[1] or ""}
         self._reprocess_if_auto()
@@ -1243,7 +1353,8 @@ class DebugViewerWidget(QWidget):
         if key is None:
             return
         frame = (self._current_geom or {}).get("frame_wh")
-        if frame and any(f in fields for f in ("roi", "quad")):
+        spatial = [f for f, k in _editable(key[2]).items() if k is MetaKind.POLYGON]
+        if frame and any(f in fields for f in spatial):
             fields = dict(fields, frame_wh=list(frame))
         try:
             with db_session(self.db_path) as conn:
@@ -1263,19 +1374,10 @@ class DebugViewerWidget(QWidget):
         if self.auto_chk.isChecked():
             self._reprocess()
 
-    #: What each stage owns in the payload. The payload is per BRANCH — one
-    #: row for the whole page — so "Clear override" under the dewarp sliders
-    #: must drop the curl and leave a deskew correction alone.
-    _STAGE_FIELDS = {
-        "SkewFinder": ("skew_deg",),
-        "PageDetector": ("roi", "frame_wh", "layouts"),
-        "TrapezoidalCorrection": ("quad", "frame_wh"),
-        "PageDewarper": ("curl", "force"),
-    }
-
-    #: Owned by whichever processor drew one, plugins included — so
-    #: "Clear override" works on a stage this table has never heard of.
-    _ERASE_FIELDS = ("erase", "erase_frame_wh")
+    #: What each stage owns in the payload comes from its class: `EDITABLE`
+    #: plus each spatial field's frame (`_owned_fields`). The payload is per
+    #: BRANCH — one row for the whole page — so "Clear override" under the
+    #: dewarp sliders must drop the curl and leave a deskew correction alone.
 
     def _stage_stored(self, row: int) -> dict:
         """The part of the stored payload THIS stage owns.
@@ -1284,14 +1386,12 @@ class DebugViewerWidget(QWidget):
         branch, so it has to be read from there or "Clear override" would
         stay dark over a set the user had drawn."""
         key = self._row_key(row)
-        fields = self._STAGE_FIELDS.get(key[2] if key else "", ())
-        stored = dict(self._stored(row))
         geom = (self._overlay_geom[row]
                 if 0 <= row < len(self._overlay_geom) else {}) or {}
-        if stored.get("erase") is not None and geom.get("erase") is not None:
-            fields = tuple(fields) + self._ERASE_FIELDS
-        if "layouts" in fields and self._trunk_stored(row).get("layouts"):
-            stored["layouts"] = True
+        fields = _owned_fields(key[2] if key else "", geom)
+        stored = dict(self._stored(row))
+        if _TRUNK_FIELD in fields and self._trunk_stored(row).get(_TRUNK_FIELD):
+            stored[_TRUNK_FIELD] = True
         return {k: v for k, v in stored.items()
                 if k in fields and k != "frame_wh"}
 
@@ -1300,25 +1400,22 @@ class DebugViewerWidget(QWidget):
         key = self._row_key(row)
         if key is None:
             return
-        fields = self._STAGE_FIELDS.get(key[2], ())
         _g = (self._overlay_geom[row]
               if 0 <= row < len(self._overlay_geom) else {}) or {}
-        if (self._stored(row).get("erase") is not None
-                and _g.get("erase") is not None):
-            fields = tuple(fields) + self._ERASE_FIELDS
+        fields = _owned_fields(key[2], _g)
         if not fields:
             return
         # The layout set is scan-level; clearing it restores DETECTION, so it
         # reruns the whole scan rather than one branch.
-        had_layouts = bool(self._trunk_stored(row).get("layouts"))
+        trunk = (_TRUNK_FIELD, f"{_TRUNK_FIELD}_frame_wh")
+        had_layouts = bool(self._trunk_stored(row).get(_TRUNK_FIELD))
         try:
             with db_session(self.db_path) as conn:
                 repo = ManualOverrideRepo(conn)
                 repo.set(int(key[0]), key[1],
-                         {f: None for f in fields if f != "layouts"})
-                if "layouts" in fields:
-                    repo.set(int(key[0]), "",
-                             {"layouts": None, "layouts_frame_wh": None})
+                         {f: None for f in fields if f not in trunk})
+                if _TRUNK_FIELD in fields:
+                    repo.set(int(key[0]), "", {f: None for f in trunk})
                 conn.commit()
         except Exception:
             return

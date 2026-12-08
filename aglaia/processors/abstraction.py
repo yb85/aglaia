@@ -13,10 +13,12 @@ from copy import deepcopy
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
+from collections.abc import Collection
 from typing import Optional, List, Dict, Any, ClassVar, Union, TYPE_CHECKING
 import cv2
 import numpy as np
 from aglaia.ImageBuffer import ImageBuffer
+from aglaia.meta_schema import MetaKind
 
 if TYPE_CHECKING:
     import numpy as np
@@ -141,15 +143,36 @@ class AbstractImageProcessor(ABC):
     REGISTRY_NAME: ClassVar[Optional[str]] = None           # registry key; default = class name
     OPTION_CLASS: ClassVar[Optional[type]] = None           # options dataclass; default = synthesised from OPTIONS
 
-    # OPTIONAL declaration — the metadata keys this processor STAMPS into
-    # the output buffer's `meta` dict, beyond the `replay_kind` /
-    # `replay_params` plumbing the replay engine reads. Maps key → one-line
-    # meaning. Purely documentary: it lets a downstream processor or plugin
-    # author discover what upstream steps make available (e.g. a despeckler
-    # reading `char_h_frac`), and feeds the generated processor reference.
-    # Declaring a key here does not stamp it — the processor still writes
-    # `buffer.meta[key]` itself; this is the contract, not the mechanism.
-    PROVIDES_META: ClassVar[Dict[str, str]] = {}
+    # ── meta contract (read by Initializer at chain build) ─────────────────
+    # Sets of `ImageBuffer.meta` keys, each declared in `aglaia.meta_schema`
+    # (which gives its kind). The `replay_*` / `status` / `manual*` plumbing
+    # and private `_keys` are the host's and are not listed. Any iterable of
+    # keys is accepted — a dict's keys count, so a plugin written against the
+    # old documentary `PROVIDES_META = {key: meaning}` keeps working.
+    #
+    #   PROVIDES_META  keys this step may stamp on its output.
+    #   REQUIRES_META  keys the step cannot work without. The chain refuses to
+    #                  build (UnmetMetaRequirementError) when no EARLIER step
+    #                  provides one — before the run, not 300 pages into it.
+    #   OPTIONAL_META  keys read when an earlier step left them; the step works
+    #                  without (meta is a cache: a step that can compute a value
+    #                  itself, or that falls back sensibly, does not REQUIRE it).
+    PROVIDES_META: ClassVar[Collection[str]] = frozenset()
+    REQUIRES_META: ClassVar[Collection[str]] = frozenset()
+    OPTIONAL_META: ClassVar[Collection[str]] = frozenset()
+
+    # ── debug-view contract (read by aglaia.gui.DebugViewerTab) ───────────
+    # Manual-override fields this step OWNS, mapped to their kind. The kind
+    # picks the editor: a POLYGON field gets vertex handles, a POLYGONS field
+    # the multi-polygon editor (trash/add badges) — both on the geometry the
+    # step's `render_debug` puts under the same name in a pane's `geom`. The
+    # debug view stores an edit under the field (spatial ones with the frame
+    # they were drawn on: `frame_wh` for a POLYGON, `<field>_frame_wh` for
+    # POLYGONS) and "Clear override" drops exactly these fields. A plugin
+    # declaring `EDITABLE = {"erase": MetaKind.POLYGONS}` gets handles and
+    # Clear with no host change. The processor reads its override back with
+    # `manual_value` / `plugin_api.manual_erase`.
+    EDITABLE: ClassVar[dict[str, MetaKind]] = {}
 
     # Subclasses list the parameter field names that matter most — shown
     # in the pipeline card's one-line "essential" description. Empty →
@@ -178,6 +201,22 @@ class AbstractImageProcessor(ABC):
         size ``in_wh = (w, h)``. Must be analytic (params + size, no pixels)."""
         raise NotImplementedError(
             f"{cls.__name__} is REPLAY_TRAIT.COORDINATE but has no replay_transform()")
+
+    @classmethod
+    def forward_transform(cls, params: "Optional[dict]", in_wh: "tuple[int, int]",
+                          out_wh: "tuple[int, int]",
+                          ) -> "AffineTransform | SampleMapTransform | None":
+        """COORDINATE processors: the warp the FORWARD pass applied, which the
+        base class carries every coordinate meta key through (#139).
+
+        ``params`` is the ``replay_params`` this call stamped, or None when it
+        stamped none (a no-op or a passthrough). Default: `replay_transform`
+        of the stamped params — forward and replay share one geometry — and
+        None (no warp: keys carried unchanged) otherwise. Override only for a
+        passthrough that still moves pixels (PageDewarper's padded fallback)."""
+        if params is None:
+            return None
+        return cls.replay_transform(params, in_wh)
 
     @classmethod
     def apply_replay(cls, buf: "np.ndarray", mask: "np.ndarray",
@@ -240,6 +279,7 @@ class AbstractImageProcessor(ABC):
         contract — the result must be an ImageBuffer, a list of
         ImageBuffers, or None — so a misbehaving plugin fails with a clear
         error here rather than corrupting the chain downstream."""
+        snap = self.carry_snapshot(buffer)
         out = self.process(buffer)
         if out is None:
             return None
@@ -249,6 +289,80 @@ class AbstractImageProcessor(ABC):
                 raise TypeError(
                     f"{self.name}.process() must return ImageBuffer, "
                     f"list[ImageBuffer], or None; got {type(c).__name__}")
+        for c in candidates:
+            self.carry_meta(snap, c)
+        return out
+
+    # ── coordinate meta carry (#139) ──────────────────────────────────────
+    # A COORDINATE step moves pixels, so every coordinate-kind meta key
+    # (`meta_schema`: roi, erase, …) must move with them. The processor does
+    # not do it: `run()` snapshots the input, and after `process()` moves
+    # each such key through `forward_transform` — the same `replay_transform`
+    # the replay engine fuses. A new key declared in the schema is carried by
+    # every COORDINATE step with no processor edit. Keys the processor
+    # creates (absent from the input) are its own, in the output frame.
+    #
+    # A processor returning a FRESH buffer also gets the input's other
+    # declared keys (labels, scalars, opaque payloads) the output lacks —
+    # meta describes the page, not the last operation. Geometric RECORD keys
+    # are not inherited, and an undeclared key is dropped at a warp (see
+    # `meta_schema`).
+
+    _NOT_INHERITED = frozenset({"replay_kind", "replay_params"})
+
+    def carry_snapshot(self, buffer: ImageBuffer) -> Optional[tuple]:
+        """What `carry_meta` needs from the input, taken before `process()`
+        mutates it; None for a step that is not COORDINATE."""
+        if self.REPLAY_TRAIT is not ReplayTrait.COORDINATE or buffer is None \
+                or getattr(buffer, "buffer", None) is None:
+            return None
+        h, w = buffer.buffer.shape[:2]
+        return buffer, dict(buffer.meta or {}), (int(w), int(h))
+
+    def carry_meta(self, snap: Optional[tuple], out: ImageBuffer) -> ImageBuffer:
+        """Move the snapshot's coordinate keys onto ``out`` (see above)."""
+        if snap is None or out is None or getattr(out, "buffer", None) is None:
+            return out
+        from aglaia import meta_schema as _ms
+        src, in_meta, in_wh = snap
+        if out.meta is None:
+            out.meta = {}
+        stamped = out.meta.get("replay_params")
+        fresh = stamped is not None and stamped is not in_meta.get("replay_params")
+        oh, ow = out.buffer.shape[:2]
+        try:
+            warp = type(self).forward_transform(stamped if fresh else None,
+                                                in_wh, (int(ow), int(oh)))
+        except Exception as e:  # noqa: BLE001 — a plugin's transform must not kill the page
+            _ms.warn_carry_failed(self.name, e)
+            warp = _ms.CARRY_FAILED
+        if out is not src:
+            for key, value in in_meta.items():
+                if key in out.meta or key in self._NOT_INHERITED:
+                    continue
+                kind = _ms.kind_of(key)
+                if kind is None:
+                    _ms.check_key(key, where=self.name)
+                elif not kind.geometric and kind is not _ms.MetaKind.RECORD_GEOM:
+                    out.meta[key] = value
+        carried = _ms.carry_geometric(in_meta, warp, in_wh, where=self.name)
+        for key in in_meta:
+            kind = _ms.kind_of(key)
+            if kind is None:
+                # Undeclared: nobody knows whether it is a coordinate, so it
+                # cannot cross a warp (meta_schema's rule).
+                if warp is not None and out.meta.get(key) is in_meta[key]:
+                    _ms.check_key(key, where=self.name)
+                    out.meta.pop(key, None)
+            elif kind.geometric:
+                if key in out.meta and out.meta[key] is not in_meta[key]:
+                    continue        # the step wrote it: its own, output frame
+                if _ms.is_empty(in_meta[key]):
+                    continue        # nothing to carry (roi: None / [])
+                if key in carried:
+                    out.meta[key] = carried[key]
+                else:
+                    out.meta.pop(key, None)
         return out
 
     def replay(self, buffer: ImageBuffer) -> "Union[ImageBuffer, List[ImageBuffer], None]":
@@ -289,6 +403,48 @@ class AbstractImageProcessor(ABC):
         Delegates to :meth:`describe_options` so instance and class paths
         agree."""
         return type(self).describe_options(self.options, verbosity)
+
+    @classmethod
+    def render_debug(cls, img: np.ndarray, parent: np.ndarray | None,
+                     meta: dict, siblings: list | None = None) -> list:
+        """The debug view's panes for one stored node of this step:
+        ``[{"url": data-URL, "label": str, "geom": {...}}]`` (build one with
+        `plugin_api.debug_pane`). ``img`` is the node's image, ``parent`` its
+        input (or None), ``meta`` its meta; ``siblings`` the other children of
+        the same parent at this step (a split step draws them together).
+
+        Default: the function a plugin registered for this class with
+        `plugin_api.register_debug_renderer`, else the plain output."""
+        from aglaia.storage import debug_renderers as _dr
+        try:
+            from aglaia.plugin_api import DEBUG_RENDERER_REGISTRY
+        except Exception:  # noqa: BLE001
+            DEBUG_RENDERER_REGISTRY = {}
+        for key in (cls.REGISTRY_NAME, cls.__name__, cls.name):
+            fn = DEBUG_RENDERER_REGISTRY.get(key) if key else None
+            if fn is not None:
+                return _dr._guarded(fn, str(key))(img, parent, meta)
+        return _dr._default_renderer(img, parent, meta)
+
+    @classmethod
+    def declared_meta(cls, which: str) -> frozenset[str]:
+        """`PROVIDES_META` / `REQUIRES_META` / `OPTIONAL_META` (``which`` =
+        ``"provides"`` / ``"requires"`` / ``"optional"``) as a frozenset of
+        keys, whatever iterable the class used."""
+        decl = getattr(cls, f"{which.upper()}_META", None) or ()
+        return frozenset(str(k) for k in decl)
+
+    @classmethod
+    def summary(cls, meta: dict) -> str:
+        """One-line, human-readable outcome of a step, read from its OUTPUT
+        meta (``angle=+1.4°``, ``fallback: too few spans``).
+
+        The op-log appends it after the ``(W×H@DPI)`` size chain it always
+        prints, so the default — an empty string — leaves a step's line at
+        ``(W×H@DPI)`` plus whatever ``last_stats`` it recorded. A classmethod
+        on purpose: it needs no instance, so the host can call it for any
+        stored node, a plugin's included, without knowing the step's name."""
+        return ""
 
     def describe_result(self) -> str:
         """One-line summary of the LAST processing call, for logging.
