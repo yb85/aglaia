@@ -68,7 +68,6 @@ META_SCHEMA: dict[str, MetaKind] = {
     # geometry that rides the page
     "roi": MetaKind.POLYGON,             # page outline (PageDetector → everyone)
     "erase": MetaKind.POLYGONS,          # regions to remove (erase.py)
-    "parent_crop_xywh": MetaKind.RECT_XYWH,  # where this child sits in its parent
     # records for the producer's debug view — in ITS input frame
     "column_quad": MetaKind.RECORD_GEOM,
     "line_boxes": MetaKind.RECORD_GEOM,
@@ -113,6 +112,8 @@ META_SCHEMA: dict[str, MetaKind] = {
     "oob_stats": MetaKind.OPAQUE,
     "manual_overrides": MetaKind.OPAQUE,
     "manual_overrides_all": MetaKind.OPAQUE,
+    "parent_crop_xywh": MetaKind.OPAQUE,  # where this child sits in its PARENT's
+                                          # frame — no warp of the child moves it
     "frame_wh": MetaKind.OPAQUE,         # a size, not a position — never transformed
     "erase_frame_wh": MetaKind.OPAQUE,
     "layouts_frame_wh": MetaKind.OPAQUE,

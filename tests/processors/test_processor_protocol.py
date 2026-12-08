@@ -522,3 +522,12 @@ def test_a_warp_whose_mapper_fails_drops_coordinates_not_the_page():
                                      ImageType.GRAY, dpi=300.0))
     out = BadMapper(None).run(buf)
     assert "roi" not in out.meta and "erase" not in out.meta
+
+
+@pytest.mark.parametrize("name", ["DPIfixer", "TrapezoidalCorrection"])
+def test_the_parent_crop_rides_through_a_childs_warp_unchanged(name):
+    proc, buf = COORD_CASES[name]()
+    buf.meta["parent_crop_xywh"] = [10, 20, 300, 400]
+    out = proc.run(buf)
+    assert out.meta.get("replay_params") is not None
+    assert out.meta["parent_crop_xywh"] == [10, 20, 300, 400]

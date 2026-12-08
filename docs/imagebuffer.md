@@ -36,7 +36,7 @@ and checks this table lists every declared key — neither the code nor this pag
 |---|---|---|
 | `roi` | polygon — **transformed** by every warp | PageDetector (child outline); every COORDINATE step moves it |
 | `erase` | polygons — **transformed** | any erase producer (StampRemover); moved by every COORDINATE step |
-| `parent_crop_xywh` | rect [x,y,w,h] — transformed through an affine, **dropped** through a dewarp | PageDetector |
+| `parent_crop_xywh` | opaque rect [x,y,w,h] in the **parent's** frame — copied, never transformed by the child's warps | PageDetector |
 | `column_quad` | geometric **record** in the producer's own input frame — kept for its debug view, never carried downstream | TrapezoidalCorrection |
 | `line_boxes` | geometric **record** in the producer's own input frame — kept for its debug view, never carried downstream | TrapezoidalCorrection |
 | `H` | geometric **record** in the producer's own input frame — kept for its debug view, never carried downstream | TrapezoidalCorrection |

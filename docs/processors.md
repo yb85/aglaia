@@ -30,9 +30,10 @@ keys with no matching option field).
 ### Coordinate meta is carried by the base class (#139)
 
 A COORDINATE step moves pixels, so every coordinate-kind meta key — `roi`,
-`erase`, `parent_crop_xywh`, and any key declared later in
-`aglaia/meta_schema.py` (or by a plugin's `declare_meta`) with a geometric
-kind — must move with them. **The processor does not do it.** `run()`
+`erase`, and any key declared later in `aglaia/meta_schema.py` (or by a
+plugin's `declare_meta`) with a geometric kind — must move with them.
+(`parent_crop_xywh` is in the parent's frame, not the page's: it is OPAQUE
+and rides through unchanged.) **The processor does not do it.** `run()`
 snapshots the input's meta and size; after `process()` it asks the class for
 `forward_transform(params, in_wh, out_wh)` and moves each such key through it
 (`meta_schema.carry_geometric`):

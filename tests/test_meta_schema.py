@@ -65,7 +65,16 @@ def test_private_keys_are_opaque_by_rule():
 
 
 def test_the_geometric_keys_are_exactly_the_ones_a_warp_must_move():
-    assert ms.geometric_keys() == {"roi", "erase", "parent_crop_xywh"}
+    assert ms.geometric_keys() == {"roi", "erase"}
+
+
+def test_the_parent_crop_is_a_parent_frame_bbox_that_no_warp_moves():
+    """`parent_crop_xywh` locates a child in its PARENT's frame; the child's
+    own warps must pass it through unchanged."""
+    assert not ms.kind_of("parent_crop_xywh").geometric
+    out = ms.transform_geometry({"parent_crop_xywh": [1, 2, 3, 4]},
+                                lambda p: p * 2.0)
+    assert out["parent_crop_xywh"] == [1, 2, 3, 4]
 
 
 class TestDeclare:
@@ -151,15 +160,21 @@ class TestTransformGeometry:
         assert out["page_side"] == "right" and out["skew_angle"] == 0.4
         assert out["replay_params"] == {"in_wh": [1, 1]}
 
-    def test_a_rect_goes_through_an_affine_as_its_corners_bbox(self):
-        out = ms.transform_geometry({"parent_crop_xywh": [1, 2, 3, 4]}, self._double)
-        assert out["parent_crop_xywh"] == [2, 4, 6, 8]
+    @pytest.fixture
+    def rect_key(self):
+        ms.declare_meta("zz_probe_rect", MetaKind.RECT_XYWH)
+        yield "zz_probe_rect"
+        META_SCHEMA.pop("zz_probe_rect", None)
 
-    def test_a_rect_is_dropped_through_a_nonlinear_map(self):
+    def test_a_rect_goes_through_an_affine_as_its_corners_bbox(self, rect_key):
+        out = ms.transform_geometry({rect_key: [1, 2, 3, 4]}, self._double)
+        assert out[rect_key] == [2, 4, 6, 8]
+
+    def test_a_rect_is_dropped_through_a_nonlinear_map(self, rect_key):
         """No axis-aligned rectangle survives a dewarp."""
-        out = ms.transform_geometry({"parent_crop_xywh": [1, 2, 3, 4]},
+        out = ms.transform_geometry({rect_key: [1, 2, 3, 4]},
                                     self._double, affine=False)
-        assert "parent_crop_xywh" not in out
+        assert rect_key not in out
 
     def test_records_stay_with_their_producer(self):
         """`column_quad` describes the keystone step's INPUT frame; carrying
