@@ -11,11 +11,12 @@ All processors live in `aglaia/processors/`. Each has:
 |---|---|---|
 | `SUMMARY: str` | yes (UI-exposed) | One-liner for the add-step menu. |
 | `OPTIONS: dict[str, ParamSpec]` | yes (UI-exposed) | Option specs; the registry's discovery gate. |
-| `REPLAY_TRAIT: ReplayTrait` | for replayable steps | `COORDINATE` / `PIXEL_VALUE` / `ROI` — drives the replay engine (see [pipeline.md](pipeline.md) → Replay pass). Also gates **per-page disable**: only COORDINATE/PIXEL_VALUE steps are toggleable; ROI / branch-emitting steps (e.g. PageDetector) are locked because skipping them would restructure the branch tree. A disabled step is bypassed with a passthrough node (see [storage.md](storage.md#per-page-processor-disable-step_overrides)). |
+| `REPLAY_TRAIT: ReplayTrait` | for replayable steps | `COORDINATE` / `PIXEL_VALUE` / `ROI` — drives the replay engine (see [pipeline.md](pipeline.md) → Replay pass). Also gates **per-page disable**: only COORDINATE/PIXEL_VALUE steps are toggleable; ROI / branch-emitting steps (e.g. PageDetector) are locked because skipping them would restructure the branch tree. A disabled step is bypassed with a passthrough node (see [storage.md](storage.md#per-page-processor-disable-step_overrides)). Also picks the step's colour band in the debug strip. |
 | `process(buffer) -> ImageBuffer \| list[ImageBuffer] \| None` | yes | The transform. Mutate `buffer` and return it; return a list (or set `buffer.children`) to branch; return `None` to stop the branch. |
 | `replay(buffer)` | no | End-of-chain reconstruction. Default re-runs `process()`; geometric processors stamp `replay_kind`/`replay_params` so the engine fuses their warp instead. |
 | `OPTION_CLASS` | no | Explicit options dataclass; default is synthesised from `OPTIONS`. |
 | `REGISTRY_NAME` | no | Registry key; default is the class name. |
+| `summary(meta) -> str` (classmethod) | no | One-line outcome of the step read from its output meta (`fallback: too few spans`, `edges=… baselines=…`). The op-log prints it after the `(W×H@DPI)` size chain; the default (empty) leaves the line at the size chain plus the instance's `last_stats`. No host table: a plugin's line is as rich as it chooses. |
 | `PROVIDES_META: dict[str, str]` | no | Documentary declaration of the `meta` keys this step stamps onto its output buffer (key → meaning), beyond the `replay_kind`/`replay_params` plumbing. Lets a downstream processor or plugin author discover what's available upstream, and feeds the generated reference. Declaring a key does **not** stamp it — the processor still writes `buffer.meta[key]` itself. |
 
 The chain calls `run(buffer)`, which wraps `process()` and enforces the

@@ -290,6 +290,18 @@ class AbstractImageProcessor(ABC):
         agree."""
         return type(self).describe_options(self.options, verbosity)
 
+    @classmethod
+    def summary(cls, meta: dict) -> str:
+        """One-line, human-readable outcome of a step, read from its OUTPUT
+        meta (``angle=+1.4°``, ``fallback: too few spans``).
+
+        The op-log appends it after the ``(W×H@DPI)`` size chain it always
+        prints, so the default — an empty string — leaves a step's line at
+        ``(W×H@DPI)`` plus whatever ``last_stats`` it recorded. A classmethod
+        on purpose: it needs no instance, so the host can call it for any
+        stored node, a plugin's included, without knowing the step's name."""
+        return ""
+
     def describe_result(self) -> str:
         """One-line summary of the LAST processing call, for logging.
 

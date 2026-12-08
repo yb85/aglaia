@@ -496,6 +496,17 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         "success": "bool — whether the dewarp remap succeeded",
     }
     _ESSENTIAL_PARAMS = ("backend", "focal_length", "principal_point")
+
+    @classmethod
+    def summary(cls, meta: dict) -> str:
+        parts = []
+        if meta.get("fallback_reason"):
+            parts.append(f"fallback: {meta['fallback_reason']}")
+        elif meta.get("success") is False:
+            parts.append("failed")
+        if meta.get("oob_forced"):
+            parts.append("OOB forced")
+        return " · ".join(parts)
     # jax.clear_caches() cadence: per-process counter, flush every N
     # dewarps. Per-image clears defeat the padded fixed-shape compile
     # cache (issue #39); N=10 keeps residual XLA pool growth well under

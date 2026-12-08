@@ -182,6 +182,18 @@ class TrapezoidalCorrection(AbstractImageProcessor):
         "trapezoid_success": "bool — whether keystone rectification succeeded",
     }
     _ESSENTIAL_PARAMS = ("line_source", "interp", "processing_dpi")
+
+    @classmethod
+    def summary(cls, meta: dict) -> str:
+        if meta.get("trapezoid_success") is False:
+            return "keystone failed (passthrough)"
+        if meta.get("trapezoid_success"):
+            parts = [f"edges={meta.get('column_edge_source', '?')}",
+                     f"baselines={meta.get('n_baselines', '?')}"]
+            if isinstance(meta.get("oob_pct"), (int, float)):
+                parts.append(f"oob={float(meta['oob_pct']):.1f}%")
+            return " ".join(parts)
+        return ""
     OPTIONS = {
         "spine_aware": _b(False,
                           "Use the page's binding side (PageDetector's "

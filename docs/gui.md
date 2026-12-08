@@ -122,12 +122,14 @@ Click a stage thumb and a closable tab walks that page's chain, root → leaf.
 Two panes: the stage strip on the left, the selected stage on the right.
 
 **The strip** lists one row per pipeline step: a small thumbnail, the step
-name, and a background that identifies the **processor**. It used to zebra on
+name, and a background that identifies the **kind of step** — the processor's
+declared `REPLAY_TRAIT`: warps (COORDINATE), crops/splits (ROI), pixel ops
+(PIXEL_VALUE); a step with no trait gets the plain zebra. It used to zebra on
 the row INDEX, which carries no information — two adjacent look-alike stages
 got two different shades and two unrelated stages got the same one, so
-scrolling had no visible effect. Keyed by processor it reads as bands, and the
-two DPIfixers and two SkewFinders of the default pipeline get a light/dark
-variant so a repeat is still a seam. Thumbnails are small on purpose: at the
+scrolling had no visible effect. Keyed by trait it reads as bands, a plugin
+step included, and consecutive rows of one band (DPIfixer → SkewFinder)
+alternate light/dark so a repeat is still a seam. Thumbnails are small on purpose: at the
 old 200-px portrait thumb a ten-step chain needed ~3700 px of strip, so the
 whole thing was a scroll with no landmarks; a default `book_curved_x2` chain
 now fits a normal window without scrolling.

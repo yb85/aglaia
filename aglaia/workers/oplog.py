@@ -218,6 +218,7 @@ def _key_fmt(k: str, v: Any, *, color: bool) -> str:
 def format_op(name: str, elapsed_ms: Optional[float] = None,
               *, color: bool = True,
               size_chain: Optional[str] = None,
+              summary: str | None = None,
               **fields: Any) -> str:
     """Build a single op-log line.
 
@@ -225,6 +226,10 @@ def format_op(name: str, elapsed_ms: Optional[float] = None,
     ``ocr.Surya`` / ``export.PDF``). ``elapsed_ms`` is rendered second
     (after the reserved scope keys + ``size_chain``) so the eye lands
     on the timing column at a fixed offset.
+
+    ``summary`` is the step's own one-liner — ``Processor.summary(meta)``,
+    declared on the processor class — printed after the timing, before the
+    free-form fields. Empty / None prints nothing.
 
     Returns text with rich-style markup when ``color=True``; otherwise
     plain text. Pass through ``strip_markup`` for Qt sinks.
@@ -263,6 +268,9 @@ def format_op(name: str, elapsed_ms: Optional[float] = None,
             parts.append(f"[{_ms_color(elapsed_ms)}]{ms_text}[/]")
         else:
             parts.append(ms_text)
+    if summary:
+        # Escape `[` so rich does not read processor text as markup.
+        parts.append(summary.replace("[", "\\[") if color else summary)
     for k, v in fields.items():
         parts.append(_key_fmt(k, v, color=color))
     return "  ".join(parts)

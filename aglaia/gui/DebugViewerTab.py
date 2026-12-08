@@ -202,44 +202,50 @@ def _draw_caption(p: QPainter, x: float, y: float, text: str,
     p.drawText(int(x + pad_x), int(y + th - pad_y - fm.descent()), text)
 
 
-#: Row background per PROCESSOR, not per row index (M9 #98).
+#: Row background per KIND OF STEP, not per row index (M9 #98) nor per name.
 #
 # The strip used to zebra on the row INDEX, which carries no information: two
 # adjacent look-alike stages got two different shades and two unrelated stages
-# got the same one. Scrolling then had no visible effect, because consecutive
-# stages often produce near-identical thumbnails (a deskew that found 0.2°, a
-# passthrough) and the banding did not distinguish them either.
-#
-# Keyed by processor, the strip reads as BANDS — one colour per kind of stage —
-# so any movement is immediate. The pipeline runs DPIfixer and SkewFinder twice
-# each, so two consecutive rows of the same processor also get a light/dark
-# variant (see `_band_for`); the pair reads as one band with a seam.
+# got the same one. Keyed by the processor's `REPLAY_TRAIT`, the strip reads as
+# BANDS — warps (COORDINATE), crops/splits (ROI), pixel ops (PIXEL_VALUE) — so
+# a plugin step gets its band from its declaration, with no table to extend
+# (#142). Consecutive rows of one band alternate light/dark (see `_band_for`),
+# so DPIfixer → SkewFinder read as one band with a seam.
 _BAND_HUES: dict[str, tuple[str, str]] = {
-    "DPIfixer":              ("#2a2f3a", "#232833"),
-    "SkewFinder":            ("#2b3327", "#242b21"),
-    "PageDetector":          ("#3a2f26", "#312820"),
-    "Binarizer":             ("#2a2a2e", "#232327"),
-    "TrapezoidalCorrection": ("#33262f", "#2b2029"),
-    "PageDewarper":          ("#26313a", "#202a33"),
-    "MarginSetter":          ("#2e2a35", "#27232e"),
+    "coordinate":  ("#26313a", "#202a33"),
+    "roi":         ("#3a2f26", "#312820"),
+    "pixel_value": ("#2a2a2e", "#232327"),
 }
 _BAND_LIGHT: dict[str, tuple[str, str]] = {
-    "DPIfixer":              ("#e8ecf5", "#dde2ee"),
-    "SkewFinder":            ("#e9f0e4", "#dee7d8"),
-    "PageDetector":          ("#f5eae0", "#eddfd2"),
-    "Binarizer":             ("#eeeef1", "#e4e4e9"),
-    "TrapezoidalCorrection": ("#f4e6ed", "#ecdae3"),
-    "PageDewarper":          ("#e2ecf5", "#d5e2ee"),
-    "MarginSetter":          ("#ece7f3", "#e2dbec"),
+    "coordinate":  ("#e2ecf5", "#d5e2ee"),
+    "roi":         ("#f5eae0", "#eddfd2"),
+    "pixel_value": ("#eeeef1", "#e4e4e9"),
 }
 
 
-def _band_for(processor: str, run: int) -> str:
-    """Row background for `processor`, `run` counting repeats of that same
-    processor down the chain. An unknown processor (a drop-in plugin) falls
-    back to the old zebra, which is still better than nothing."""
+def _processor_cls(processor: str):
+    """The registered class for a stored `processor_name`, or None (raw
+    root, replay node, a plugin no longer installed)."""
+    if not processor:
+        return None
+    try:
+        from aglaia.processors.registry import get_processor
+        info = get_processor(processor)
+    except Exception:  # noqa: BLE001
+        return None
+    return info.processor_cls if info else None
+
+
+def _trait_of(processor: str) -> str | None:
+    trait = getattr(_processor_cls(processor), "REPLAY_TRAIT", None)
+    return getattr(trait, "value", None)
+
+
+def _band_for(trait: str | None, run: int) -> str:
+    """Row background for a step of `trait`, `run` counting the rows of that
+    same trait just above it. A step with no trait falls back to the zebra."""
     table = _BAND_HUES if active_palette_name() == "dark" else _BAND_LIGHT
-    pair = table.get(processor)
+    pair = table.get(trait or "")
     if pair is None:
         return COLOR_BG_ZEBRA_EVEN if run % 2 == 0 else COLOR_BG_ZEBRA_ODD
     return pair[run % 2]
@@ -559,7 +565,8 @@ class DebugViewerWidget(QWidget):
         finally:
             conn.close()
 
-        runs: dict[str, int] = {}
+        prev_trait: str | None = None
+        run = 0
         for i, im in enumerate(images):
             label = im.get("label") or self.tr("step {n}").format(n=i)
             meta = im.get("meta") or {}
@@ -584,12 +591,12 @@ class DebugViewerWidget(QWidget):
                 self.THUMB_BOX * 2, Qt.TransformationMode.SmoothTransformation)
                 if base_pix is not None else None)
             del base_pix  # full-res copy not retained
-            # `run` counts repeats of this processor down the chain, so the
-            # pipeline's two DPIfixers and two SkewFinders stay distinguishable
-            # inside their own band.
-            run = runs.get(processor, 0)
-            runs[processor] = run + 1
-            row_w = self._build_strip_row(label, thumb, processor, run)
+            # `run` counts consecutive rows of one trait, so adjacent warps
+            # (DPIfixer → SkewFinder) stay distinguishable inside their band.
+            trait = _trait_of(processor)
+            run = run + 1 if (trait == prev_trait and i > 0) else 0
+            prev_trait = trait
+            row_w = self._build_strip_row(label, thumb, trait, run)
             item = QListWidgetItem()
             item.setData(Qt.ItemDataRole.UserRole, raw)
             item.setData(Qt.ItemDataRole.UserRole + 1, meta)
@@ -609,9 +616,9 @@ class DebugViewerWidget(QWidget):
     THUMB_BOX = 56
 
     def _build_strip_row(self, label: str, pix: Optional[QPixmap],
-                         processor: str, run: int) -> QWidget:
+                         trait: str | None, run: int) -> QWidget:
         """Per-step row: thumbnail left, step label right, on a background
-        that identifies the PROCESSOR (see `_band_for`)."""
+        that identifies the KIND of step (see `_band_for`)."""
         w = QWidget()
         w.setObjectName("debugRow")
         h = QHBoxLayout(w)
@@ -634,7 +641,7 @@ class DebugViewerWidget(QWidget):
         # The band lives on the row container so it stays visible under the
         # (transparent) child labels.
         w.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        bg = _band_for(processor, run)
+        bg = _band_for(trait, run)
         self._row_zebra.append(bg)
         w.setStyleSheet(
             f"QWidget#debugRow {{ background-color: {bg}; "

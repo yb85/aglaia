@@ -1152,10 +1152,17 @@ class IntegratedProcessingChain:
                             working,
                             ((ow, oh), out_dpi),
                         )
+                        # The class's own one-liner — no name table here.
+                        try:
+                            summ = type(processor).summary(
+                                dict(first_out.meta or {}) if first_out is not None else {})
+                        except Exception as e:  # noqa: BLE001 — a log line must not fail the step
+                            summ = f"summary failed: {type(e).__name__}"
                         line = format_op(
                             f"pipeline.{config.processor_name}",
                             elapsed_ms=elapsed_ms,
                             size_chain=size_chain,
+                            summary=summ,
                             **scope,
                             **stats,
                         )
