@@ -851,7 +851,9 @@ def _resolve_renderer(proc: str):
 
     A node may store an ALIAS of the processor name (a pipeline naming its
     PageDetector step "LayoutDetector"); the registry resolves it to the
-    class. A processor that is no longer installed gets the default."""
+    class. A function registered with ``plugin_api.register_debug_renderer``
+    for the node's name or its class comes first. A processor that is no
+    longer installed gets the default."""
     cls = None
     if proc:
         try:
@@ -860,6 +862,19 @@ def _resolve_renderer(proc: str):
             cls = info.processor_cls if info is not None else None
         except Exception:
             cls = None
+    # Plugin renderers first: a function registered for a built-in's name
+    # wins over that class's own `render_debug` override.
+    try:
+        from aglaia.plugin_api import DEBUG_RENDERER_REGISTRY
+    except Exception:  # noqa: BLE001
+        DEBUG_RENDERER_REGISTRY = {}
+    keys = [proc]
+    if cls is not None:
+        keys += [cls.REGISTRY_NAME, cls.__name__, getattr(cls, "name", None)]
+    for key in keys:
+        fn = DEBUG_RENDERER_REGISTRY.get(key) if key else None
+        if fn is not None:
+            return _guarded(fn, str(key))
     if cls is None:
         return _default_renderer
     return cls.render_debug
