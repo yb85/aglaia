@@ -255,6 +255,44 @@ def test_the_chain_refuses_an_unmet_requirement_before_the_run(tmp_path, monkeyp
     assert "page_side" in str(got.value) and "deskew" in got.value.processors[0]
 
 
+def test_a_step_dropped_for_bad_options_provides_nothing(tmp_path, monkeypatch):
+    """A provider whose options fail to build is not in the chain, so a later
+    step needing its key must be refused at build."""
+    import dataclasses
+    import multiprocessing
+    from types import SimpleNamespace
+
+    from aglaia.processors import registry as _registry
+    from aglaia.processors.DPIfixer import DPIfixer, DPIfixerOption
+    from aglaia.processors.SkewFinder import SkewFinder
+    from aglaia.workers import Initializer
+    from aglaia.workers.Initializer import UnmetMetaRequirementError
+    monkeypatch.setattr(DPIfixer, "PROVIDES_META", {"page_side"})
+    monkeypatch.setattr(SkewFinder, "REQUIRES_META", {"page_side"})
+    yaml_path = tmp_path / "p.yaml"
+    yaml_path.write_text(
+        "name: test\npipeline:\n"
+        "  - name: dpi\n    processor: DPIfixer\n"
+        "  - name: deskew\n    processor: SkewFinder\n", encoding="utf-8")
+
+    @dataclasses.dataclass
+    class _BadOpt(DPIfixerOption):
+        def __post_init__(self):
+            raise ValueError("bad options")
+    real = _registry.get_processor
+    monkeypatch.setattr(_registry, "get_processor", lambda n: (
+        dataclasses.replace(real(n), option_cls=_BadOpt) if n == "DPIfixer"
+        else real(n)))
+    args = SimpleNamespace(
+        pipeline=yaml_path, workers=1, debug=False, options={"paths": {}},
+        db_path=str(tmp_path / "p.agl"), workspace_dir=tmp_path,
+        max_pages=None, dpi=300)
+    with pytest.raises(UnmetMetaRequirementError) as got:
+        Initializer.create_processing_chain(
+            args, multiprocessing.Queue(), db_path=str(tmp_path / "p.agl"))
+    assert got.value.unmet == [("deskew", "SkewFinder", "page_side")]
+
+
 # ── #139: the base class carries coordinate meta through every warp ──
 
 FIX = pathlib.Path(__file__).parent / "fixtures" / "dewarp_input_0.pkl"

@@ -583,7 +583,6 @@ def create_processing_chain(args, log_queue, queue_factory=multiprocessing.Queue
             missing.append((step_name, proc_name))
             continue
         opt_class = info.option_cls
-        declared.append((step_name, proc_name, info.processor_cls))
 
         # Get options from YAML
         step_opts = step.get("options", {})
@@ -621,6 +620,8 @@ def create_processing_chain(args, log_queue, queue_factory=multiprocessing.Queue
         try:
             opts = opt_class(**step_opts)
             elements.append(SimpleChainElement(proc_name, opts, instance_name=instance_name))
+            # Only a step that made it into the chain provides its meta.
+            declared.append((step_name, proc_name, info.processor_cls))
         except Exception as e:
             print(f"Error configuring step {step_name}: {e}")
             continue
