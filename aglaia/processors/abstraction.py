@@ -13,6 +13,7 @@ from copy import deepcopy
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
+from collections.abc import Collection
 from typing import Optional, List, Dict, Any, ClassVar, Union, TYPE_CHECKING
 import cv2
 import numpy as np
@@ -141,15 +142,23 @@ class AbstractImageProcessor(ABC):
     REGISTRY_NAME: ClassVar[Optional[str]] = None           # registry key; default = class name
     OPTION_CLASS: ClassVar[Optional[type]] = None           # options dataclass; default = synthesised from OPTIONS
 
-    # OPTIONAL declaration — the metadata keys this processor STAMPS into
-    # the output buffer's `meta` dict, beyond the `replay_kind` /
-    # `replay_params` plumbing the replay engine reads. Maps key → one-line
-    # meaning. Purely documentary: it lets a downstream processor or plugin
-    # author discover what upstream steps make available (e.g. a despeckler
-    # reading `char_h_frac`), and feeds the generated processor reference.
-    # Declaring a key here does not stamp it — the processor still writes
-    # `buffer.meta[key]` itself; this is the contract, not the mechanism.
-    PROVIDES_META: ClassVar[Dict[str, str]] = {}
+    # ── meta contract (read by Initializer at chain build) ─────────────────
+    # Sets of `ImageBuffer.meta` keys, each declared in `aglaia.meta_schema`
+    # (which gives its kind). The `replay_*` / `status` / `manual*` plumbing
+    # and private `_keys` are the host's and are not listed. Any iterable of
+    # keys is accepted — a dict's keys count, so a plugin written against the
+    # old documentary `PROVIDES_META = {key: meaning}` keeps working.
+    #
+    #   PROVIDES_META  keys this step may stamp on its output.
+    #   REQUIRES_META  keys the step cannot work without. The chain refuses to
+    #                  build (UnmetMetaRequirementError) when no EARLIER step
+    #                  provides one — before the run, not 300 pages into it.
+    #   OPTIONAL_META  keys read when an earlier step left them; the step works
+    #                  without (meta is a cache: a step that can compute a value
+    #                  itself, or that falls back sensibly, does not REQUIRE it).
+    PROVIDES_META: ClassVar[Collection[str]] = frozenset()
+    REQUIRES_META: ClassVar[Collection[str]] = frozenset()
+    OPTIONAL_META: ClassVar[Collection[str]] = frozenset()
 
     # Subclasses list the parameter field names that matter most — shown
     # in the pipeline card's one-line "essential" description. Empty →
@@ -289,6 +298,14 @@ class AbstractImageProcessor(ABC):
         Delegates to :meth:`describe_options` so instance and class paths
         agree."""
         return type(self).describe_options(self.options, verbosity)
+
+    @classmethod
+    def declared_meta(cls, which: str) -> frozenset[str]:
+        """`PROVIDES_META` / `REQUIRES_META` / `OPTIONAL_META` (``which`` =
+        ``"provides"`` / ``"requires"`` / ``"optional"``) as a frozenset of
+        keys, whatever iterable the class used."""
+        decl = getattr(cls, f"{which.upper()}_META", None) or ()
+        return frozenset(str(k) for k in decl)
 
     @classmethod
     def summary(cls, meta: dict) -> str:

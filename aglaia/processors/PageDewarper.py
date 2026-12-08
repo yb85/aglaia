@@ -489,12 +489,13 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
     batcher_key = "dewarp"
     REPLAY_TRAIT = ReplayTrait.COORDINATE  # nonlinear sheet remap
     OPTION_CLASS = DewarpOption
-    PROVIDES_META = {
-        "char_h_frac": "median glyph height as a fraction of page height "
-                       "(dimensionless text scale; absent if < 30 chars found)",
-        "roi": "page quad polygon [[x,y],...] in output coords",
-        "success": "bool — whether the dewarp remap succeeded",
-    }
+    PROVIDES_META = frozenset({
+        "roi", "erase", "char_h_frac", "success", "fallback_reason", "oob",
+        "oob_forced",
+    })
+    # page_side resolves binding_side=auto (unresolved → spine features off);
+    # char_h_frac is a cache — recomputed when absent (#143).
+    OPTIONAL_META = frozenset({"page_side", "char_h_frac"})
     _ESSENTIAL_PARAMS = ("backend", "focal_length", "principal_point")
 
     @classmethod

@@ -175,18 +175,25 @@ class TrapezoidalCorrection(AbstractImageProcessor):
     SUMMARY = "Perspective (keystone) rectification via column-quad detection + Zhang-He."
     REPLAY_TRAIT = ReplayTrait.COORDINATE  # perspective warp
     OPTION_CLASS = TrapezoidalOption
-    PROVIDES_META = {
-        "char_h_frac": "median glyph height as a fraction of page height "
-                       "(dimensionless text scale; absent if < 30 chars found)",
-        "roi": "page quad polygon [[x,y],...] in output coords",
-        "trapezoid_success": "bool — whether keystone rectification succeeded",
-    }
+    PROVIDES_META = frozenset({
+        "roi", "erase", "char_h_frac", "trapezoid_success", "oob_pct",
+        "fallback_reason",
+        # diagnostics for the debug view and the log
+        "H", "column_quad", "column_edge_source", "line_source", "mode_used",
+        "n_baselines", "n_full_width", "n_vblocks", "n_vp_inliers",
+        "vp_inlier_frac", "recovered_aspect_w_h", "recovered_focal_px",
+    })
+    # page_side: binding side on a spread (absent on a single page → the
+    # spine features stay off). line_boxes: only with line_source=meta, and
+    # falls back to connectivity when absent.
+    OPTIONAL_META = frozenset({"page_side", "line_boxes"})
     _ESSENTIAL_PARAMS = ("line_source", "interp", "processing_dpi")
 
     @classmethod
     def summary(cls, meta: dict) -> str:
         if meta.get("trapezoid_success") is False:
-            return "keystone failed (passthrough)"
+            reason = meta.get("fallback_reason")
+            return f"keystone failed: {reason}" if reason else "keystone failed"
         if meta.get("trapezoid_success"):
             parts = [f"edges={meta.get('column_edge_source', '?')}",
                      f"baselines={meta.get('n_baselines', '?')}"]

@@ -492,6 +492,46 @@ class MissingProcessorError(RuntimeError):
         return sorted({p for _s, p in self.steps})
 
 
+class UnmetMetaRequirementError(MissingProcessorError):
+    """A step REQUIRES a meta key that no earlier step PROVIDES (#140).
+
+    Same shape and the same handlers as `MissingProcessorError` — what is
+    missing is a step, the one that would have produced the key — so the GUI
+    and the CLI refuse it the same way, before the run. `unmet` is
+    [(step_name, processor_name, key), …]."""
+
+    def __init__(self, unmet, pipeline_name: str = ""):
+        self.unmet = list(unmet)
+        RuntimeError.__init__(self, "; ".join(
+            f"Step '{s}' ({p}) needs '{k}', which no earlier step provides"
+            for s, p, k in self.unmet)
+            + ". Add a step that provides it before, or remove the step.")
+        self.steps = [(s, p) for s, p, _k in self.unmet]
+        self.pipeline_name = pipeline_name
+
+    @property
+    def processors(self) -> list[str]:
+        """What to add, phrased for the "Missing:" line callers print."""
+        return sorted({f"a step providing '{k}' (for {s})"
+                       for s, _p, k in self.unmet})
+
+
+def unmet_meta_requirements(steps) -> list[tuple[str, str, str]]:
+    """[(step_name, processor_name, key)] for every `REQUIRES_META` key of a
+    step that no earlier step's `PROVIDES_META` covers. ``steps`` is
+    [(step_name, processor_name, processor_cls), …] in pipeline order."""
+    provided: set[str] = set()
+    unmet = []
+    for step_name, proc_name, cls in steps:
+        decl = getattr(cls, "declared_meta", None)
+        if decl is None:
+            continue
+        for key in sorted(decl("requires") - provided):
+            unmet.append((step_name, proc_name, key))
+        provided |= decl("provides")
+    return unmet
+
+
 def create_processing_chain(args, log_queue, queue_factory=multiprocessing.Queue, db_path=None):
     """
     Factory to create an IntegratedProcessingChain based on arguments and pipeline def.
@@ -516,6 +556,7 @@ def create_processing_chain(args, log_queue, queue_factory=multiprocessing.Queue
 
     elements = []
     missing: list[tuple[str, str]] = []
+    declared: list[tuple[str, str, type]] = []   # for the meta check
 
     print(f"Building pipeline: {pipeline_def.get('name', 'Unknown')}")
     
@@ -542,6 +583,7 @@ def create_processing_chain(args, log_queue, queue_factory=multiprocessing.Queue
             missing.append((step_name, proc_name))
             continue
         opt_class = info.option_cls
+        declared.append((step_name, proc_name, info.processor_cls))
 
         # Get options from YAML
         step_opts = step.get("options", {})
@@ -592,6 +634,10 @@ def create_processing_chain(args, log_queue, queue_factory=multiprocessing.Queue
     if missing:
         raise MissingProcessorError(missing,
                                     pipeline_def.get("name") or str(pipeline_path))
+    unmet = unmet_meta_requirements(declared)
+    if unmet:
+        raise UnmetMetaRequirementError(
+            unmet, pipeline_def.get("name") or str(pipeline_path))
     return IntegratedProcessingChain(
         elements, num_workers, log_queue, db_path=db_path,
         paths=args.options.get("paths"), queue_factory=queue_factory,

@@ -17,7 +17,7 @@ All processors live in `aglaia/processors/`. Each has:
 | `OPTION_CLASS` | no | Explicit options dataclass; default is synthesised from `OPTIONS`. |
 | `REGISTRY_NAME` | no | Registry key; default is the class name. |
 | `summary(meta) -> str` (classmethod) | no | One-line outcome of the step read from its output meta (`fallback: too few spans`, `edges=… baselines=…`). The op-log prints it after the `(W×H@DPI)` size chain; the default (empty) leaves the line at the size chain plus the instance's `last_stats`. No host table: a plugin's line is as rich as it chooses. |
-| `PROVIDES_META: dict[str, str]` | no | Documentary declaration of the `meta` keys this step stamps onto its output buffer (key → meaning), beyond the `replay_kind`/`replay_params` plumbing. Lets a downstream processor or plugin author discover what's available upstream, and feeds the generated reference. Declaring a key does **not** stamp it — the processor still writes `buffer.meta[key]` itself. |
+| `PROVIDES_META` / `REQUIRES_META` / `OPTIONAL_META` | no | Sets of `meta` keys, each declared in `aglaia/meta_schema.py` (which gives its kind): what the step may stamp on its output, what it cannot work without, and what it reads when present. `Initializer.create_processing_chain` refuses a chain where a `REQUIRES_META` key is not in an **earlier** step's `PROVIDES_META` (`UnmetMetaRequirementError`, a `MissingProcessorError`, raised before the run). Meta is a cache: a step that can compute a value or fall back without it lists it as OPTIONAL, not REQUIRED. The host plumbing (`replay_*`, `status`, `manual*`) and private `_keys` are not declared. A dict counts as its keys, so the old documentary `{key: meaning}` form still works. `tests/processors/test_processor_protocol.py` scans each built-in's source: writes ⊆ PROVIDES, reads ⊆ REQUIRES ∪ OPTIONAL ∪ PROVIDES. |
 
 The chain calls `run(buffer)`, which wraps `process()` and enforces the
 output-format contract (`ImageBuffer`, list, or `None`). `__init_subclass__`
@@ -833,7 +833,7 @@ is a complete, heavily-commented drop-in processor shipped for reference. It
 demonstrates the whole contract in one file: declaring `OPTIONS` /
 `OPTION_CLASS`, **consuming upstream metadata** (`meta["char_h_frac"]`),
 **joining the replay pass** as a `PIXEL_VALUE` step via `apply_replay()`, and
-**declaring** `PROVIDES_META`. Copy it into `<APP_DATA>/plugins/processors/`
+**declaring** the meta it reads (`OPTIONAL_META`) and stamps (`PROVIDES_META`). Copy it into `<APP_DATA>/plugins/processors/`
 and accept it in the trust prompt to try it live.
 
 ### Shared cross-step metadata: `char_h_frac`

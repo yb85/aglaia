@@ -23,9 +23,8 @@ class DPIfixer(AbstractImageProcessor):
     SUMMARY = "Clamp DPI to [min, max] by resampling."
     REPLAY_TRAIT = ReplayTrait.COORDINATE  # uniform scale resample → fuses with other warps
     OPTION_CLASS = DPIfixerOption
-    PROVIDES_META = {
-        "roi": "page quad polygon [[x,y],...] rescaled into output coords",
-    }
+    # Resampling moves every coordinate key; the base class carries them (#139).
+    PROVIDES_META = frozenset({"roi", "erase"})
     _ESSENTIAL_PARAMS = ("min_dpi", "max_dpi")
     OPTIONS = {
         "min_dpi": _i(100, 50, 600,

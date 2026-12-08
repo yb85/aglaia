@@ -128,11 +128,7 @@ class SkewFinder(AbstractImageProcessor):
     SUMMARY = "Projection-profile skew estimation + rotation."
     REPLAY_TRAIT = ReplayTrait.COORDINATE  # rigid rotation (affine)
     OPTION_CLASS = SkewFinderOption
-    PROVIDES_META = {
-        "skew": "estimated page skew angle in degrees",
-        "skew_method": "which estimate gave meta.skew: lines | outline | postl | none",
-        "roi": "page quad polygon [[x,y],...] rotated into output coords",
-    }
+    PROVIDES_META = frozenset({"skew", "skew_method", "roi", "erase"})
     _ESSENTIAL_PARAMS = ("max_angle", "apply_rotation", "k_cluster", "method")
     OPTIONS = {
         "max_angle": _f(30.0, 0.1, 45.0, 0.5,
