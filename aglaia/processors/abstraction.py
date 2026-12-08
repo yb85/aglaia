@@ -354,6 +354,14 @@ class AbstractImageProcessor(ABC):
                 if warp is not None and out.meta.get(key) is in_meta[key]:
                     _ms.check_key(key, where=self.name)
                     out.meta.pop(key, None)
+            elif kind is _ms.MetaKind.RECORD_GEOM:
+                # A record of an upstream step's geometry, in that step's
+                # frame. A fresh output never inherits it (above); an output
+                # warped in place must not keep it either, or a reader
+                # downstream gets coordinates in the wrong frame (#216).
+                # One the step wrote itself is its own — kept.
+                if warp is not None and out.meta.get(key) is in_meta[key]:
+                    out.meta.pop(key, None)
             elif kind.geometric:
                 if key in out.meta and out.meta[key] is not in_meta[key]:
                     continue        # the step wrote it: its own, output frame

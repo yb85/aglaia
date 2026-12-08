@@ -533,3 +533,47 @@ def test_the_parent_crop_rides_through_a_childs_warp_unchanged(name):
     out = proc.run(buf)
     assert out.meta.get("replay_params") is not None
     assert out.meta["parent_crop_xywh"] == [10, 20, 300, 400]
+
+
+# ── #216: a geometric record never crosses a warp ──
+
+def test_a_record_is_dropped_by_an_in_place_warp():
+    """SkewFinder rotates in place: an upstream `line_boxes` / `column_quad`
+    describes the unrotated page and must not reach the next step."""
+    proc, buf = _skew_case()
+    buf.meta["line_boxes"] = [[10, 10, 200, 30]]
+    buf.meta["column_quad"] = [[0, 0], [10, 0], [10, 10], [0, 10]]
+    out = proc.run(buf)
+    assert out.meta.get("replay_params") is not None, "SkewFinder did not warp"
+    assert "line_boxes" not in out.meta
+    assert "column_quad" not in out.meta
+
+
+def test_a_record_survives_a_step_that_does_not_warp():
+    """No warp, no change of frame: the record still describes the page."""
+    from aglaia.processors.DPIfixer import DPIfixer, DPIfixerOption
+    buf = ImageBuffer(np.full((400, 300), 220, np.uint8), ImageType.GRAY, dpi=300.0)
+    buf.meta["line_boxes"] = [[10, 10, 200, 30]]
+    out = DPIfixer(DPIfixerOption(min_dpi=100, max_dpi=600)).run(buf)
+    assert out.meta.get("line_boxes") == [[10, 10, 200, 30]]
+
+
+def test_a_record_the_step_writes_is_kept():
+    """TrapezoidalCorrection writes its own column_quad and H."""
+    proc, buf = _trap_case()
+    out = proc.run(buf)
+    assert out.meta.get("column_quad")
+    assert out.meta.get("H") is not None
+
+
+def test_line_source_meta_without_line_boxes_falls_back_to_connectivity():
+    """No shipped step writes line_boxes: `meta` must not fail the page on an
+    empty line set."""
+    from aglaia.processors.TrapezoidalCorrection import (TrapezoidalCorrection,
+                                                         TrapezoidalOption)
+    _, buf = _trap_case()
+    proc = TrapezoidalCorrection(TrapezoidalOption(min_line_count=4,
+                                                   line_source="meta"))
+    out = proc.run(buf)
+    assert out.meta.get("line_source") == "connectivity"
+    assert out.meta.get("replay_params") is not None
