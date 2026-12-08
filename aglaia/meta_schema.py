@@ -222,6 +222,32 @@ def transform_geometry(meta: dict, map_points: PointMap, *,
     return out
 
 
+#: `forward_transform` raised: the geometric keys cannot be carried.
+CARRY_FAILED = object()
+
+_carry_warned: set[str] = set()
+
+
+def warn_carry_failed(where: str, exc: BaseException) -> None:
+    """Log, once per step, that its warp could not be built — its geometric
+    keys are dropped rather than the page failed."""
+    if where in _carry_warned:
+        return
+    _carry_warned.add(where)
+    print(f"[meta] {where or 'a step'}: could not build its warp "
+          f"({type(exc).__name__}: {exc}); dropping its coordinate meta")
+
+
+def is_empty(value) -> bool:
+    """None or a zero-length sequence — nothing to transform."""
+    if value is None:
+        return True
+    try:
+        return len(value) == 0
+    except TypeError:
+        return False
+
+
 def carry_geometric(meta: dict, warp, in_wh: tuple[int, int], *,
                     where: str = "") -> dict:
     """Every geometric key of `meta`, moved through `warp` — what the base
@@ -236,17 +262,27 @@ def carry_geometric(meta: dict, warp, in_wh: tuple[int, int], *,
       piece; POLYGONS keep every piece of 4 px² or more; POINTS and RECT_XYWH
       have no meaning through a nonlinear map and are dropped.
 
+    Empty values (None, []) are not coordinates and are left out. `warp` is
+    `CARRY_FAILED` when the step's transform raised: nothing can be carried.
+
     A key absent from the result could not be carried and must be removed
     from the output, not left at the old coordinates."""
     geo = {k: v for k, v in (meta or {}).items()
-           if (kind := kind_of(k)) is not None and kind.geometric}
-    if not geo or warp is None:
+           if (kind := kind_of(k)) is not None and kind.geometric
+           and not is_empty(v)}
+    if not geo or warp is CARRY_FAILED:
+        return {}
+    if warp is None:
         return dict(geo)
     if hasattr(warp, "map_points"):
         return transform_geometry(geo, warp.map_points, affine=True, where=where)
     import cv2
 
-    mapper = warp.polygon_mapper((int(in_wh[1]), int(in_wh[0])))
+    try:
+        mapper = warp.polygon_mapper((int(in_wh[1]), int(in_wh[0])))
+    except Exception as e:  # noqa: BLE001 — a plugin's warp must not kill the page
+        warn_carry_failed(where, e)
+        return {}
     out: dict = {}
     for key, value in geo.items():
         kind = kind_of(key)

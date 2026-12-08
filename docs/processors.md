@@ -48,8 +48,13 @@ snapshots the input's meta and size; after `process()` it asks the class for
   `min_angle`, a keystone passthrough) → no warp; keys carried unchanged.
   `PageDewarper` overrides `forward_transform` for its one passthrough that
   still moves pixels — the padded fallback — as a translation by the pad.
-- A key the processor **creates** (absent from the input) is its own, in the
-  output frame — e.g. SkewFinder's rotated full-frame `roi` when none came in.
+- A key the processor **writes** (absent from the input, or replaced by a new
+  value) is its own, in the output frame, and is never carried over — e.g.
+  SkewFinder's rotated full-frame `roi` when none came in. An empty input
+  value (`roi: None` / `[]`) is not a coordinate and is not carried either.
+- If `forward_transform` (or the dewarp's `polygon_mapper`) raises — a plugin
+  with a buggy `replay_transform` — the step does not fail: the error is
+  logged once per step and the input's coordinate keys are dropped.
 - A processor returning a **fresh** buffer (TrapezoidalCorrection) also gets
   the input's other declared keys the output lacks (`page_side`, `blank_page`,
   …) — what its `_CARRIED_META` allow-list did by hand. Geometric records

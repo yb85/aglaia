@@ -330,8 +330,12 @@ class AbstractImageProcessor(ABC):
         stamped = out.meta.get("replay_params")
         fresh = stamped is not None and stamped is not in_meta.get("replay_params")
         oh, ow = out.buffer.shape[:2]
-        warp = type(self).forward_transform(stamped if fresh else None,
-                                            in_wh, (int(ow), int(oh)))
+        try:
+            warp = type(self).forward_transform(stamped if fresh else None,
+                                                in_wh, (int(ow), int(oh)))
+        except Exception as e:  # noqa: BLE001 — a plugin's transform must not kill the page
+            _ms.warn_carry_failed(self.name, e)
+            warp = _ms.CARRY_FAILED
         if out is not src:
             for key, value in in_meta.items():
                 if key in out.meta or key in self._NOT_INHERITED:
@@ -351,6 +355,10 @@ class AbstractImageProcessor(ABC):
                     _ms.check_key(key, where=self.name)
                     out.meta.pop(key, None)
             elif kind.geometric:
+                if key in out.meta and out.meta[key] is not in_meta[key]:
+                    continue        # the step wrote it: its own, output frame
+                if _ms.is_empty(in_meta[key]):
+                    continue        # nothing to carry (roi: None / [])
                 if key in carried:
                     out.meta[key] = carried[key]
                 else:

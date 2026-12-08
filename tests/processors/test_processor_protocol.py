@@ -407,3 +407,68 @@ def test_a_plugin_coordinate_step_gets_the_carry_for_free():
     out = Shift(None).run(buf)
     assert out.meta["roi"][0] == [35.0, 40.0]
     assert out.meta["erase"][0][0] == [25.0, 20.0]
+
+
+@pytest.mark.parametrize("empty", [None, []])
+@pytest.mark.parametrize("name", ["SkewFinder", "TrapezoidalCorrection"])
+def test_a_roi_the_step_writes_itself_is_not_overwritten_by_an_empty_input(name, empty):
+    """Input `roi: None` / `[]` → the step writes a fresh full-frame roi; the
+    carry must neither pop it nor write the empty input value back."""
+    proc, buf = COORD_CASES[name]()
+    buf.meta["roi"] = empty
+    out = proc.run(buf)
+    roi = out.meta.get("roi")
+    assert roi, f"{name} lost the roi it wrote (got {roi!r})"
+    assert len(roi) == 4
+
+
+def test_a_trapezoid_fallback_keeps_the_roi_it_writes():
+    from aglaia.processors.TrapezoidalCorrection import (TrapezoidalCorrection,
+                                                         TrapezoidalOption)
+    buf = ImageBuffer(np.full((300, 200), 255, np.uint8), ImageType.BW, dpi=300.0)
+    buf.meta["roi"] = None
+    out = TrapezoidalCorrection(TrapezoidalOption()).run(buf)
+    assert out.meta["trapezoid_success"] is False
+    assert out.meta["roi"] == [[0.0, 0.0], [199.0, 0.0], [199.0, 299.0], [0.0, 299.0]]
+
+
+class _BrokenWarp(AbstractImageProcessor):
+    REPLAY_TRAIT = ReplayTrait.COORDINATE
+
+    def process(self, buffer):
+        buffer.meta["replay_kind"] = "broken"
+        buffer.meta["replay_params"] = {"x": 1}
+        return buffer
+
+
+def test_a_raising_replay_transform_drops_coordinates_not_the_page(capsys):
+    class Raises(_BrokenWarp):
+        @classmethod
+        def replay_transform(cls, params, in_wh):
+            raise RuntimeError("boom")
+
+    buf = _with_geometry(ImageBuffer(np.zeros((50, 50), np.uint8),
+                                     ImageType.GRAY, dpi=300.0))
+    buf.meta["page_side"] = "left"
+    out = Raises(None).run(buf)
+    assert "roi" not in out.meta and "erase" not in out.meta
+    assert out.meta["page_side"] == "left"
+    Raises(None).run(_with_geometry(ImageBuffer(np.zeros((50, 50), np.uint8),
+                                                ImageType.GRAY, dpi=300.0)))
+    assert capsys.readouterr().out.count("could not build its warp") == 1
+
+
+def test_a_warp_whose_mapper_fails_drops_coordinates_not_the_page():
+    class NoMapper:
+        def polygon_mapper(self, hw):
+            raise ValueError("no grid")
+
+    class BadMapper(_BrokenWarp):
+        @classmethod
+        def replay_transform(cls, params, in_wh):
+            return NoMapper()
+
+    buf = _with_geometry(ImageBuffer(np.zeros((50, 50), np.uint8),
+                                     ImageType.GRAY, dpi=300.0))
+    out = BadMapper(None).run(buf)
+    assert "roi" not in out.meta and "erase" not in out.meta
