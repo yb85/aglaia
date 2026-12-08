@@ -12,7 +12,7 @@ import numpy as np
 import math
 from pathlib import Path
 from dataclasses import dataclass, field
-from typing import Optional, Any, Dict
+from typing import Optional, Any, ClassVar, Dict
 
 # CRITICAL: must be set BEFORE `import jax`. XLA reads these at backend init;
 # without `platform` allocator, the worker leaks past 30 GB across distinct
@@ -33,6 +33,7 @@ os.environ.setdefault("JAX_SKIP_CUDA_CONSTRAINTS_CHECK", "1")
 
 from aglaia.processors import text_metrics as _tm
 from aglaia.ImageBuffer import ImageBuffer, ImageType
+from aglaia.meta_schema import MetaKind
 from aglaia.processors.abstraction import AbstractImageProcessor, AbstractProcessorOption, ReplayTrait
 from aglaia.processors.batching import BatchableTrait, BatchItem
 from aglaia.processors import utils
@@ -493,6 +494,14 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
     # page_side resolves binding_side=auto (unresolved → spine features off);
     # char_h_frac is a cache — recomputed when absent (#143).
     OPTIONAL_META = frozenset({"page_side", "char_h_frac"})
+    # The sheet's curl (alpha/beta/gamma, edited as arch/tilt/γ) and the
+    # force flag that bypasses the guards.
+    EDITABLE: ClassVar[dict[str, MetaKind]] = {"curl": MetaKind.OPAQUE, "force": MetaKind.SCALAR}
+
+    @classmethod
+    def render_debug(cls, img, parent, meta, siblings=None):
+        from aglaia.storage import debug_renderers as _dr
+        return _dr._dewarp_renderer(img, parent, meta)
     _ESSENTIAL_PARAMS = ("backend", "focal_length", "principal_point")
 
     @classmethod

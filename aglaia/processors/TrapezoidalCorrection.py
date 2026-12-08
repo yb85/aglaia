@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import ClassVar, Optional
 
 import cv2
 import numpy as np
@@ -30,6 +30,7 @@ import numpy as np
 from aglaia.ImageBuffer import ImageBuffer, ImageType
 from aglaia.processors import text_metrics as _tm
 from aglaia.Status import Status
+from aglaia.meta_schema import MetaKind
 from aglaia.processors.abstraction import AbstractImageProcessor, AbstractProcessorOption, ReplayTrait
 from aglaia.processors.geometry import (
     detect_column_quad_from_baselines, baseline_from_ink,
@@ -178,6 +179,13 @@ class TrapezoidalCorrection(AbstractImageProcessor):
     # spine features stay off). line_boxes: only with line_source=meta, and
     # falls back to connectivity when absent.
     OPTIONAL_META = frozenset({"page_side", "line_boxes"})
+    # The column quad: four corners, no insertion.
+    EDITABLE: ClassVar[dict[str, MetaKind]] = {"quad": MetaKind.POLYGON}
+
+    @classmethod
+    def render_debug(cls, img, parent, meta, siblings=None):
+        from aglaia.storage import debug_renderers as _dr
+        return _dr._trap_renderer(img, parent, meta)
     _ESSENTIAL_PARAMS = ("line_source", "interp", "processing_dpi")
 
     @classmethod

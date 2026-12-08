@@ -411,7 +411,12 @@ def register_debug_renderer(processor_name: str, fn):
 
     ``fn(img, parent, meta) -> [{"url": …, "label": …, "geom": …}]``. Build the
     panes with `debug_pane`; put anything the user should be able to GRAB into
-    `geom`, and the debug view paints handles over it.
+    `geom`, and the debug view paints handles over it — for the fields the
+    class declares in `EDITABLE` (and `erase`, which a pane offering it owns).
+
+    This is how a plugin sets its class's `render_debug` without subclassing
+    it: the base `AbstractImageProcessor.render_debug` reads this registry.
+    Overriding `render_debug` on the class does the same.
     """
     DEBUG_RENDERER_REGISTRY[str(processor_name)] = fn
     return fn

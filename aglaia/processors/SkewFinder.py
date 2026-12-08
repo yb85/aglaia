@@ -9,7 +9,10 @@ import cv2
 import numpy as np
 import math
 from dataclasses import dataclass
+from typing import ClassVar
+
 from aglaia.ImageBuffer import ImageBuffer, ImageType
+from aglaia.meta_schema import MetaKind
 from aglaia.processors.abstraction import AbstractImageProcessor, AbstractProcessorOption, ReplayTrait
 from aglaia.processors.manual import manual_value, stamp_manual
 from aglaia.processors.option_specs import _b, _e, _f, _i
@@ -128,6 +131,13 @@ class SkewFinder(AbstractImageProcessor):
     REPLAY_TRAIT = ReplayTrait.COORDINATE  # rigid rotation (affine)
     OPTION_CLASS = SkewFinderOption
     PROVIDES_META = frozenset({"skew", "skew_method", "roi"})
+    # The angle: slider + rotation handle in the debug view.
+    EDITABLE: ClassVar[dict[str, MetaKind]] = {"skew_deg": MetaKind.SCALAR}
+
+    @classmethod
+    def render_debug(cls, img, parent, meta, siblings=None):
+        from aglaia.storage import debug_renderers as _dr
+        return _dr._skew_renderer(img, parent, meta)
     _ESSENTIAL_PARAMS = ("max_angle", "apply_rotation", "k_cluster", "method")
     OPTIONS = {
         "max_angle": _f(30.0, 0.1, 45.0, 0.5,

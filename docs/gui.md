@@ -135,14 +135,30 @@ whole thing was a scroll with no landmarks; a default `book_curved_x2` chain
 now fits a normal window without scrolling.
 
 **The stage pane** shows the per-processor overlay composite — spans,
-baselines, the fitted quad and grid — rendered in the background by
-`storage/debug_renderers.py`. There is no "show overlays" toggle: this view
-exists to show the debug data.
+baselines, the fitted quad and grid — rendered in the background by the
+processor class's `render_debug` (the built-ins' live in
+`storage/debug_renderers.py`; a plugin overrides it or registers one with
+`plugin_api.register_debug_renderer`). There is no "show overlays" toggle:
+this view exists to show the debug data.
 
-**Manual tuning** (M9). Three stages can be corrected by hand; the edit is
-stored per page-layout in `manual_overrides` and the page-branch is rerun.
-See [storage.md](storage.md#per-page-manual-overrides-manual_overrides) and
+**Manual tuning** (M9). Stages can be corrected by hand; the edit is stored
+per page-layout in `manual_overrides` and the page-branch is rerun. See
+[storage.md](storage.md#per-page-manual-overrides-manual_overrides) and
 [processors.md](processors.md).
+
+What a stage can edit is read off its **class**, not its name (#141): its
+`EDITABLE` fields (field → `MetaKind`) and the geometry its `render_debug`
+puts under those names in a pane's `geom`. A `POLYGON` field gets vertex
+handles, a `POLYGONS` field the region editor (a trash badge per region, an
+add badge); the edit is stored under the field with the frame it was drawn on
+(`frame_wh` / `<field>_frame_wh`), and **Clear override** drops exactly the
+stage's fields. A plugin declaring `EDITABLE` therefore gets handles and Clear
+with no host change; a pane offering `erase` owns the erase set even without
+it. The sliders and hint text are keyed by FIELD (`skew_deg`, `roi`, `quad`,
+`curl`); two field rules remain in the host — `quad` takes no inserted vertex,
+and `layouts` is stored scan-wide because it decides how many branches exist.
+A plugin `SCALAR` field has no generic editor (there is no range to draw a
+slider from).
 
 | Stage | Control |
 |---|---|

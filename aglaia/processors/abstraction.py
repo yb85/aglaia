@@ -18,6 +18,7 @@ from typing import Optional, List, Dict, Any, ClassVar, Union, TYPE_CHECKING
 import cv2
 import numpy as np
 from aglaia.ImageBuffer import ImageBuffer
+from aglaia.meta_schema import MetaKind
 
 if TYPE_CHECKING:
     import numpy as np
@@ -159,6 +160,19 @@ class AbstractImageProcessor(ABC):
     PROVIDES_META: ClassVar[Collection[str]] = frozenset()
     REQUIRES_META: ClassVar[Collection[str]] = frozenset()
     OPTIONAL_META: ClassVar[Collection[str]] = frozenset()
+
+    # ── debug-view contract (read by aglaia.gui.DebugViewerTab) ───────────
+    # Manual-override fields this step OWNS, mapped to their kind. The kind
+    # picks the editor: a POLYGON field gets vertex handles, a POLYGONS field
+    # the multi-polygon editor (trash/add badges) — both on the geometry the
+    # step's `render_debug` puts under the same name in a pane's `geom`. The
+    # debug view stores an edit under the field (spatial ones with the frame
+    # they were drawn on: `frame_wh` for a POLYGON, `<field>_frame_wh` for
+    # POLYGONS) and "Clear override" drops exactly these fields. A plugin
+    # declaring `EDITABLE = {"erase": MetaKind.POLYGONS}` gets handles and
+    # Clear with no host change. The processor reads its override back with
+    # `manual_value` / `plugin_api.manual_erase`.
+    EDITABLE: ClassVar[dict[str, MetaKind]] = {}
 
     # Subclasses list the parameter field names that matter most — shown
     # in the pipeline card's one-line "essential" description. Empty →
@@ -381,6 +395,28 @@ class AbstractImageProcessor(ABC):
         Delegates to :meth:`describe_options` so instance and class paths
         agree."""
         return type(self).describe_options(self.options, verbosity)
+
+    @classmethod
+    def render_debug(cls, img: np.ndarray, parent: np.ndarray | None,
+                     meta: dict, siblings: list | None = None) -> list:
+        """The debug view's panes for one stored node of this step:
+        ``[{"url": data-URL, "label": str, "geom": {...}}]`` (build one with
+        `plugin_api.debug_pane`). ``img`` is the node's image, ``parent`` its
+        input (or None), ``meta`` its meta; ``siblings`` the other children of
+        the same parent at this step (a split step draws them together).
+
+        Default: the function a plugin registered for this class with
+        `plugin_api.register_debug_renderer`, else the plain output."""
+        from aglaia.storage import debug_renderers as _dr
+        try:
+            from aglaia.plugin_api import DEBUG_RENDERER_REGISTRY
+        except Exception:  # noqa: BLE001
+            DEBUG_RENDERER_REGISTRY = {}
+        for key in (cls.REGISTRY_NAME, cls.__name__, cls.name):
+            fn = DEBUG_RENDERER_REGISTRY.get(key) if key else None
+            if fn is not None:
+                return _dr._guarded(fn, str(key))(img, parent, meta)
+        return _dr._default_renderer(img, parent, meta)
 
     @classmethod
     def declared_meta(cls, which: str) -> frozenset[str]:

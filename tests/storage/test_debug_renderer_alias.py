@@ -12,25 +12,31 @@ bboxes silently stopped showing in the debug viewer)."""
 
 from __future__ import annotations
 
-from aglaia.storage.debug_renderers import (
-    _default_renderer,
-    _page_renderer,
-    _resolve_renderer,
-    _skew_renderer,
-)
+import numpy as np
+
+from aglaia.processors.Binarizer import Binarizer
+from aglaia.processors.PageDetector import PageDetector
+from aglaia.processors.SkewFinder import SkewFinder
+from aglaia.storage.debug_renderers import _default_renderer, _resolve_renderer
+
+# The renderer is the processor CLASS's `render_debug` (#141); the name only
+# finds the class.
 
 
 def test_alias_resolves_to_page_renderer():
     # The configured name in real pipelines (config/pipelines/*.yaml).
-    assert _resolve_renderer("LayoutDetector") is _page_renderer
+    assert _resolve_renderer("LayoutDetector") == PageDetector.render_debug
 
 
 def test_class_name_still_resolves():
-    assert _resolve_renderer("PageDetector") is _page_renderer
-    assert _resolve_renderer("SkewFinder") is _skew_renderer
+    assert _resolve_renderer("PageDetector") == PageDetector.render_debug
+    assert _resolve_renderer("SkewFinder") == SkewFinder.render_debug
 
 
 def test_unknown_falls_back_to_default():
-    assert _resolve_renderer("Binarizer") is _default_renderer   # no renderer
     assert _resolve_renderer("NotAProcessor") is _default_renderer
     assert _resolve_renderer("") is _default_renderer
+    # A class with no renderer of its own draws the default pane.
+    panes = _resolve_renderer("Binarizer")(np.zeros((20, 20), np.uint8), None, {})
+    assert _resolve_renderer("Binarizer") == Binarizer.render_debug
+    assert [p["label"] for p in panes] == ["output"]
