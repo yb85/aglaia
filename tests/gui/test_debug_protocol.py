@@ -142,3 +142,37 @@ def test_clear_override_drops_exactly_the_plugin_fields(classes, tmp_path):
     with db_session(path) as c:
         left = ManualOverrideRepo(c).get(sid, "A")
     assert left == {"skew_deg": 2.0}
+
+
+# ── summary captions: coloured by status, translated ─────────────────
+
+def _captions(monkeypatch, processor, meta):
+    from PySide6.QtGui import QPixmap
+    QApplication.instance() or QApplication([])
+    got = []
+    monkeypatch.setattr(dv, "_draw_caption",
+                        lambda p, x, y, text, color, **kw: got.append((text, color)))
+    pix = QPixmap(64, 64)
+    pix.fill()
+    dv._draw_overlay(pix, processor, meta)
+    return got
+
+
+def test_a_success_summary_is_not_drawn_as_a_warning(monkeypatch):
+    from aglaia.Status import Status
+    meta = {"trapezoid_success": True, "column_edge_source": "lines",
+            "n_baselines": 12, "status": int(Status.SUCCESS)}
+    [(text, color)] = _captions(monkeypatch, "TrapezoidalCorrection", meta)
+    assert text.startswith("edges=lines")
+    assert color == dv.COLOR_SUCCESS and color != dv.COLOR_WARNING
+
+
+def test_a_fallback_summary_is_a_warning_and_translated(monkeypatch):
+    from aglaia.Status import Status
+    monkeypatch.setattr(dv.QCoreApplication, "translate",
+                        staticmethod(lambda ctx, s: f"<{ctx}>{s}"))
+    meta = {"success": False, "status": int(Status.WARNING),
+            "fallback_reason": "too few spans", "oob_forced": True}
+    [(text, color)] = _captions(monkeypatch, "PageDewarper", meta)
+    assert color == dv.COLOR_WARNING
+    assert text == "<DebugViewer>fallback: too few spans · <DebugViewer>OOB forced"

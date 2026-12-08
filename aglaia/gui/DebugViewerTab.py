@@ -91,7 +91,8 @@ def _draw_overlay(pix: QPixmap, processor: str, meta: dict) -> QPixmap:
     * ROI polygon (``meta['roi']``) — red outline. Every processor that
       tracks the image's content rect stores this.
     * ``skew`` — tilt indicator + angle caption, on the step that PROVIDES it.
-    * the processor class's ``summary(meta)`` — amber caption.
+    * the processor class's ``summary(meta)`` — caption coloured by status,
+      its fixed vocabulary translated (`_tr_summary`).
     * Status badge from ``meta['status']`` (Status enum int) — green /
       amber / red dot upper-left.
 
@@ -154,16 +155,13 @@ def _draw_overlay(pix: QPixmap, processor: str, meta: dict) -> QPixmap:
     if summary:
         pad = max(8, int(min(w, h) / 120))
         gap = max(28, int(min(w, h) / 30))
-        _draw_caption(p, pad, h - gap, summary, COLOR_WARNING,
+        _draw_caption(p, pad, h - gap, _tr_summary(summary),
+                      _status_color(meta, default=COLOR_FONT_PRIMARY),
                       image_size=(w, h))
 
     status = meta.get("status")
     if isinstance(status, int):
-        # Status: 0=SUCCESS, 1=WARNING, 2=ERROR (matches Status enum).
-        color = {0: COLOR_SUCCESS, 1: COLOR_WARNING, 2: COLOR_ERROR}.get(
-            int(status), COLOR_FONT_MUTED
-        )
-        p.setBrush(QColor(color))
+        p.setBrush(QColor(_status_color(meta)))
         p.setPen(Qt.PenStyle.NoPen)
         dot = max(14, int(min(w, h) / 80))
         pad = max(8, int(min(w, h) / 120))
@@ -171,6 +169,43 @@ def _draw_overlay(pix: QPixmap, processor: str, meta: dict) -> QPixmap:
 
     p.end()
     return out
+
+
+def _status_color(meta: dict, default: str = COLOR_FONT_MUTED) -> str:
+    """The colour of a step's ``meta['status']`` (the `Status` enum):
+    green / amber / red; ``default`` when there is none."""
+    from aglaia.Status import Status
+    status = meta.get("status")
+    if not isinstance(status, int):
+        return default
+    return {int(Status.SUCCESS): COLOR_SUCCESS,
+            int(Status.WARNING): COLOR_WARNING,
+            int(Status.REVIEW): COLOR_WARNING,
+            int(Status.ERROR): COLOR_ERROR}.get(int(status), default)
+
+
+def _tr_summary(text: str) -> str:
+    """A class `summary()` translated for the canvas. The summary is plain
+    English — it is also the log line — so its fixed vocabulary is looked up
+    here, part by part (`" · "`-joined); anything else is shown as is."""
+    def tr(source: str) -> str:
+        return QCoreApplication.translate("DebugViewer", source)
+    out = []
+    for part in text.split(" · "):
+        head, sep, rest = part.partition(": ")
+        if sep and head == "fallback":
+            out.append(tr("fallback: {reason}").format(reason=rest))
+        elif sep and head == "keystone failed":
+            out.append(tr("keystone failed: {reason}").format(reason=rest))
+        elif part == "keystone failed":
+            out.append(tr("keystone failed"))
+        elif part == "failed":
+            out.append(tr("failed"))
+        elif part == "OOB forced":
+            out.append(tr("OOB forced"))
+        else:
+            out.append(part)
+    return " · ".join(out)
 
 
 def _draw_caption(p: QPainter, x: float, y: float, text: str,
