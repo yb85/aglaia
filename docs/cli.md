@@ -78,7 +78,7 @@ new project.
 | `--md-refine BACKEND` | On-device LLM backend for Markdown cleanup, e.g. `apple_fm`. |
 | `--project-name NAME` | Name for a new project (default: from the input filename). |
 | `--parent-dir DIR` | Parent folder for a new project. |
-| `--input-dpi [force:]N` | Input DPI for imported images (`force:N` overrides every input), and the render DPI for imported PDF pages (default 200). |
+| `--input-dpi N\|force:N\|auto` | **Images**: DPI for files with none embedded (default 120; `force:N` overrides every input). **PDFs**: the true DPI of the scanned page images — each page renders at the native density of its image and is stamped N. `auto` estimates the DPI from the body-text x-height (±20 %; [gui.md](gui.md#estimating-a-scanned-pdfs-dpi)), for PDFs and images alike; it falls back to the page box (PDFs) or 120 (images) with a warning when there is no text to measure. Without the option a scanned PDF is estimated when its box looks like a placeholder (72/96 points per pixel, or a page under 7 cm or over 45 cm) and read from the box otherwise; a born-digital PDF renders at N (default 200), box trusted. Each PDF prints the DPI chosen, how (given / estimated / page box) and the implied page size. See [Scanned PDFs](#scanned-pdfs-the-input-dpi). |
 | `--check-ocr` | Poll + import pending Mistral batch OCR jobs for the project (the raw output JSONL is stored in the `.agl`; jobs imported without it are backfilled), then exit. |
 | `--send-to SLUG[+SLUG…]` | After the exports, hand the written files to these export plugins (`aglaia list destinations` shows what is installed). Each plugin gets every file whose format it accepts. A plugin that is missing or unconfigured **fails the run** and names the fix (`aglaia plugins install …` / `aglaia plugins config …`): a batch that "succeeded" without sending is the expensive kind of success. |
 | shared | `-p/--pipeline`, `--workers`, `--force-proc`. |
@@ -93,6 +93,24 @@ aglaia run ~/scans/book.pdf --project-name book --ocr auto --export pdf:g4
 
 # Poll a previously-submitted Mistral batch and import results
 aglaia run ~/scans/book.agl --check-ocr
+```
+
+### Scanned PDFs: the input DPI
+
+A scanned PDF places each page image in a page box that often comes from a
+producer default (72 or 96 points per pixel), so a 3 000 px scan claims a 104 cm
+page. Import keeps every native pixel and stamps the **true** DPI; the factor
+`k = true DPI ÷ box density` is stored per scan (`scans.source_scale`) so the
+Fix-input-DPI tab can render the page again.
+
+```bash
+# The book was scanned at 400 dpi: say so
+aglaia run ~/scans/book.pdf --input-dpi 400 --export pdf:g4
+#   book.pdf: 400 dpi (given) — page 19.1 × 26.7 cm
+
+# Don't know: estimate it from the text size
+aglaia ocr ~/scans/book.pdf --input-dpi auto --export md
+#   book.pdf: 312 dpi (estimated, confidence 0.83) — page 24.4 × 34.2 cm
 ```
 
 ### Option-spec format

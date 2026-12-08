@@ -493,6 +493,10 @@ def _choice_from_cfg(cfg: CliConfig) -> Optional["StartupChoice"]:
         )
         if cfg.input_dpi is not None:
             choice.input_dpi = float(cfg.input_dpi)
+            if cfg.source == "pdfs":
+                # For a PDF, N is the true DPI of its page images (#217).
+                choice.pdf_dpi = {str(p): float(cfg.input_dpi) for p in cfg.inputs}
+        choice.pdf_dpi_auto = bool(cfg.input_dpi_auto)
         return choice
     return None
 
@@ -868,7 +872,10 @@ def _bootstrap_with_choice(app, choice, cfg: CliConfig) -> int:
             target=enqueue_pdf_files,
             kwargs=dict(db_path=str(db_path), pipeline_version_id=pipeline_version_id,
                         slug=slug, chain=chain, pdf_paths=choice.input_files,
-                        render_dpi=render_dpi, log_queue=log_queue),
+                        render_dpi=render_dpi,
+                        pdf_dpi=getattr(choice, "pdf_dpi", None) or None,
+                        auto_dpi=bool(getattr(choice, "pdf_dpi_auto", False)),
+                        log_queue=log_queue),
             daemon=True, name="ImportPDF").start()
     elif choice.mode == StartupWindow.MODE_IMAGES and choice.input_files:
         import_dpi = float(args.input_dpi) if args.input_dpi else 120.0

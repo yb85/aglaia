@@ -619,6 +619,86 @@ and relabelling is the whole fix. A source file that has moved is named in the
 Log tab and counted in a dialog, because its number changed and its pixels did
 not.
 
+**Scanned PDFs (#217).** A page that carries a scan (an image covering at
+least half its box) keeps its native pixels: the new number is the true DPI of
+that image, so the page renders again at its native box density, is stamped
+with the new DPI, and `scans.source_scale` becomes `dpi ÷ native density`. A
+page with no scan renders at box density `dpi ÷ k` with the stored `k` (NULL =
+1: born-digital, as before).
+
+## Importing a PDF: the scale model
+
+A scanned PDF places each page image in a page box whose size often comes from
+a producer default (72 or 96 points per pixel) when the scanner wrote none, so
+the box says nothing physical: a 3 000 px scan becomes a 104 cm page.
+`aglaia/workers/pdf_extract.py` therefore separates three things (#217):
+
+- **native image** — per page, the largest image object (`native_image`, from
+  pypdfium2 page objects: pixel size ÷ displayed size from the object's quad
+  points gives the native box density `n_box`). A page with no image covering
+  half its box is **born-digital**: its box is real and it renders at the
+  requested density, exactly as before.
+- **true DPI** `D` of the native image, per file (`decide_pdf_dpi`): given by
+  the user (`--input-dpi N`), estimated from the text x-height (below), or read
+  from the box. `k = D ÷ n_box`.
+- **render**: each page at its native box density (every native pixel, no
+  up-sampling), stamped `k × n_box` = `D`; `k` is stored per scan
+  (`scans.source_scale`).
+
+A box is **suspicious** when its native density is 72 or 96 (±1) or the page
+it implies is under 7 cm or over 45 cm; a suspicious box with nothing given is
+estimated, any other box trusted. `enqueue_pdf_files(pdf_dpi=…, auto_dpi=…)`
+takes the per-file measurements (`StartupChoice.pdf_dpi`); the headless
+commands print one line per PDF (see [cli.md](cli.md#scanned-pdfs-the-input-dpi)).
+
+## Measuring a scanned PDF in the New-project page
+
+Dropping PDFs in the New-project page (`StartupWindow._on_files_changed`)
+runs `analyse_pdf` on each; the **scanned** ones open the measuring step,
+`aglaia/gui/PdfDpiDialog.py` (#218). Born-digital PDFs skip it — their box is
+real — and so do images, which keep the "Input DPI (images only)" spin.
+
+The dialog sets the true DPI `D` of each file's page images, one value per
+file, with **Same resolution for all files** (on by default) when several are
+dropped. Three tabs:
+
+- **Manual** — type the DPI; prefilled with the box value.
+- **On-screen line** — a page at fit-to-view on `CalibrationDialogs._LineMeasureLabel`,
+  with Previous / Next. It opens on the page the automatic estimate starts
+  from (`pdf_dpi.first_qualifying_page`: the middle page, or the nearest one
+  with a full text block). The user clicks two points on a known length and
+  types it in mm; `line_dpi` divides the drawn length by the preview scale
+  (preview px per native px), so `D = px_native / (mm / 25.4)` whatever the
+  zoom and the page.
+- **Automatic** — the x-height estimate with its confidence; the tab selected
+  when the box is suspicious.
+
+Below the tabs the dialog shows the resulting DPI, the page size it implies in
+cm, and the box value it replaces. **OK** stores the values in
+`StartupChoice.pdf_dpi` (str(path) → D), which `app.py` hands to
+`enqueue_pdf_files(pdf_dpi=…)`. **Cancel** keeps the files and the box value
+(also written to `pdf_dpi`, so nothing is estimated behind the user's back),
+and the page shows a warning with a **Measure…** button to reopen the step.
+
+## Estimating a scanned PDF's DPI
+
+`aglaia/workers/pdf_dpi.py` guesses the true density of a scanned page from
+its pixels alone, for PDFs whose page box is a producer default (#219).
+It binarizes the page, takes connected components, and reads the dominant
+lowercase **x-height** as the mode of their heights on a log histogram; specks
+and tall components are rejected by their ratio to that mode, never by an
+absolute size (which would assume the DPI being estimated). Body text is
+assumed to be **11 pt with a 0.47 em x-height**, so
+`D = xh_px / (0.47 × 11 / 72)`.
+
+Pages are taken from the **middle of the book outward** (m, m+1, m−1, …): a
+page counts only if its text zone — the bounding box of the x-height-band
+components — covers at least half of it, so plates, blanks and chapter
+openings are skipped. The estimate is the median over up to 5 qualifying pages
+(at most 15 examined), with a 0–1 confidence that falls with the spread across
+pages and with few components; `None` when no page qualifies. Expect **±20 %**
+on real books: enough to replace a 72 or 96 dpi default, not a calibration.
+
 ## Opening a project from the Finder
 
 macOS does not pass a double-clicked document in argv; it sends a

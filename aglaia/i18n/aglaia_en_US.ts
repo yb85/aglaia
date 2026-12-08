@@ -2883,6 +2883,109 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
     </message>
 </context>
 <context>
+    <name>PdfDpiDialog</name>
+    <message>
+        <location filename="../gui/PdfDpiDialog.py" line="0" />
+        <source>Measure the scan resolution</source>
+        <translation>Measure the scan resolution</translation>
+    </message>
+    <message>
+        <location filename="../gui/PdfDpiDialog.py" line="0" />
+        <source>The page size stored in a scanned PDF is often a placeholder, so the resolution it implies can be far off. Set the resolution the book was scanned at.</source>
+        <translation>The page size stored in a scanned PDF is often a placeholder, so the resolution it implies can be far off. Set the resolution the book was scanned at.</translation>
+    </message>
+    <message>
+        <location filename="../gui/PdfDpiDialog.py" line="0" />
+        <source>Same resolution for all files</source>
+        <translation>Same resolution for all files</translation>
+    </message>
+    <message>
+        <location filename="../gui/PdfDpiDialog.py" line="0" />
+        <source>File</source>
+        <translation>File</translation>
+    </message>
+    <message>
+        <location filename="../gui/PdfDpiDialog.py" line="0" />
+        <source>Manual</source>
+        <translation>Manual</translation>
+    </message>
+    <message>
+        <location filename="../gui/PdfDpiDialog.py" line="0" />
+        <source>On-screen line</source>
+        <translation>On-screen line</translation>
+    </message>
+    <message>
+        <location filename="../gui/PdfDpiDialog.py" line="0" />
+        <source>Automatic</source>
+        <translation>Automatic</translation>
+    </message>
+    <message>
+        <location filename="../gui/PdfDpiDialog.py" line="0" />
+        <source>Resolution the book was scanned at</source>
+        <translation>Resolution the book was scanned at</translation>
+    </message>
+    <message>
+        <location filename="../gui/PdfDpiDialog.py" line="0" />
+        <source>Click two points on a length you know — a ruler in the scan, a printed rule, the width of the text block — then type that length.</source>
+        <translation>Click two points on a length you know — a ruler in the scan, a printed rule, the width of the text block — then type that length.</translation>
+    </message>
+    <message>
+        <location filename="../gui/PdfDpiDialog.py" line="0" />
+        <source>Previous</source>
+        <translation>Previous</translation>
+    </message>
+    <message>
+        <location filename="../gui/PdfDpiDialog.py" line="0" />
+        <source>Next</source>
+        <translation>Next</translation>
+    </message>
+    <message>
+        <location filename="../gui/PdfDpiDialog.py" line="0" />
+        <source>Length of the line</source>
+        <translation>Length of the line</translation>
+    </message>
+    <message>
+        <location filename="../gui/PdfDpiDialog.py" line="0" />
+        <source>Read from the height of the body text, assuming 11 pt type. A rough estimate, within about 20 %.</source>
+        <translation>Read from the height of the body text, assuming 11 pt type. A rough estimate, within about 20 %.</translation>
+    </message>
+    <message>
+        <location filename="../gui/PdfDpiDialog.py" line="0" />
+        <source>The page size in the file implies {dpi:.0f} dpi (a {w:.1f} × {h:.1f} cm page).</source>
+        <translation>The page size in the file implies {dpi:.0f} dpi (a {w:.1f} × {h:.1f} cm page).</translation>
+    </message>
+    <message>
+        <location filename="../gui/PdfDpiDialog.py" line="0" />
+        <source>That looks like a placeholder.</source>
+        <translation>That looks like a placeholder.</translation>
+    </message>
+    <message>
+        <location filename="../gui/PdfDpiDialog.py" line="0" />
+        <source>No body text found on the pages examined. Use another method.</source>
+        <translation>No body text found on the pages examined. Use another method.</translation>
+    </message>
+    <message>
+        <location filename="../gui/PdfDpiDialog.py" line="0" />
+        <source>Estimated &lt;b&gt;{dpi:.0f} dpi&lt;/b&gt; (confidence {c:.0f} %), from {n} page(s).</source>
+        <translation>Estimated &lt;b&gt;{dpi:.0f} dpi&lt;/b&gt; (confidence {c:.0f} %), from {n} page(s).</translation>
+    </message>
+    <message>
+        <location filename="../gui/PdfDpiDialog.py" line="0" />
+        <source>Page {i} of {n}</source>
+        <translation>Page {i} of {n}</translation>
+    </message>
+    <message>
+        <location filename="../gui/PdfDpiDialog.py" line="0" />
+        <source>No resolution yet.</source>
+        <translation>No resolution yet.</translation>
+    </message>
+    <message>
+        <location filename="../gui/PdfDpiDialog.py" line="0" />
+        <source>Result: &lt;b&gt;{dpi:.0f} dpi&lt;/b&gt;, a &lt;b&gt;{w:.1f} × {h:.1f} cm&lt;/b&gt; page (replaces {box:.0f} dpi from the page size in the file).</source>
+        <translation>Result: &lt;b&gt;{dpi:.0f} dpi&lt;/b&gt;, a &lt;b&gt;{w:.1f} × {h:.1f} cm&lt;/b&gt; page (replaces {box:.0f} dpi from the page size in the file).</translation>
+    </message>
+</context>
+<context>
     <name>PipelineEditorDialog</name>
     <message>
         <location filename="../gui/PipelineEditorWidget.py" line="1067"/>
@@ -4345,8 +4448,8 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
     </message>
     <message>
         <location filename="../gui/StartupWindow.py" line="925"/>
-        <source>Assumed resolution for imported images. PDFs ignore this — each page&apos;s DPI is estimated from its paper size.</source>
-        <translation>Assumed resolution for imported images. PDFs ignore this — each page&apos;s DPI is estimated from its paper size.</translation>
+        <source>Assumed resolution for imported images. Scanned PDFs are measured when you drop them.</source>
+        <translation>Assumed resolution for imported images. Scanned PDFs are measured when you drop them.</translation>
     </message>
     <message>
         <location filename="../gui/StartupWindow.py" line="932"/>
@@ -4407,6 +4510,21 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
         <location filename="../gui/StartupWindow.py" line="1097"/>
         <source>Incomplete selection</source>
         <translation></translation>
+    </message>
+    <message>
+        <location filename="../gui/StartupWindow.py" line="0" />
+        <source>Measure…</source>
+        <translation>Measure…</translation>
+    </message>
+    <message>
+        <location filename="../gui/StartupWindow.py" line="0" />
+        <source>Scanned PDF resolution: {dpi} dpi</source>
+        <translation>Scanned PDF resolution: {dpi} dpi</translation>
+    </message>
+    <message>
+        <location filename="../gui/StartupWindow.py" line="0" />
+        <source>Resolution not measured: using {dpi} dpi from the page size in the file, which may be wrong.</source>
+        <translation>Resolution not measured: using {dpi} dpi from the page size in the file, which may be wrong.</translation>
     </message>
 </context>
 <context>

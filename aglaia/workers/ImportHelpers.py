@@ -27,7 +27,8 @@ from aglaia.storage.repo import ScanRepo
 
 def _persist_raw(db_path: str, pipeline_version_id: int, slug: str,
                  arr: np.ndarray, dpi: float, *,
-                 source: str, source_ref: str) -> tuple[int, int, str, int, int]:
+                 source: str, source_ref: str,
+                 source_scale: Optional[float] = None) -> tuple[int, int, str, int, int]:
     """Insert scan + root node for a raw image, in ONE connection.
     Returns (scan_id, root_node_id, filestem, idx, image_id). idx + image_id
     are returned so callers don't reopen the DB to read them back —
@@ -39,6 +40,7 @@ def _persist_raw(db_path: str, pipeline_version_id: int, slug: str,
         scan_id = ScanRepo(conn).create(
             source, pipeline_version_id,
             source_ref=source_ref, capture_dpi=float(dpi),
+            source_scale=source_scale,
         )
         image_id = persister.persist_image(arr, "COLOR", dpi=float(dpi))
         idx = int(ScanRepo(conn).get(scan_id)['idx'])
@@ -120,14 +122,45 @@ def enqueue_image_files(*, db_path: str, pipeline_version_id: int,
             progress_cb(i, len(paths))
 
 
+def resolve_pdf_decisions(pdf_paths: Iterable[Path], *,
+                          pdf_dpi: Optional[dict] = None,
+                          auto: bool = False) -> dict[str, object]:
+    """One `PdfDpiDecision` per PDF (scale model, #217), keyed by str(path).
+
+    `pdf_dpi` maps a path to the true DPI the user measured or gave (a None
+    value, or a path absent from it, means "not measured"); `auto` asks for
+    the x-height estimate. Without either, a suspicious box is estimated and
+    any other box is trusted."""
+    from aglaia.workers.pdf_extract import decide_pdf_dpi
+    given = {str(k): v for k, v in (pdf_dpi or {}).items()}
+    out: dict[str, object] = {}
+    for p in pdf_paths:
+        try:
+            out[str(p)] = decide_pdf_dpi(p, given=given.get(str(p)), auto=auto)
+        except Exception:  # noqa: BLE001 — unreadable file: plain render below
+            continue
+    return out
+
+
 def enqueue_pdf_files(*, db_path: str, pipeline_version_id: int,
                       slug: str, chain, pdf_paths: Iterable[Path],
                       render_dpi: float = 200.0,
+                      pdf_dpi: Optional[dict] = None,
+                      auto_dpi: bool = False,
+                      decisions: Optional[dict] = None,
                       progress_cb: Optional[Callable[[int, int], None]] = None,
                       log_queue=None):
-    from aglaia.workers.pdf_extract import open_pdf
+    """Render every page of `pdf_paths`, persist it, enqueue it.
+
+    `render_dpi` is the render density for a **born-digital** page (its box is
+    real). A scanned page renders at the native density of its image and is
+    stamped with its true DPI — see `resolve_pdf_decisions` for `pdf_dpi` /
+    `auto_dpi`, or pass ready `decisions`."""
+    from aglaia.workers.pdf_extract import iter_pdf_pages, open_pdf
 
     pdfs = sorted(pdf_paths, key=lambda p: Path(p).name.lower())
+    if decisions is None:
+        decisions = resolve_pdf_decisions(pdfs, pdf_dpi=pdf_dpi, auto=auto_dpi)
     total_pages = 0
     page_counts: list[int] = []
     for p in pdfs:
@@ -143,14 +176,14 @@ def enqueue_pdf_files(*, db_path: str, pipeline_version_id: int,
     for pdf, n_pages in zip(pdfs, page_counts):
         if n_pages == 0:
             continue
-        from aglaia.workers.pdf_extract import render_page
         doc = open_pdf(pdf)
         try:
-            for pno in range(n_pages):
-                arr = render_page(doc, pno, render_dpi)
+            for pno, arr, dpi, k in iter_pdf_pages(
+                    doc, decisions.get(str(pdf)), render_dpi=render_dpi):
                 scan_id, root_node_id, filestem, idx, raw_image_id = _persist_raw(
-                    db_path, pipeline_version_id, slug, arr, render_dpi,
+                    db_path, pipeline_version_id, slug, arr, dpi,
                     source="pdf", source_ref=f"{pdf}#{pno + 1}",
+                    source_scale=k,
                 )
                 if log_queue is not None:
                     try:
@@ -164,7 +197,7 @@ def enqueue_pdf_files(*, db_path: str, pipeline_version_id: int,
                     except Exception:
                         pass
                 buf = ImageBuffer(
-                    arr, ImageType.COLOR, dpi=float(render_dpi),
+                    arr, ImageType.COLOR, dpi=float(dpi),
                     filestem=filestem, scan_id=scan_id,
                     parent_node_id=root_node_id,
                     pipeline_version_id=pipeline_version_id, depth=0,
@@ -197,9 +230,15 @@ def rerender_pdf_sources(*, db_path: str,
     "failed": [(scan_id, reason)…]}``; a scan this does not touch keeps the
     plain relabel, which is correct for a capture or an imported image whose
     pixels ARE the original.
+
+    Scale model (#217): a page that carries a scan keeps its native pixels —
+    the new number is the true DPI of that image, so the page renders at its
+    native box density `n`, is stamped `dpi`, and `scans.source_scale`
+    becomes ``dpi / n``. A page with no scan renders at box density
+    ``dpi / k`` with the stored k (NULL = 1: born-digital, as before).
     """
     from aglaia.storage.repo import NodeRepo
-    from aglaia.workers.pdf_extract import render_one
+    from aglaia.workers.pdf_extract import open_pdf, page_native_dpi, render_page
 
     out: dict[str, list] = {"rendered": [], "missing": [], "failed": []}
     if not dpi_by_scan:
@@ -225,7 +264,18 @@ def rerender_pdf_sources(*, db_path: str,
                 out["missing"].append((int(scan_id), str(src)))
                 continue
             try:
-                arr = render_one(src, page - 1, float(dpi))
+                doc = open_pdf(src)
+                try:
+                    native = page_native_dpi(doc, page - 1)
+                    if native is not None:
+                        box = native
+                        k = float(dpi) / native
+                    else:
+                        k = float(row["source_scale"] or 1.0)
+                        box = float(dpi) / k
+                    arr = render_page(doc, page - 1, box)
+                finally:
+                    doc.close()
             except Exception as e:  # noqa: BLE001 — one bad page, not a dead batch
                 out["failed"].append((int(scan_id), f"{type(e).__name__}: {e}"))
                 continue
@@ -236,8 +286,14 @@ def rerender_pdf_sources(*, db_path: str,
                 continue
             old_image_id = root["image_id"]
             image_id = persister.persist_image(arr, "COLOR", dpi=float(dpi))
+            # `images` is content-addressed: a scan whose native pixels did
+            # not change reuses its row, so stamp the new DPI on it.
+            conn.execute("UPDATE images SET dpi = ? WHERE id = ?",
+                         (float(dpi), image_id))
             conn.execute("UPDATE nodes SET image_id = ? WHERE id = ?",
                          (image_id, root_id))
+            conn.execute("UPDATE scans SET source_scale = ? WHERE id = ?",
+                         (None if abs(k - 1.0) < 1e-6 else k, int(scan_id)))
             # The old render is nobody's original — drop it once nothing
             # points at it, or a project re-rendered a few times carries every
             # attempt. `images` is content-addressed, so a re-render that

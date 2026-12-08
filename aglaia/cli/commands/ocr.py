@@ -74,8 +74,14 @@ def ocr(
         Optional[str],
         typer.Option(
             "--input-dpi",
-            metavar="[force:]N",
-            help="Input DPI for imported images; 'force:N' overrides every input.",
+            metavar="N|force:N|auto",
+            help=(
+                "Images: DPI for files with none embedded ('force:N' overrides "
+                "every input). PDFs: the true DPI of the scanned page images. "
+                "'auto' estimates it from the text size. Default for a PDF: "
+                "estimated when its page size looks like a placeholder, else "
+                "read from the page size."
+            ),
         ),
     ] = None,
     check_ocr: Annotated[

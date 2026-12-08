@@ -53,7 +53,10 @@ The **DPI** readout here is critical — see [Troubleshooting](#troubleshooting)
 
 ### ⬇️ Import
 Drop in photos or a PDF (it extracts or renders each page). Use this for
-scans you already have instead of a live camera.
+scans you already have instead of a live camera. When you drop a **scanned**
+PDF in the New-project page, Aglaïa asks for the resolution it was scanned at
+— type it, measure a known length on a page, or take the automatic estimate —
+because the page size stored in such a PDF is often a placeholder.
 
 ### 🎚️ Pipeline
 The cleanup recipe applied to every page (deskew → detect pages → flatten →

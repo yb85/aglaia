@@ -86,6 +86,8 @@ class CliConfig:
     # False → input_dpi only fills in inputs with NO embedded DPI (images
     # lacking DPI metadata). True ("force:" prefix) → override every input.
     input_dpi_force: bool = False
+    # True ("auto") → estimate the DPI from the pages' x-height (#217/#219).
+    input_dpi_auto: bool = False
     camera_id: Optional[int] = None
 
     do_ocr: bool = False
@@ -194,19 +196,30 @@ def run_list_commands(cfg: "CliConfig") -> bool:
     return True
 
 
-def _parse_input_dpi(raw: Optional[str]) -> tuple[Optional[float], bool]:
-    """Parse ``--input-dpi`` → (dpi, force). Accepts ``N`` or ``force:N``."""
+def _parse_input_dpi(raw: Optional[str]) -> tuple[Optional[float], bool, bool]:
+    """Parse ``--input-dpi`` → (dpi, force, auto).
+
+    Accepts ``N``, ``force:N`` or ``auto``. For PDFs, N is the true DPI of
+    the page images (scale model, #217); ``auto`` estimates it from the
+    body-text x-height (#219)."""
     if raw is None:
-        return (None, False)
+        return (None, False, False)
     s = str(raw).strip()
+    if s.lower() == "auto":
+        return (None, False, True)
     force = False
     if s.lower().startswith("force:"):
         force = True
         s = s[len("force:"):].strip()
     try:
-        return (float(s), force)
+        v = float(s)
     except ValueError:
-        raise SystemExit(f"--input-dpi: expected '[force:]<number>', got {raw!r}")
+        v = float("nan")
+    if not (0 < v < float("inf")):
+        raise SystemExit(
+            f"--input-dpi: expected a positive number, 'force:<number>' or "
+            f"'auto', got {raw!r}")
+    return (v, force, False)
 
 
 def _parse_lang_arg(raw: str) -> list[str]:
