@@ -582,6 +582,11 @@ def _bootstrap_with_choice(app, choice, cfg: CliConfig) -> int:
         args = initialize(mode="capture")
     finally:
         sys.argv = saved_argv
+    if input_dpi is None:
+        # No DPI given for this session: start from the last one the user set,
+        # not the bare 100. The readout still says "(uncalibrated)" (#208).
+        from aglaia.app_data import db as _app_cfg
+        args.options["general"]["input_dpi"] = _app_cfg.capture_dpi_default()
 
     from aglaia.storage import safe_project_name
     slug = choice.project_slug or safe_project_name(
