@@ -38,7 +38,7 @@ and checks this table lists every declared key — neither the code nor this pag
 | `erase` | polygons — **transformed** | any erase producer (StampRemover); moved by every COORDINATE step |
 | `parent_crop_xywh` | opaque rect [x,y,w,h] in the **parent's** frame — copied, never transformed by the child's warps | PageDetector |
 | `column_quad` | geometric **record** in the producer's own input frame — kept for its debug view, never carried downstream | TrapezoidalCorrection |
-| `line_boxes` | geometric **record** in the producer's own input frame — kept for its debug view, never carried downstream | TrapezoidalCorrection |
+| `line_boxes` | geometric **record** in its producer's frame — dropped by any step that warps the page, so it reaches TrapezoidalCorrection (`line_source=meta`) only when no warp lies between them | no shipped step (a plugin may); read by TrapezoidalCorrection |
 | `H` | geometric **record** in the producer's own input frame — kept for its debug view, never carried downstream | TrapezoidalCorrection |
 | `page_nums` | geometric **record** in the producer's own input frame — kept for its debug view, never carried downstream | (debug overlay) |
 | `page_side` | label — copied | PageDetector |

@@ -53,6 +53,10 @@ snapshots the input's meta and size; after `process()` it asks the class for
   value) is its own, in the output frame, and is never carried over — e.g.
   SkewFinder's rotated full-frame `roi` when none came in. An empty input
   value (`roi: None` / `[]`) is not a coordinate and is not carried either.
+- A geometric **record** (`RECORD_GEOM`: `column_quad`, `line_boxes`, `H`,
+  `page_nums`) describes one step's geometry in that step's frame. It is
+  never carried through a warp: a fresh buffer does not inherit it, and a
+  buffer warped in place drops it (#216). A record the step writes is kept.
 - If `forward_transform` (or the dewarp's `polygon_mapper`) raises — a plugin
   with a buggy `replay_transform` — the step does not fail: the error is
   logged once per step and the input's coordinate keys are dropped.
@@ -402,7 +406,7 @@ A **manual column quad** (`manual_overrides.quad`, M9) replaces the whole detect
 
 ```yaml
 options:
-  line_source: connectivity   # connectivity | meta (PageDetector boxes)
+  line_source: connectivity   # connectivity | meta (`line_boxes` from an upstream step — none of the shipped steps writes it, so it falls back to connectivity)
   min_line_count: 4
   processing_dpi: 150.0       # analysis resolution; final warp is full-res
   ransac_trials: 200

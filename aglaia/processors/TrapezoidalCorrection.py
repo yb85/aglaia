@@ -533,13 +533,17 @@ class TrapezoidalCorrection(AbstractImageProcessor):
         # reasoning (full-width selection, column quad) runs on the
         # baseline endpoints (line estimates), the same way page-dewarp
         # does.
-        if self.opt.line_source == "meta":
+        meta_boxes = buf.meta.get("line_boxes") or []
+        if self.opt.line_source == "meta" and meta_boxes:
             line_bboxes = [
                 tuple(int(round(v * ana_scale)) for v in bb)
-                for bb in (buf.meta.get("line_boxes") or [])
+                for bb in meta_boxes
             ]
             self._last_source_label = "meta"
         else:
+            # No shipped step writes `line_boxes` (a plugin may): with none
+            # upstream, `meta` falls back to connectivity rather than failing
+            # the page on an empty line set (#216).
             line_bboxes = self._line_bboxes_from_connectivity(bw, analysis_dpi)
             self._last_source_label = "connectivity"
 
