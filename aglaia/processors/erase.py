@@ -169,57 +169,6 @@ def transform_translate(polys, dx: float, dy: float) -> list:
             for poly in polys]
 
 
-def transform_remap(polys, src_shape, map_x, map_y, *,
-                    scale_x: float = 1.0, scale_y: float = 1.0) -> list:
-    """Carry the polygons through a non-affine remap (the dewarp).
-
-    There is no closed form to push points through a sampling grid, so this
-    does what the ROI does: rasterise on the source, remap the raster with the
-    same grid, and read the contours back. Nearest-neighbour and a decimated
-    grid are fine — an erase region does not need sub-pixel edges, and it is
-    grown again before use."""
-    if not polys:
-        return []
-    out: list = []
-    h, w = src_shape[:2]
-    for poly in polys:
-        src = np.zeros((h, w), dtype=np.uint8)
-        pts = np.array(poly, dtype=np.int32).reshape(-1, 1, 2)
-        cv2.fillPoly(src, [pts], 255, lineType=cv2.LINE_8)
-        warped = cv2.remap(src, map_x, map_y, cv2.INTER_NEAREST, None,
-                           cv2.BORDER_CONSTANT, 0)
-        cnts, _ = cv2.findContours(warped, cv2.RETR_EXTERNAL,
-                                   cv2.CHAIN_APPROX_SIMPLE)
-        for c in cnts:
-            if len(c) < 3 or cv2.contourArea(c) < 4:
-                continue
-            pts_f = c.reshape(-1, 2).astype(np.float64)
-            pts_f[:, 0] *= scale_x
-            pts_f[:, 1] *= scale_y
-            out.append(pts_f.tolist())
-    return out
-
-
-def carry(src_meta: dict, dst_meta: dict, transform=None) -> None:
-    """Move the erase polygons from one buffer's meta to the next.
-
-    `transform` is a callable taking and returning a polygon list; without one
-    the polygons are copied unchanged, which is right for a step that does not
-    move pixels. A processor that DOES move pixels and forgets to pass one
-    leaves the masks behind at the old coordinates — so the rule is: if you
-    transform `roi`, transform `erase` on the same line."""
-    polys = get(src_meta)
-    if not polys:
-        return
-    if transform is not None:
-        polys = transform(polys)
-    polys = [p for p in polys if len(p) >= 3]
-    if polys:
-        dst_meta[META_KEY] = polys
-        if src_meta.get("erase_sources"):
-            dst_meta["erase_sources"] = list(src_meta["erase_sources"])
-
-
 # ── consumption: the two phases ───────────────────────────────────────
 
 #: Width of the ring, just outside each polygon, that the paper level is

@@ -189,6 +189,22 @@ class AbstractImageProcessor(ABC):
             f"{cls.__name__} is REPLAY_TRAIT.COORDINATE but has no replay_transform()")
 
     @classmethod
+    def forward_transform(cls, params: "Optional[dict]", in_wh: "tuple[int, int]",
+                          out_wh: "tuple[int, int]",
+                          ) -> "AffineTransform | SampleMapTransform | None":
+        """COORDINATE processors: the warp the FORWARD pass applied, which the
+        base class carries every coordinate meta key through (#139).
+
+        ``params`` is the ``replay_params`` this call stamped, or None when it
+        stamped none (a no-op or a passthrough). Default: `replay_transform`
+        of the stamped params — forward and replay share one geometry — and
+        None (no warp: keys carried unchanged) otherwise. Override only for a
+        passthrough that still moves pixels (PageDewarper's padded fallback)."""
+        if params is None:
+            return None
+        return cls.replay_transform(params, in_wh)
+
+    @classmethod
     def apply_replay(cls, buf: "np.ndarray", mask: "np.ndarray",
                      params: dict, ctx: "ReplayContext",
                      ) -> "tuple[np.ndarray, np.ndarray]":
@@ -249,6 +265,7 @@ class AbstractImageProcessor(ABC):
         contract — the result must be an ImageBuffer, a list of
         ImageBuffers, or None — so a misbehaving plugin fails with a clear
         error here rather than corrupting the chain downstream."""
+        snap = self.carry_snapshot(buffer)
         out = self.process(buffer)
         if out is None:
             return None
@@ -258,6 +275,72 @@ class AbstractImageProcessor(ABC):
                 raise TypeError(
                     f"{self.name}.process() must return ImageBuffer, "
                     f"list[ImageBuffer], or None; got {type(c).__name__}")
+        for c in candidates:
+            self.carry_meta(snap, c)
+        return out
+
+    # ── coordinate meta carry (#139) ──────────────────────────────────────
+    # A COORDINATE step moves pixels, so every coordinate-kind meta key
+    # (`meta_schema`: roi, erase, …) must move with them. The processor does
+    # not do it: `run()` snapshots the input, and after `process()` moves
+    # each such key through `forward_transform` — the same `replay_transform`
+    # the replay engine fuses. A new key declared in the schema is carried by
+    # every COORDINATE step with no processor edit. Keys the processor
+    # creates (absent from the input) are its own, in the output frame.
+    #
+    # A processor returning a FRESH buffer also gets the input's other
+    # declared keys (labels, scalars, opaque payloads) the output lacks —
+    # meta describes the page, not the last operation. Geometric RECORD keys
+    # are not inherited, and an undeclared key is dropped at a warp (see
+    # `meta_schema`).
+
+    _NOT_INHERITED = frozenset({"replay_kind", "replay_params"})
+
+    def carry_snapshot(self, buffer: ImageBuffer) -> Optional[tuple]:
+        """What `carry_meta` needs from the input, taken before `process()`
+        mutates it; None for a step that is not COORDINATE."""
+        if self.REPLAY_TRAIT is not ReplayTrait.COORDINATE or buffer is None \
+                or getattr(buffer, "buffer", None) is None:
+            return None
+        h, w = buffer.buffer.shape[:2]
+        return buffer, dict(buffer.meta or {}), (int(w), int(h))
+
+    def carry_meta(self, snap: Optional[tuple], out: ImageBuffer) -> ImageBuffer:
+        """Move the snapshot's coordinate keys onto ``out`` (see above)."""
+        if snap is None or out is None or getattr(out, "buffer", None) is None:
+            return out
+        from aglaia import meta_schema as _ms
+        src, in_meta, in_wh = snap
+        if out.meta is None:
+            out.meta = {}
+        stamped = out.meta.get("replay_params")
+        fresh = stamped is not None and stamped is not in_meta.get("replay_params")
+        oh, ow = out.buffer.shape[:2]
+        warp = type(self).forward_transform(stamped if fresh else None,
+                                            in_wh, (int(ow), int(oh)))
+        if out is not src:
+            for key, value in in_meta.items():
+                if key in out.meta or key in self._NOT_INHERITED:
+                    continue
+                kind = _ms.kind_of(key)
+                if kind is None:
+                    _ms.check_key(key, where=self.name)
+                elif not kind.geometric and kind is not _ms.MetaKind.RECORD_GEOM:
+                    out.meta[key] = value
+        carried = _ms.carry_geometric(in_meta, warp, in_wh, where=self.name)
+        for key in in_meta:
+            kind = _ms.kind_of(key)
+            if kind is None:
+                # Undeclared: nobody knows whether it is a coordinate, so it
+                # cannot cross a warp (meta_schema's rule).
+                if warp is not None and out.meta.get(key) is in_meta[key]:
+                    _ms.check_key(key, where=self.name)
+                    out.meta.pop(key, None)
+            elif kind.geometric:
+                if key in carried:
+                    out.meta[key] = carried[key]
+                else:
+                    out.meta.pop(key, None)
         return out
 
     def replay(self, buffer: ImageBuffer) -> "Union[ImageBuffer, List[ImageBuffer], None]":

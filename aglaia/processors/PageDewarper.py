@@ -31,7 +31,6 @@ os.environ.setdefault("ENABLE_PJRT_COMPATIBILITY", "1")
 # installs (full CUDA present) are unaffected. setdefault → user-overridable.
 os.environ.setdefault("JAX_SKIP_CUDA_CONSTRAINTS_CHECK", "1")
 
-from aglaia.processors import erase as _erase
 from aglaia.processors import text_metrics as _tm
 from aglaia.ImageBuffer import ImageBuffer, ImageType
 from aglaia.processors.abstraction import AbstractImageProcessor, AbstractProcessorOption, ReplayTrait
@@ -458,7 +457,6 @@ class _DewarpCtx:
     input_dpi: float
     char_h_frac: float
     orig_buffer: Any
-    orig_roi: Any
     corners: Any
     rough_dims: Any
     span_counts: Any
@@ -490,8 +488,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
     REPLAY_TRAIT = ReplayTrait.COORDINATE  # nonlinear sheet remap
     OPTION_CLASS = DewarpOption
     PROVIDES_META = frozenset({
-        "roi", "erase", "char_h_frac", "success", "fallback_reason", "oob",
-        "oob_forced",
+        "char_h_frac", "success", "fallback_reason", "oob", "oob_forced",
     })
     # page_side resolves binding_side=auto (unresolved → spine features off);
     # char_h_frac is a cache — recomputed when absent (#143).
@@ -654,7 +651,21 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         analytic in the fitted sheet params, so the engine folds any upstream
         affine into its source coords for a single interpolation."""
         from aglaia.processors.replay_transform import SampleMapTransform
-        return SampleMapTransform(lambda in_hw: cls._replay_sample_map(in_hw, params))
+        return SampleMapTransform(
+            lambda in_hw: cls._replay_sample_map(in_hw, params),
+            make_coarse_map=lambda in_hw: cls._replay_sample_map(
+                in_hw, params, coarse=True))
+
+    @classmethod
+    def forward_transform(cls, params, in_wh, out_wh):
+        """A passthrough (gray fallback, too few spans, …) stamps no replay
+        params but still returns the input PADDED on every side, so its
+        coordinate meta moves by the padding. Any other case: the default."""
+        if params is None and tuple(out_wh) != tuple(in_wh):
+            from aglaia.processors.replay_transform import AffineTransform
+            pad = (out_wh[0] - in_wh[0]) / 2.0
+            return AffineTransform.translation(pad, pad, out_wh)
+        return super().forward_transform(params, in_wh, out_wh)
 
     @staticmethod
     def _emphasise(arc_xs, arc_s, k: float):
@@ -753,10 +764,14 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         return image_points, gx.shape, target_w, target_h, w_small, h_small
 
     @staticmethod
-    def _replay_sample_map(in_hw, params):
+    def _replay_sample_map(in_hw, params, coarse: bool = False):
         """Backward sampling map for a stamped dewarp step → ``(im_x, im_y,
         pad_px)``, sampling the input padded by ``pad_px`` white px on every
-        side. Thin wrapper over the shared ``_sample_grid``."""
+        side. Thin wrapper over the shared ``_sample_grid``.
+
+        ``coarse=True`` returns the decimated grid the full map is resized
+        from, plus the scale to the full output — ``(im_x, im_y, pad_px,
+        scale_x, scale_y)``; what the meta carry needs (#139)."""
         from aglaia.processors.lm_solver import SpineCurl
         from aglaia.processors.sheet_models import canonical_model
 
@@ -767,7 +782,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         pad_px = int(params["pad_px"])
         in_h, in_w = int(in_hw[0]), int(in_hw[1])
         page_dims = np.array(params["page_dims"], dtype=np.float32)
-        image_points, shp, target_w, target_h, _, _ = PageDewarper._sample_grid(
+        image_points, shp, target_w, target_h, w_small, h_small = PageDewarper._sample_grid(
             in_h + 2 * pad_px, in_w + 2 * pad_px,
             params=np.array(params["params"], dtype=np.float32),
             # page_dims_w float()-cast (arclength), page_dims_h kept raw —
@@ -783,6 +798,9 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             slope_emphasis=float(params.get("slope_emphasis", 0.0) or 0.0))
         im_x = image_points[:, 0, 0].reshape(shp)
         im_y = image_points[:, 0, 1].reshape(shp)
+        if coarse:
+            return (im_x.astype(np.float32), im_y.astype(np.float32), pad_px,
+                    target_w / float(w_small), target_h / float(h_small))
         im_x = cv2.resize(im_x, (target_w, target_h), interpolation=cv2.INTER_CUBIC).astype(np.float32)
         im_y = cv2.resize(im_y, (target_w, target_h), interpolation=cv2.INTER_CUBIC).astype(np.float32)
         return im_x, im_y, pad_px
@@ -1007,7 +1025,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
     # blows this up to 1e6+ and then crashes the arc-length remap.
     _PAGE_DIM_SANE = 50.0
 
-    def _retry_without_spine(self, img_buf, orig_buffer, orig_roi):
+    def _retry_without_spine(self, img_buf, orig_buffer):
         """An LM fit whose remap blew the OOB gate — re-run this page with the
         spine-curl grid off (plain cubic) before giving up to the gray
         fallback. Returns None when there is nothing to back off to.
@@ -1031,16 +1049,12 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
               "page with the spine-curl term off.", flush=True)
         self.spine_gammas = ()
         img_buf.buffer = orig_buffer
-        if orig_roi is not None:
-            img_buf.meta["roi"] = orig_roi
-        else:
-            img_buf.meta.pop("roi", None)
         try:
             return self.process(img_buf)
         finally:
             self.spine_gammas = saved
 
-    def _retry_flat(self, img_buf, orig_buffer, orig_roi):
+    def _retry_flat(self, img_buf, orig_buffer):
         """Last rung: re-run this page with the curl frozen at zero.
 
         The rung above (`_retry_without_spine`) fixes the failure the γ grid
@@ -1060,10 +1074,6 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
               "(zero-curl) fit for this page.", flush=True)
         self._flat_fit = True
         img_buf.buffer = orig_buffer
-        if orig_roi is not None:
-            img_buf.meta["roi"] = orig_roi
-        else:
-            img_buf.meta.pop("roi", None)
         try:
             return self.process(img_buf)
         finally:
@@ -1271,6 +1281,9 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             return None
         import time as _t
         _t0 = _t.perf_counter()
+        # This path bypasses run(), so it takes the meta-carry snapshot itself
+        # (#139) and applies it to whatever it finally hands back.
+        snap = self.carry_snapshot(img_buf)
         ctx, early_buf = self._build_dewarp_problem(img_buf)
         # Build (CPU) is one of the three parts of a batched dewarp's time; the
         # chain sums build + solve (GPU) + remap (CPU) for the step's timing.
@@ -1278,7 +1291,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         if early_buf is not None:
             # Passthrough / degenerate page: nothing to optimise. Stash the
             # finished buffer so apply_result can hand it straight back.
-            img_buf.meta["_dewarp_early"] = early_buf
+            img_buf.meta["_dewarp_early"] = self.carry_meta(snap, early_buf)
             return None
         payload = {
             "dstpoints": ctx.dstpoints,
@@ -1288,17 +1301,23 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         }
         bucket = self.make_batcher().bucket_key_for(payload)
         if bucket is None:
-            return None                      # over the largest bucket → inline
+            # Over the largest bucket → the chain solves it inline through
+            # run(), which builds again: hand it back unpadded, or it is
+            # padded twice and its coordinate meta lands one pad off.
+            img_buf.buffer = ctx.orig_buffer
+            return None
         img_buf.meta["_dewarp_ctx"] = ctx     # local resume state (never sent)
+        img_buf.meta["_dewarp_carry"] = snap  # likewise, for apply_result
         return BatchItem(bucket_key=bucket, payload=payload)
 
     def apply_result(self, img_buf: ImageBuffer, result):
         """Finish the dewarp from the solved param vector (the remap half),
         returning the output ImageBuffer exactly as inline process() would."""
         ctx = img_buf.meta.pop("_dewarp_ctx")
+        snap = img_buf.meta.pop("_dewarp_carry", None)
         result = np.asarray(result)
         self._remember_warm_curl(result, img_buf)
-        return self._finish_dewarp(img_buf, result, ctx)
+        return self.carry_meta(snap, self._finish_dewarp(img_buf, result, ctx))
 
     # Warm-start cache tunables.
     _WARM_HIST = 8          # per-side ring length of recent solved curls
@@ -1357,12 +1376,11 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         side effects. Returns ``(ctx, None)`` to proceed, or ``(None,
         early_buf)`` for the passthrough / gray-fallback short circuits that
         process() returns verbatim."""
-        # Snapshot the pre-padding buffer + ROI so a diverged cylindrical fit
+        # Snapshot the pre-padding buffer so a diverged cylindrical fit
         # can be retried cleanly with the stable bspline model (see
         # `_fallback_to_bspline`). copyMakeBorder below returns a NEW array,
         # so this reference stays valid.
         _orig_buffer = img_buf.buffer
-        _orig_roi = img_buf.meta.get("roi")
 
         # 0. Padding
         input_dpi = img_buf.dpi
@@ -1373,18 +1391,9 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             cv2.BORDER_CONSTANT,
             value=[255, 255, 255]
         )
-        # Shift upstream ROI into padded coords — fallback paths return the
-        # padded buffer as-is and would otherwise carry a misaligned ROI.
-        # Erase masks shift with it — the padding is a translation, and a
-        # mask left un-shifted would erase a band of the padding instead of
-        # the stamp.
-        _pre_shift = _erase.get(img_buf.meta)
-        if _pre_shift:
-            img_buf.meta[_erase.META_KEY] = _erase.transform_translate(
-                _pre_shift, pad_px, pad_px)
-        if (roi := img_buf.meta.get("roi")):
-            shifted = [[float(x) + pad_px, float(y) + pad_px] for x, y in roi]
-            img_buf.meta["roi"] = shifted
+        # Coordinate meta (roi, erase, …) is NOT touched here: the base class
+        # carries it through `forward_transform` after the step — the remap's
+        # own grid on success, the pad translation on a padded passthrough.
 
         is_bw = img_buf.type == ImageType.BW
         img = img_buf.buffer
@@ -1607,7 +1616,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                 n_cam=n_cam, binding_side=binding_side, weights=weights,
                 img=img, small=small, pad_px=pad_px, is_bw=is_bw,
                 input_dpi=input_dpi, char_h_frac=char_h_frac,
-                orig_buffer=_orig_buffer, orig_roi=_orig_roi,
+                orig_buffer=_orig_buffer,
                 corners=corners, rough_dims=rough_dims,
                 span_counts=span_counts, params=params, model_dims=model_dims,
                 dstpoints=dstpoints, spans=spans, span_points=span_points)
@@ -1734,7 +1743,6 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         pad_px = ctx.pad_px
         char_h_frac = ctx.char_h_frac
         _orig_buffer = ctx.orig_buffer
-        _orig_roi = ctx.orig_roi
         success = True
 
         with SuppressOutput():
@@ -1760,7 +1768,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         # uses, so the live remap and a replayed remap are pixel-identical).
         zoom = self._scale_zoom(rough_dims, page_dims)
         decimate = self.cfg.REMAP_DECIMATE
-        image_points, grid_shape, target_w, target_h, w_small, h_small = \
+        image_points, grid_shape, target_w, target_h, _, _ = \
             self._sample_grid(
                 img.shape[0], img.shape[1], params=params,
                 page_dims_w=page_dims[0], page_dims_h=page_dims[1],
@@ -1818,46 +1826,6 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             except Exception as e:
                 print(f"[{self.name}] grid debug failed: {e}")
 
-        # Forward the ROI polygon: rasterise it on the padded source,
-        # remap with the same warp, extract the new contour. The
-        # downstream Binarizer can then mask off non-page area.
-        # ROI is already in padded-buffer coords (shifted at step 0).
-        old_roi = img_buf.meta.get("roi")
-        if old_roi:
-            roi_pts_src = np.array(old_roi, dtype=np.int32).reshape(-1, 1, 2)
-            roi_mask_src = np.zeros(img.shape[:2], dtype=np.uint8)
-            cv2.fillPoly(roi_mask_src, [roi_pts_src], 255)
-            # Remap on the decimated grid (1/decimate² the pixels of a
-            # full-res remap) — a polygon ROI doesn't need sub-pixel
-            # edges; the contour scales back by ×decimate.
-            roi_mask_warp = cv2.remap(
-                roi_mask_src, im_x_dec, im_y_dec,
-                cv2.INTER_NEAREST, None, cv2.BORDER_CONSTANT, 0,
-            )
-            cnts, _ = cv2.findContours(
-                roi_mask_warp, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE,
-            )
-            if cnts:
-                biggest = max(cnts, key=cv2.contourArea)
-                scale_x = target_w / float(w_small)
-                scale_y = target_h / float(h_small)
-                roi_full = biggest.reshape(-1, 2).astype(np.float64)
-                roi_full[:, 0] *= scale_x
-                roi_full[:, 1] *= scale_y
-                img_buf.meta["roi"] = roi_full.tolist()
-
-        # Erase masks take the same trip, on the same decimated grid: there
-        # is no closed form for pushing a point through a sampling grid, so
-        # they are rasterised, remapped and read back as contours exactly as
-        # the ROI is. Done unconditionally — a page can carry an erase mask
-        # and no ROI.
-        _erase_polys = _erase.get(img_buf.meta)
-        if _erase_polys:
-            img_buf.meta[_erase.META_KEY] = _erase.transform_remap(
-                _erase_polys, img.shape, im_x_dec, im_y_dec,
-                scale_x=target_w / float(w_small),
-                scale_y=target_h / float(h_small))
-
         # OOB stats
         oh, ow = img.shape[:2]
         oob = {
@@ -1882,7 +1850,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             # rung re-enters process(), whose own ladder starts one rung lower
             # — so the recursion is bounded by the rung count.
             for _rung in (self._retry_without_spine, self._retry_flat):
-                retried = _rung(img_buf, _orig_buffer, _orig_roi)
+                retried = _rung(img_buf, _orig_buffer)
                 if retried is not None:
                     return retried
 

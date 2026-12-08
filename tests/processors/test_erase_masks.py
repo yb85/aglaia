@@ -99,28 +99,16 @@ def test_a_translation_carries_the_polygon():
 
 def test_a_remap_carries_the_polygon_through_a_sampling_grid():
     """The dewarp has no closed form, so the polygon is rasterised, remapped
-    and read back — the same trip the ROI makes."""
+    and read back (`replay_transform.remap_polygon`, which the base class's
+    carry uses for every SampleMapTransform)."""
+    from aglaia.processors.replay_transform import remap_polygon
     h = w = 200
     ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
     # A pure shift right by 20 px, expressed as a sampling grid.
-    out = erase.transform_remap([SQUARE], (h, w), xs - 20, ys)
+    out = remap_polygon(SQUARE, (h, w), xs - 20, ys)
     assert len(out) == 1
     got = np.array(out[0])
     assert got[:, 0].min() == pytest.approx(60, abs=2)
-
-
-def test_carry_moves_the_masks_between_buffers():
-    src, dst = {}, {}
-    erase.add(src, SQUARE, source="s")
-    erase.carry(src, dst)
-    assert erase.get(dst) == erase.get(src)
-    assert dst["erase_sources"] == ["s"]
-
-
-def test_carry_with_no_masks_writes_nothing():
-    dst = {}
-    erase.carry({}, dst)
-    assert dst == {}
 
 
 # ── the point of the exercise: no rim ────────────────────────────────
@@ -370,8 +358,8 @@ def test_dpifixer_scales_erase_polygons_with_the_image():
     resolution, which is both faster and less noisy than the upsampled page —
     hands its polygons to a step that resamples the image. `roi` was scaled;
     `erase` was not, and stayed in pre-resample coordinates, a factor of two
-    out. The rule in erase.py is "if you transform roi, transform erase on the
-    same line"."""
+    out. The base class now carries every coordinate key through the step's
+    replay_transform, so neither can be forgotten (#139)."""
     from aglaia.processors.DPIfixer import DPIfixer, DPIfixerOption
     img = np.full((200, 100), 220, np.uint8)
     buf = ImageBuffer(img, ImageType.GRAY, dpi=150.0)
@@ -379,7 +367,7 @@ def test_dpifixer_scales_erase_polygons_with_the_image():
     buf.meta["roi"] = [[10, 10], [90, 10], [90, 190], [10, 190]]
     erase.add(buf.meta, [[20, 20], [40, 20], [40, 40], [20, 40]])
 
-    out = DPIfixer(DPIfixerOption(min_dpi=300, max_dpi=300)).process(buf)
+    out = DPIfixer(DPIfixerOption(min_dpi=300, max_dpi=300)).run(buf)
     assert out.buffer.shape == (400, 200)                 # 150 → 300 dpi = 2×
     assert out.meta["roi"][2] == [180, 380]               # roi scaled, as before
     assert erase.get(out.meta) == [[[40, 40], [80, 40], [80, 80], [40, 80]]]
@@ -389,5 +377,5 @@ def test_dpifixer_without_erase_is_unchanged():
     from aglaia.processors.DPIfixer import DPIfixer, DPIfixerOption
     buf = ImageBuffer(np.full((200, 100), 220, np.uint8), ImageType.GRAY, dpi=150.0)
     buf.filestem = "t"
-    out = DPIfixer(DPIfixerOption(min_dpi=300, max_dpi=300)).process(buf)
+    out = DPIfixer(DPIfixerOption(min_dpi=300, max_dpi=300)).run(buf)
     assert erase.get(out.meta) == []

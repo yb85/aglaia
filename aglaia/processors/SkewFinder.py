@@ -10,7 +10,6 @@ import numpy as np
 import math
 from dataclasses import dataclass
 from aglaia.ImageBuffer import ImageBuffer, ImageType
-from aglaia.processors import erase as _erase
 from aglaia.processors.abstraction import AbstractImageProcessor, AbstractProcessorOption, ReplayTrait
 from aglaia.processors.manual import manual_value, stamp_manual
 from aglaia.processors.option_specs import _b, _e, _f, _i
@@ -128,7 +127,7 @@ class SkewFinder(AbstractImageProcessor):
     SUMMARY = "Projection-profile skew estimation + rotation."
     REPLAY_TRAIT = ReplayTrait.COORDINATE  # rigid rotation (affine)
     OPTION_CLASS = SkewFinderOption
-    PROVIDES_META = frozenset({"skew", "skew_method", "roi", "erase"})
+    PROVIDES_META = frozenset({"skew", "skew_method", "roi"})
     _ESSENTIAL_PARAMS = ("max_angle", "apply_rotation", "k_cluster", "method")
     OPTIONS = {
         "max_angle": _f(30.0, 0.1, 45.0, 0.5,
@@ -264,29 +263,13 @@ class SkewFinder(AbstractImageProcessor):
             interp_flag = cv2.INTER_NEAREST if input_is_bw else cv2.INTER_CUBIC
             img_buf.buffer = cv2.warpAffine(img_buf.buffer, M, (sw, sh), flags=interp_flag, borderMode=cv2.BORDER_CONSTANT, borderValue=border_val)
             
-            # Update ROI
-            # ROI is stored as list of points (x,y)
+            # An existing roi / erase / any coordinate key is carried through
+            # this rotation by the base class, from `replay_transform` (#139).
+            # With no roi at all the page outline is the rotated frame — a key
+            # this step CREATES, so it writes it in its output frame.
             if not img_buf.meta.get("roi"):
-                # Init to full image rect if missing
-                img_buf.meta["roi"] = [(0,0), (sw, 0), (sw, sh), (0, sh)]
-            
-            old_roi = np.array(img_buf.meta["roi"], dtype=np.float32)
-            # cv2.transform expects shape (N, 1, 2) for points or (N, 2) depending on call
-            # But transform needs 3x2, warpAffine does 2x3. M is 2x3.
-            # cv2.transform(src, m) -> dst
-            # src: array of elements to transform
-            
-            # Reshape for transform: (N, 1, 2)
-            pts = old_roi.reshape((-1, 1, 2))
-            new_pts = cv2.transform(pts, M)
-            img_buf.meta["roi"] = new_pts.reshape((-1, 2)).tolist()
-            # Erase masks ride the same rotation. If you transform `roi`,
-            # transform `erase` on the same line — a mask left at the old
-            # coordinates erases the wrong part of the page, silently.
-            _polys = _erase.get(img_buf.meta)
-            if _polys:
-                img_buf.meta[_erase.META_KEY] = _erase.transform_affine(
-                    _polys, M)
+                frame = np.float32([[0, 0], [sw, 0], [sw, sh], [0, sh]]).reshape(-1, 1, 2)
+                img_buf.meta["roi"] = cv2.transform(frame, M).reshape(-1, 2).tolist()
 
             # Check binary integrity. NEAREST warp preserves binarity,
             # CUBIC never yields a binary result — input_is_bw already

@@ -8,11 +8,16 @@
 """The processor protocol: what the host reads off a processor CLASS instead
 of keying a table by its name (docs/processors-review.md §4)."""
 import ast
+import copy
 import inspect
 import pathlib
 
+import cv2
+import numpy as np
 import pytest
 
+from aglaia import meta_schema as ms
+from aglaia.ImageBuffer import ImageBuffer, ImageType
 from aglaia.meta_schema import kind_of
 from aglaia.processors.abstraction import AbstractImageProcessor, ReplayTrait
 from aglaia.processors.registry import processor_classes
@@ -236,3 +241,169 @@ def test_the_chain_refuses_an_unmet_requirement_before_the_run(tmp_path, monkeyp
     assert isinstance(got.value, MissingProcessorError)
     assert got.value.unmet == [("deskew", "SkewFinder", "page_side")]
     assert "page_side" in str(got.value) and "deskew" in got.value.processors[0]
+
+
+# ── #139: the base class carries coordinate meta through every warp ──
+
+FIX = pathlib.Path(__file__).parent / "fixtures" / "dewarp_input_0.pkl"
+
+
+def _text_page(w=1200, h=1600):
+    img = np.full((h, w), 255, np.uint8)
+    for i in range(22):
+        y = 80 + i * 56 + 24
+        for x in range(80, w - 150, 92):
+            cv2.rectangle(img, (x, y), (x + 70, y + 8), 0, cv2.FILLED)
+    return img
+
+
+def _dpi_case():
+    from aglaia.processors.DPIfixer import DPIfixer, DPIfixerOption
+    buf = ImageBuffer(np.full((400, 300), 220, np.uint8), ImageType.GRAY, dpi=150.0)
+    return DPIfixer(DPIfixerOption(min_dpi=300, max_dpi=300)), buf
+
+
+def _skew_case():
+    from aglaia.processors.SkewFinder import SkewFinder, SkewFinderOption
+    buf = ImageBuffer(_text_page(600, 800), ImageType.BW, dpi=300.0)
+    buf.meta["manual_overrides"] = {"skew_deg": 4.0}     # a known rotation
+    return SkewFinder(SkewFinderOption()), buf
+
+
+def _trap_case():
+    from aglaia.processors.TrapezoidalCorrection import (TrapezoidalCorrection,
+                                                         TrapezoidalOption)
+    img = _text_page()
+    h, w = img.shape
+    src = np.float32([[0, 0], [w, 0], [w, h], [0, h]])
+    dst = np.float32([[60, 0], [w - 60, 30], [w, h], [0, h - 30]])
+    img = cv2.warpPerspective(img, cv2.getPerspectiveTransform(src, dst), (w, h),
+                              flags=cv2.INTER_NEAREST, borderValue=255)
+    buf = ImageBuffer(img, ImageType.BW, dpi=300.0)
+    return TrapezoidalCorrection(TrapezoidalOption(min_line_count=4)), buf
+
+
+def _dewarp_case():
+    import pickle
+    from aglaia.processors.PageDewarper import DewarpOption, PageDewarper
+    with open(FIX, "rb") as f:
+        m = pickle.load(f)
+    img = cv2.imdecode(np.frombuffer(m["buf_png"], np.uint8), cv2.IMREAD_UNCHANGED)
+    buf = ImageBuffer(img.copy(), m["type"], dpi=m["dpi"], filestem=m["filestem"])
+    buf.meta = {k: v for k, v in m["meta"].items()
+                if k in ("page_side", "char_h_frac")}
+    return PageDewarper(DewarpOption()), buf
+
+
+#: One input per built-in COORDINATE processor that makes it actually warp.
+COORD_CASES = {"DPIfixer": _dpi_case, "SkewFinder": _skew_case,
+               "TrapezoidalCorrection": _trap_case, "PageDewarper": _dewarp_case}
+
+
+def _with_geometry(buf):
+    h, w = buf.buffer.shape[:2]
+    buf.meta["roi"] = [[30.0, 40.0], [w - 50.0, 35.0], [w - 40.0, h - 60.0],
+                       [25.0, h - 30.0]]
+    buf.meta["erase"] = [[[w * .2, h * .2], [w * .35, h * .2], [w * .35, h * .3],
+                          [w * .2, h * .3]]]
+    return buf
+
+
+def test_every_builtin_coordinate_processor_has_a_case():
+    coord = {n for n, c in processor_classes().items()
+             if c.REPLAY_TRAIT is ReplayTrait.COORDINATE
+             and inspect.getmodule(c).__name__.startswith("aglaia.processors.")}
+    assert coord == set(COORD_CASES)
+
+
+@pytest.mark.parametrize("name", sorted(COORD_CASES))
+def test_carried_coordinates_are_the_replay_transform_of_the_input(name):
+    """Forward and replay share one geometry: what run() leaves in roi/erase
+    is exactly the class's own transform applied to the input's."""
+    proc, buf = COORD_CASES[name]()
+    buf = _with_geometry(buf)
+    h, w = buf.buffer.shape[:2]
+    before = copy.deepcopy(dict(buf.meta))
+    out = proc.run(buf)
+    params = out.meta.get("replay_params")
+    assert params is not None, f"{name} did not warp on its test input"
+    warp = type(proc).replay_transform(params, (w, h))
+    expected = ms.carry_geometric(before, warp, (w, h))
+    assert out.meta["roi"] == expected["roi"]
+    assert out.meta["erase"] == expected["erase"]
+    assert out.meta["roi"] != before["roi"]
+
+
+@pytest.mark.parametrize("name", sorted(COORD_CASES))
+def test_a_newly_declared_coordinate_key_is_carried_with_no_processor_code(name):
+    """Declare a key nobody has heard of; every COORDINATE step moves it
+    exactly as it moves roi / erase."""
+    ms.declare_meta("zz_probe_poly", ms.MetaKind.POLYGON)
+    ms.declare_meta("zz_probe_polys", ms.MetaKind.POLYGONS)
+    try:
+        proc, buf = COORD_CASES[name]()
+        buf = _with_geometry(buf)
+        buf.meta["zz_probe_poly"] = copy.deepcopy(buf.meta["roi"])
+        buf.meta["zz_probe_polys"] = copy.deepcopy(buf.meta["erase"])
+        out = proc.run(buf)
+        assert out.meta["zz_probe_poly"] == out.meta["roi"]
+        assert out.meta["zz_probe_polys"] == out.meta["erase"]
+    finally:
+        ms.META_SCHEMA.pop("zz_probe_poly", None)
+        ms.META_SCHEMA.pop("zz_probe_polys", None)
+
+
+def test_a_fresh_output_inherits_the_pages_meta():
+    """TrapezoidalCorrection builds a fresh buffer; page_side and friends ride
+    along without an allow-list, records and plumbing do not."""
+    proc, buf = _trap_case()
+    buf.meta.update({"page_side": "left", "blank_page": False,
+                     "column_quad": [[0, 0], [1, 0], [1, 1]],
+                     "replay_kind": "rotate", "replay_params": {"x": 1}})
+    out = proc.run(buf)
+    assert out is not buf
+    assert out.meta["page_side"] == "left" and out.meta["blank_page"] is False
+    assert out.meta["replay_kind"] == "perspective"
+    assert out.meta.get("column_quad") != [[0, 0], [1, 0], [1, 1]]
+
+
+def test_no_warp_means_coordinates_ride_unchanged():
+    from aglaia.processors.DPIfixer import DPIfixer, DPIfixerOption
+    buf = _with_geometry(ImageBuffer(np.full((40, 30), 9, np.uint8),
+                                     ImageType.GRAY, dpi=300.0))
+    before = copy.deepcopy(buf.meta["roi"])
+    out = DPIfixer(DPIfixerOption(min_dpi=100, max_dpi=600)).run(buf)
+    assert out.meta["roi"] == before
+
+
+def test_a_dewarp_passthrough_moves_coordinates_by_its_padding():
+    from aglaia.processors.PageDewarper import PageDewarper
+    from aglaia.processors.replay_transform import AffineTransform
+    t = PageDewarper.forward_transform(None, (100, 200), (140, 240))
+    assert isinstance(t, AffineTransform)
+    assert t.map_points(np.float32([[1, 2]])).tolist() == [[21.0, 22.0]]
+    assert PageDewarper.forward_transform(None, (100, 200), (100, 200)) is None
+
+
+def test_a_plugin_coordinate_step_gets_the_carry_for_free():
+    """A COORDINATE plugin that implements only process() + replay_transform."""
+    from aglaia.processors.replay_transform import AffineTransform
+
+    class Shift(AbstractImageProcessor):
+        REPLAY_TRAIT = ReplayTrait.COORDINATE
+
+        @classmethod
+        def replay_transform(cls, params, in_wh):
+            return AffineTransform.translation(params["dx"], 0, in_wh)
+
+        def process(self, buffer):
+            buffer.buffer = np.roll(buffer.buffer, 5, axis=1)
+            buffer.meta["replay_kind"] = "shift"
+            buffer.meta["replay_params"] = {"dx": 5}
+            return buffer
+
+    buf = _with_geometry(ImageBuffer(np.zeros((100, 100), np.uint8),
+                                     ImageType.GRAY, dpi=300.0))
+    out = Shift(None).run(buf)
+    assert out.meta["roi"][0] == [35.0, 40.0]
+    assert out.meta["erase"][0][0] == [25.0, 20.0]

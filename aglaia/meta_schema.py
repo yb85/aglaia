@@ -187,8 +187,8 @@ def transform_geometry(meta: dict, map_points: PointMap, *,
     dropped. `affine=False` (a nonlinear sample map) additionally drops
     RECT_XYWH, since an axis-aligned rectangle does not survive it.
 
-    This is the one place the rule lives. #139 makes the base class call it
-    after every COORDINATE processor, using the same `replay_transform` the
+    This is the one place the affine rule lives; `carry_geometric` calls it
+    for every COORDINATE processor, using the same `replay_transform` the
     replay engine fuses warps with — one geometry, forward and replay.
     """
     out: dict = {}
@@ -219,6 +219,51 @@ def transform_geometry(meta: dict, map_points: PointMap, *,
                 out[key] = [float(x0), float(y0), float(x1 - x0), float(y1 - y0)]
         except Exception as e:  # noqa: BLE001 — a bad value must not kill the page
             print(f"[meta] could not transform {key!r}: {type(e).__name__}: {e}")
+    return out
+
+
+def carry_geometric(meta: dict, warp, in_wh: tuple[int, int], *,
+                    where: str = "") -> dict:
+    """Every geometric key of `meta`, moved through `warp` — what the base
+    class writes on a COORDINATE step's output (#139).
+
+    `warp` is what the processor's `replay_transform` returns (or None for
+    "no warp happened": the values are carried as they are):
+
+    * an `AffineTransform` — through `transform_geometry` and its `map_points`;
+    * a `SampleMapTransform` — each polygon rasterised through the sampling
+      grid and read back (`polygon_mapper`). A POLYGON keeps its largest
+      piece; POLYGONS keep every piece of 4 px² or more; POINTS and RECT_XYWH
+      have no meaning through a nonlinear map and are dropped.
+
+    A key absent from the result could not be carried and must be removed
+    from the output, not left at the old coordinates."""
+    geo = {k: v for k, v in (meta or {}).items()
+           if (kind := kind_of(k)) is not None and kind.geometric}
+    if not geo or warp is None:
+        return dict(geo)
+    if hasattr(warp, "map_points"):
+        return transform_geometry(geo, warp.map_points, affine=True, where=where)
+    import cv2
+
+    mapper = warp.polygon_mapper((int(in_wh[1]), int(in_wh[0])))
+    out: dict = {}
+    for key, value in geo.items():
+        kind = kind_of(key)
+        try:
+            if kind is MetaKind.POLYGON:
+                pieces = mapper(value)
+                if pieces:
+                    out[key] = max(pieces, key=lambda p: cv2.contourArea(
+                        np.asarray(p, np.float32)))
+            elif kind is MetaKind.POLYGONS:
+                polys = [p for poly in (value or []) for p in mapper(poly)
+                         if cv2.contourArea(np.asarray(p, np.float32)) >= 4]
+                if polys:
+                    out[key] = polys
+        except Exception as e:  # noqa: BLE001 — a bad value must not kill the page
+            print(f"[meta] could not carry {key!r}{' in ' + where if where else ''}: "
+                  f"{type(e).__name__}: {e}")
     return out
 
 

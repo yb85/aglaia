@@ -28,7 +28,6 @@ import cv2
 import numpy as np
 
 from aglaia.ImageBuffer import ImageBuffer, ImageType
-from aglaia.processors import erase as _erase
 from aglaia.processors import text_metrics as _tm
 from aglaia.Status import Status
 from aglaia.processors.abstraction import AbstractImageProcessor, AbstractProcessorOption, ReplayTrait
@@ -39,14 +38,6 @@ from aglaia.processors.geometry import (
 from aglaia.processors.manual import manual_value, stamp_manual
 from aglaia.processors.utils import binarize_fixed, to_gray
 
-
-# Meta keys that describe the PAGE itself, not the last operation, so they must
-# survive a processor that returns a FRESH ImageBuffer (this one does). Dropping
-# `page_side` here silently disabled every downstream binding-side feature —
-# flat_spline's knot flip + outer penalty, PageDewarper's spine-zone weighting
-# and spine-curl search, and the per-side warm-start ring, which fell back to
-# one shared "single" history for both halves of every spread.
-_CARRIED_META = ("page_side", "parent_crop_xywh", "blank_page")
 
 #: Curl zone as a fraction of page width — the band nearest the binding whose
 #: baseline evidence is down-weighted. 0.30 matches the iOS port.
@@ -176,7 +167,7 @@ class TrapezoidalCorrection(AbstractImageProcessor):
     REPLAY_TRAIT = ReplayTrait.COORDINATE  # perspective warp
     OPTION_CLASS = TrapezoidalOption
     PROVIDES_META = frozenset({
-        "roi", "erase", "char_h_frac", "trapezoid_success", "oob_pct",
+        "roi", "char_h_frac", "trapezoid_success", "oob_pct",
         "fallback_reason",
         # diagnostics for the debug view and the log
         "H", "column_quad", "column_edge_source", "line_source", "mode_used",
@@ -523,9 +514,9 @@ class TrapezoidalCorrection(AbstractImageProcessor):
                     "column_edge_source": "manual",
                 }, W_src=W_src, H_src=H_src, bw=bw, ana_scale=ana_scale,
                     baselines=[])
-                # Stamp the OUTPUT: `_rectify` builds a fresh buffer and
-                # carries only `_CARRIED_META`, so a stamp on the input would
-                # not survive the step it describes.
+                # Stamp the OUTPUT: `_rectify` builds a fresh buffer, and the
+                # base class only fills in keys the output lacks, so a stamp
+                # on the input would not describe this step.
                 stamp_manual(out, "quad")
                 return out
 
@@ -803,19 +794,9 @@ class TrapezoidalCorrection(AbstractImageProcessor):
             depth=buf.depth,
             branch_label=buf.branch_label,
         )
-        for _k in _CARRIED_META:
-            if _k in buf.meta:
-                out.meta[_k] = buf.meta[_k]
-        # Forward the ROI polygon through H_total so a downstream
-        # Binarizer can still mask off the non-page area.
-        if (old_roi := buf.meta.get("roi")):
-            pts = np.array(old_roi, dtype=np.float32).reshape(-1, 1, 2)
-            new_pts = cv2.perspectiveTransform(pts, H_total.astype(np.float64))
-            out.meta["roi"] = new_pts.reshape(-1, 2).tolist()
-        # Erase masks go through the same homography, ROI or not.
-        _erase.carry(buf.meta, out.meta,
-                     lambda ps: _erase.transform_perspective(
-                         ps, H_total.astype(np.float64)))
+        # The input's meta (page_side, blank_page, …) and every coordinate key
+        # (roi, erase, …, through H_total = `replay_transform`) are carried
+        # onto this fresh buffer by the base class (#139).
         if not buf.meta.get("roi"):
             # No upstream ROI — use the rectified column quad as ROI.
             out.meta["roi"] = [
@@ -900,17 +881,10 @@ class TrapezoidalCorrection(AbstractImageProcessor):
             depth=buf.depth,
             branch_label=buf.branch_label,
         )
-        for _k in _CARRIED_META:
-            if _k in buf.meta:
-                out.meta[_k] = buf.meta[_k]
-        # Passthrough: image unchanged, propagate ROI so downstream
-        # Binarizer can still mask off the non-page area. Default to the
-        # full image rect if no upstream ROI.
-        # Image unchanged, so the erase masks travel as they are.
-        _erase.carry(buf.meta, out.meta)
-        if (roi := buf.meta.get("roi")):
-            out.meta["roi"] = roi
-        else:
+        # Passthrough: image unchanged, no replay_params stamped, so the base
+        # class carries the input's meta — roi and erase included — as it is
+        # (#139). Default the ROI to the full image rect if there was none.
+        if not buf.meta.get("roi"):
             h_img, w_img = buf.buffer.shape[:2]
             out.meta["roi"] = [
                 [0.0, 0.0],
