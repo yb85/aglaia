@@ -844,7 +844,25 @@ class StartupWindow(QDialog):
         # spacing (12) + 14 px bottom-border slack + 18 + 30. +48 on width
         # gives the edge cards' 1.5 px accent borders slack so they don't clip.
         chrome_h = 46 + 16 + 40 + 12 + 56 + 12 + 14 + 18 + 30
-        return grid_w + 48, grid_h + chrome_h
+        # The New-project page is taller than a 3-row recents grid; floor the
+        # height to what that page actually asks for so switching pages -- and
+        # the first drag -- never change the window size. The page's own
+        # sizeHint follows fonts and scaling, unlike a measured constant.
+        h = grid_h + chrome_h
+        new_page = self._stack.widget(1) if hasattr(self, "_stack") else None
+        if new_page is not None:
+            page_h = new_page.sizeHint().height()
+            if page_h > 0:
+                # `chrome_h` already holds the outer margins: the landing
+                # page's chrome lives *inside* the stack. The New-project
+                # page carries its own chrome, so all it needs around it is
+                # those same margins -- adding `chrome_h` again overshot by
+                # ~200 px and a 992 px launcher does not fit a laptop.
+                lay = self.layout()
+                m = lay.contentsMargins() if lay is not None else None
+                pad = (m.top() + m.bottom()) if m is not None else 40
+                h = max(h, page_h + pad)
+        return grid_w + 48, h
 
     def _build_new_page(self) -> QWidget:
         w = QWidget()
