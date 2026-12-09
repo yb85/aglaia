@@ -1306,4 +1306,3 @@ class StartupWindow(QDialog):
 
     def choice(self) -> Optional[StartupChoice]:
         return self._choice
-
