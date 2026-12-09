@@ -54,11 +54,12 @@ REGISTRY_RAW = f"https://raw.githubusercontent.com/{REGISTRY_REPO}/{REGISTRY_BRA
 REGISTRY_WEB = f"https://github.com/{REGISTRY_REPO}"
 
 #: The minisign public key the plugin index must be signed with (the `.pub`
-#: file's base64 line). Compiled in on purpose: a key fetched next to the
-#: index would be replaced along with it. Empty = signing not set up yet, the
-#: index is accepted on HTTPS + per-file hashes and `IndexResult.signed` is
-#: False so the UI can say so. Rotating it means shipping a new app.
-INDEX_PUBLIC_KEY = ""
+#: file's base64 line, key id A139FDE8B178D01C). Compiled in on purpose: a key
+#: fetched next to the index would be replaced along with it. The secret half
+#: stays offline with the maintainer. Empty would mean "signing not set up":
+#: the index accepted on HTTPS + per-file hashes, `IndexResult.signed` False.
+#: Rotating it means shipping a new app.
+INDEX_PUBLIC_KEY = "RWQc0Hix6P05oW+V7bZ8L/v4klJktoi8QrGQzBe3WctciGhufX4kwlGi"
 
 #: Archive limits, checked before extraction. A plugin is a few small text
 #: files; anything else is either a mistake or a zip bomb.

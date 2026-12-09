@@ -20,6 +20,7 @@ import hashlib
 import importlib
 import json
 import os
+from pathlib import Path
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -214,3 +215,31 @@ def test_without_a_key_the_index_is_accepted_unsigned(reg, monkeypatch):
     idx = reg.fetch_index()
     assert idx.signed is False
     assert [e.slug for e in idx.entries] == ["good-one"]
+
+
+# ── Interop with the real minisign binary ──
+# tests/fixtures/minisign holds a throwaway key pair's public half and two
+# signatures made by `minisign` 0.12 itself (pre-hashed default and legacy -l).
+
+_REAL = Path(__file__).parent / "fixtures" / "minisign"
+
+
+@pytest.mark.parametrize("sig", ["m.json.minisig", "legacy.minisig"])
+def test_a_signature_made_by_minisign_verifies(sig):
+    from aglaia.app_data.minisign import verify
+    verify((_REAL / "m.json").read_bytes(), (_REAL / sig).read_text(),
+           (_REAL / "t.pub").read_text())
+
+
+def test_a_minisign_signature_over_other_bytes_is_refused():
+    from aglaia.app_data.minisign import SignatureError, verify
+    with pytest.raises(SignatureError):
+        verify((_REAL / "m.json").read_bytes() + b" ",
+               (_REAL / "m.json.minisig").read_text(), (_REAL / "t.pub").read_text())
+
+
+def test_the_shipped_key_is_a_minisign_key():
+    from aglaia.app_data import plugin_registry
+    from aglaia.app_data.minisign import parse_public_key
+    key_id, _ = parse_public_key(plugin_registry.INDEX_PUBLIC_KEY)
+    assert key_id[::-1].hex().upper() == "A139FDE8B178D01C"
