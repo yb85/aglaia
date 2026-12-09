@@ -60,6 +60,7 @@ from aglaia.workers.cli import (
     default_project_name,
     effective_workers,
     match_page_from_params,
+    md_settings_from_params,
     resolve_pipeline_path,
 )
 from aglaia.storage.db import open_db
@@ -483,6 +484,12 @@ def _check_ocr(db_path: str) -> int:
         conn.close()
 
 
+def _has_ocr_layer(conn, engine: str | None) -> bool:
+    """Quietly: does the project hold an OCR layer (of `engine`, if given)?"""
+    layers = OcrRepo(conn).available_ocr_layers()
+    return any(engine is None or r["engine"] == engine for r in layers)
+
+
 def _ocr_layer_available(conn, engine: str) -> bool:
     """True if `engine` has a done OCR layer; else print the available layers
     (latest-generated first) so the user can pick a valid one."""
@@ -526,6 +533,11 @@ def _run_exports(
                 if ocr_engine and not _ocr_layer_available(conn, ocr_engine):
                     fail += 1
                     continue
+                # `layer=auto|on|off` (#236): auto = on whenever the project
+                # has an OCR layer, not only when --ocr ran in this command.
+                layer = task.params.get("layer", "auto").lower()
+                add_layer = (layer == "on" or (layer == "auto" and (
+                    ocr_layer or _has_ocr_layer(conn, ocr_engine))))
                 print(f"Export PDF ({task.profile}) → {out}{tag}")
                 try:
                     ok = create_pdf_from_db(
@@ -533,7 +545,7 @@ def _run_exports(
                         out,
                         step_name=None,
                         compression=task.profile or "auto",
-                        add_ocr_layer=ocr_layer,
+                        add_ocr_layer=add_layer,
                         engine=ocr_engine,
                         match_page=match_page_from_params(task.params),
                     )
@@ -563,7 +575,8 @@ def _run_exports(
                     write_textpack(conn, out, compression=task.profile or "auto",
                                    engine=ocr_engine,
                                    zlib_id=int(zlib) if zlib else None,
-                                   match_page=match_page_from_params(task.params))
+                                   match_page=match_page_from_params(task.params),
+                                   md_settings=md_settings_from_params(task.params))
                 except (OcrLayerError, TextpackError, ExcludeListError) as exc:
                     print(f"  ! Textpack export failed: {exc}", file=sys.stderr)
                     fail += 1
@@ -584,7 +597,8 @@ def _run_exports(
                     f"Export Markdown → {out}{tag}"
                     + (f" (LLM refine: {refine})" if refine else "")
                 )
-                ok = write_markdown(conn, out, refine=refine, engine=ocr_engine)
+                ok = write_markdown(conn, out, refine=refine, engine=ocr_engine,
+                                    settings=md_settings_from_params(task.params))
             finally:
                 conn.close()
             if not ok:

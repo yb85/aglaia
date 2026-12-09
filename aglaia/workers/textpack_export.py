@@ -234,14 +234,15 @@ def write_textpack(conn, destination, *, compression: str = "auto",
                    engine: Optional[str] = None, zlib_id: Optional[int] = None,
                    scan_source: Optional[str] = None,
                    stem: Optional[str] = None,
-                   match_page=None) -> Path:
+                   match_page=None, md_settings=None) -> Path:
     """Build the OCR textpack of the project at `destination`.
 
     Raises `TextpackError` when there is nothing to pack, and lets
     `OcrLayerError` through: an archive whose `source.pdf` is not searchable
     is exactly what corpus must not receive (#149).
 
-    `match_page` (#225) shapes `source.pdf` as in `create_pdf_from_db`."""
+    `match_page` (#225) shapes `source.pdf` as in `create_pdf_from_db`;
+    `md_settings` (#236) shapes `text.md` as in `md_export.write_markdown`."""
     from aglaia.workers.md_export import markdown_pages
     from aglaia.workers.PDFprocessor import create_pdf_from_db
 
@@ -282,5 +283,5 @@ def write_textpack(conn, destination, *, compression: str = "auto",
     info = info_json(stem=stem, scan_source=scan_source, prov=prov,
                      double_page=double, zlib_id=zlib_id)
     return write_archive(destination, stem=stem, info=info,
-                         markdown=text_md(markdown_pages(results)),
+                         markdown=text_md(markdown_pages(results, settings=md_settings)),
                          pdf=pdf, raws=raws)

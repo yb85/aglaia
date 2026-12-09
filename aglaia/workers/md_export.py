@@ -1008,7 +1008,7 @@ def _render_block(b: dict) -> list[str]:
     return [text]
 
 
-def markdown_pages(results: list) -> list[str]:
+def markdown_pages(results: list, *, settings=None) -> list[str]:
     """One Markdown string per page, for results already in page order.
 
     `write_markdown` merges paragraphs across pages and marks scans, which is
@@ -1017,10 +1017,12 @@ def markdown_pages(results: list) -> list[str]:
     split by a page break must stay split. Same renderers otherwise — Mistral
     pages post-processed from `meta.mistral_page` with document-wide footnote
     anchors, line pages through the document-level heading/running passes.
-    A `None` result (no OCR) yields an empty string, keeping the count."""
+    A `None` result (no OCR) yields an empty string, keeping the count.
+    `settings` = `(footnotes, wrap_headers, same_line)`, else the stored
+    Markdown-card settings (#236)."""
     from aglaia.workers.ocr.md_postprocess import (
         assign_page_mappings, mistral_settings, postprocess_mistral_page)
-    fn_mode, wrap_hf, same_line = mistral_settings()
+    fn_mode, wrap_hf, same_line = settings or mistral_settings()
     mpages = [((d.get("meta") or {}).get("mistral_page")
                if isinstance(d, dict) else None) for d in results]
     mpages = [mp if isinstance(mp, dict) else None for mp in mpages]
@@ -1062,8 +1064,12 @@ def markdown_pages(results: list) -> list[str]:
 def write_markdown(conn: sqlite3.Connection, output_path: Path, *,
                    refine: Optional[str] = None,
                    refine_mode: str = "cleanup",
-                   engine: Optional[str] = None) -> bool:
+                   engine: Optional[str] = None,
+                   settings=None) -> bool:
     """Dump every scan's OCR text into a Markdown file.
+
+    ``settings`` = ``(footnotes, wrap_headers, same_line)`` overrides the
+    stored Markdown-card settings (`--export md:footnotes=…`, #236).
 
     Scan + branch markers go into HTML comments so the rendered text
     stays free-flowing. Returns False when no OCR data exists.
@@ -1107,7 +1113,7 @@ def write_markdown(conn: sqlite3.Connection, output_path: Path, *,
     # the current Markdown-card toggles + code without re-running (paid) OCR.
     from aglaia.workers.ocr.md_postprocess import (
         assign_page_mappings, mistral_settings, postprocess_mistral_page)
-    fn_mode, wrap_hf, same_line = mistral_settings()
+    fn_mode, wrap_hf, same_line = settings or mistral_settings()
 
     # Parse each row once; collect Mistral pages in row order so footnote anchors
     # are assigned document-wide (numbers reset per chapter → each occurrence

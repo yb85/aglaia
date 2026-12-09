@@ -195,3 +195,80 @@ def test_the_cli_writes_it_and_hands_it_to_send_to(tmp_path):
     _, files = _open(tmp_path / "Delbrel - La femme_OCR.textpack")
     info = json.loads(files["Delbrel - La femme_OCR.textbundle/info.json"])
     assert info["corpus"]["zlib_id"] == 42
+
+
+# ── #236: every Export-tab option through --export ──
+
+@pytest.mark.parametrize("spec, msg", [
+    ("pdf:valgin=top", "Unknown option"),
+    ("md:g4", "Unexpected value"),
+    ("pdf:g4:extra", "Unexpected value"),
+    ("pdf:layer=maybe", "Bad layer"),
+    ("md:footnotes=roman", "Bad Markdown option"),
+    ("textpack:headers=top", "Bad Markdown option"),
+    ("md:match=1", "Unknown option"),
+])
+def test_a_bad_export_option_stops_the_run(spec, msg):
+    from aglaia.workers.cli import _parse_export_arg as parse_exports
+    with pytest.raises(SystemExit, match=msg):
+        parse_exports(spec)
+
+
+def test_every_export_tab_option_parses():
+    from aglaia.workers.cli import _parse_export_arg as parse_exports
+    from aglaia.workers.cli import md_settings_from_params
+    tasks = parse_exports(
+        'pdf:jbig2:layer=off:match=1:exclude="11a":valign=top:halign=left'
+        '+md:footnotes=alphabetic:headers=inline:refine=apple_fm'
+        '+textpack:g4:zlib=1:footnotes=off:headers=wrap:match=1')
+    assert [t.kind for t in tasks] == ["pdf", "md", "textpack"]
+    fn, wrap, _ = md_settings_from_params(tasks[1].params)
+    assert (fn, wrap) == ("alphabetic", False)
+    fn, wrap, _ = md_settings_from_params(tasks[2].params)
+    assert (fn, wrap) == ("off", True)
+    assert md_settings_from_params({}) is None     # → stored GUI settings
+
+
+def _pdf_text(path) -> str:
+    import pypdfium2 as pdfium
+    doc = pdfium.PdfDocument(str(path))
+    try:
+        return "".join(doc[i].get_textpage().get_text_range()
+                       for i in range(len(doc)))
+    finally:
+        doc.close()
+
+
+@pytest.mark.parametrize("layer, has_text", [("auto", True), ("on", True),
+                                             ("off", False)])
+def test_pdf_text_layer_without_ocr_in_this_command(tmp_path, layer, has_text):
+    """An already-OCR'd project: `--export pdf` with no --ocr used to come
+    out unsearchable. `layer=auto` (the default) now adds the layer."""
+    from aglaia.workers import headless
+    from aglaia.workers.cli import _parse_export_arg as parse_exports
+    db = _project(tmp_path)
+    db.close()
+    rc = headless._run_exports(str(tmp_path / "p.agl"), tmp_path, "p",
+                               parse_exports(f"pdf:g4:layer={layer}"),
+                               ocr_layer=False)
+    assert rc == 0
+    assert bool(_pdf_text(tmp_path / "p.pdf").strip()) is has_text
+
+
+def test_markdown_options_reach_the_writers(tmp_path, monkeypatch):
+    from aglaia.workers import headless
+    from aglaia.workers.cli import _parse_export_arg as parse_exports
+    seen = {}
+
+    def fake_md(conn, out, **kw):
+        seen["md"] = kw["settings"]
+        out.write_text("x")
+        return True
+    monkeypatch.setattr(headless, "write_markdown", fake_md)
+    db = _project(tmp_path)
+    db.close()
+    rc = headless._run_exports(
+        str(tmp_path / "p.agl"), tmp_path, "p",
+        parse_exports("md:footnotes=off:headers=inline"), ocr_layer=True)
+    assert rc == 0
+    assert seen["md"][:2] == ("off", False)

@@ -74,7 +74,7 @@ new project.
 |---|---|
 | `--ocr ENGINE[:opt…]` | Run OCR. **Requires a value** — use `--ocr auto` for the default (Apple Vision → Surya). e.g. `--ocr surya:lang=fr-FR`, `--ocr mistral:batch`. |
 | `--ocr-lang CODES` | `+`-joined BCP-47 codes (e.g. `fr-FR+en-US`) or `auto`. |
-| `--export SPECS` | `+`-joined export specs, e.g. `pdf:g4+md`. `textpack[:profile][:ocr=ENGINE][:zlib=ID]` writes the OCR textpack for corpus ([export.md](export.md#ocr-textpack)). `pdf` and `textpack` take **match page size**: `match=1[:exclude="11a,40b-45a"][:valign=auto\|top\|center\|bottom][:halign=left\|center\|right]` ([export.md](export.md#match-page-size-225)). |
+| `--export SPECS` | `+`-joined export specs, e.g. `pdf:g4+md`. `textpack[:profile][:ocr=ENGINE][:zlib=ID]` writes the OCR textpack for corpus ([export.md](export.md#ocr-textpack)). `pdf` and `textpack` take **match page size**: `match=1[:exclude="11a,40b-45a"][:valign=auto\|top\|center\|bottom][:halign=left\|center\|right]` ([export.md](export.md#match-page-size-225)). `pdf:layer=auto\|on\|off` — the OCR text layer (`auto`: on when the project has OCR). `md` and `textpack` take `footnotes=numeric\|alphabetic\|off` and `headers=wrap\|inline` (unset → the Markdown card's stored settings). Unknown keys stop the run (#236). |
 | `--md-refine BACKEND` | On-device LLM backend for Markdown cleanup, e.g. `apple_fm`. |
 | `--project-name NAME` | Name for a new project (default: from the input filename). |
 | `--parent-dir DIR` | Parent folder for a new project. |
@@ -128,6 +128,23 @@ Match page size on a PDF or textpack export (#225):
 
 ```bash
 aglaia run ~/scans/book.agl --export 'pdf:g4:match=1:exclude="11a,40b-45a":valign=auto:halign=center'
+```
+
+Every Export-tab option has a key (#236):
+
+| Target | Keys |
+|---|---|
+| `pdf` | profile (first token: `auto\|g4\|jbig2\|native`), `ocr=ENGINE`, `layer=auto\|on\|off`, `match`, `exclude`, `valign`, `halign` |
+| `textpack` | profile, `ocr=ENGINE`, `zlib=ID`, `match`, `exclude`, `valign`, `halign`, `footnotes`, `headers` |
+| `md` | `refine=BACKEND`, `ocr=ENGINE`, `footnotes=numeric\|alphabetic\|off`, `headers=wrap\|inline` |
+
+`layer=auto` (the default) adds the OCR text layer whenever the project has
+one — not only when `--ocr` runs in the same command, as before. A key a
+target does not take, a stray token (`md:g4`) or a bad value stops the run
+before anything is processed:
+
+```bash
+aglaia run book.agl --export 'pdf:jbig2:layer=on+md:footnotes=off:headers=inline'
 ```
 
 Quote the exclude list (and the whole spec, for the shell): its commas and
