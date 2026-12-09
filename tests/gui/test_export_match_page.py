@@ -169,3 +169,49 @@ def test_inspect_right_click_opens_the_page_in_the_debug_view(fresh):
     assert asked == [(102, pt.label)]
     assert not dlg.isVisible()
     assert tab.edit_match_exclude.text() == ""      # right-click excludes nothing
+
+
+def test_pdf_options_follow_the_cards_that_produce_a_pdf(fresh):
+    """#234: one `pdf_options` widget, moved into the textpack card and into
+    a destination card sending PDF/textpack; hidden for Markdown / slim."""
+    tab = fresh()
+    tab.show()
+    opts = tab.pdf_options
+    tab.set_markdown_available(True)          # textpack needs an OCR run
+
+    def pick(key):
+        # what a click does: select, then currentChanged
+        assert tab.format_group.set_current_key(key), key
+        tab.format_group.currentChanged.emit(key)
+        QApplication.processEvents()    # a card added to a shown tab shows queued
+    for key, shown in (("pdf", True), ("markdown", False), ("slim", False),
+                       ("textpack", True)):
+        pick(key)
+        assert opts.isVisibleTo(tab) is shown, key
+    assert opts.parentWidget() is tab._pdf_hosts["textpack"].parentWidget()
+    # a destination card: fake one with two formats
+    from types import SimpleNamespace
+    dest = SimpleNamespace(name="corpus", display="Corpus", description="",
+                           accepts=("pdf", "md", "textpack"),
+                           missing_settings=lambda: [])
+    tab._add_destination_card(dest)
+    key = tab.SEND_PREFIX + "corpus"
+    pick(key)
+    assert opts.isVisibleTo(tab)
+    assert opts.parentWidget() is tab._pdf_hosts[key].parentWidget()
+    combo = tab._dest_formats["corpus"]
+    combo.setCurrentIndex(combo.findData("md"))
+    assert not opts.isVisibleTo(tab)
+    combo.setCurrentIndex(combo.findData("textpack"))
+    QApplication.processEvents()
+    assert opts.isVisibleTo(tab)
+    # one widget, same state everywhere
+    assert tab.chk_match_page.parentWidget() is not None
+    tab.refresh_destinations()            # deletes the fake card
+    QApplication.processEvents()
+    assert opts.parentWidget() is tab._pdf_hosts["pdf"].parentWidget()
+    assert opts.isVisibleTo(tab)          # fell back to the PDF card
+    # Markdown going away while textpack is selected falls back to PDF
+    pick("textpack")
+    tab.set_markdown_available(False)
+    assert tab.current_format() == "pdf" and opts.isVisibleTo(tab)
