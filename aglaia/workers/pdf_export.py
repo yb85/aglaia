@@ -373,7 +373,7 @@ def ocr_page_frame(ocr: dict) -> tuple[float, float]:
     return float(dims.get("width") or 0), float(dims.get("height") or 0)
 
 
-def ocr_text_lines(ocr: dict) -> list[tuple[str, tuple]]:
+def ocr_text_lines(ocr: dict, image=None) -> list[tuple[str, tuple]]:
     """``[(text, (x0, y0, x1, y1)), …]`` in the stored page frame
     (``page_w`` × ``page_h``), in reading order.
 
@@ -390,6 +390,11 @@ def ocr_text_lines(ocr: dict) -> list[tuple[str, tuple]]:
       downsample of the page — so it is rescaled here.
     - With neither, a whole-page text is stacked over the page, which at least
       keeps every line on it.
+
+    ``image`` (the page as a grey array, any resolution) lets a Mistral block
+    be cut into its REAL lines — count, band and ink width measured on the
+    page (`ocr_line_geometry`, #238); without it, or where the profile cannot
+    be read, the lines are estimated (`_spread`).
     """
     page_w, page_h = ocr_page_frame(ocr)
     if page_w <= 0 or page_h <= 0:
@@ -401,6 +406,9 @@ def ocr_text_lines(ocr: dict) -> list[tuple[str, tuple]]:
     sent_h = float(dims.get("height") or 0)
     if blocks and sent_w > 0 and sent_h > 0:
         sx, sy = page_w / sent_w, page_h / sent_h
+        img_scale = None
+        if image is not None and getattr(image, "ndim", 0) >= 2:
+            img_scale = (image.shape[1] / page_w, image.shape[0] / page_h)
         out: list[tuple[str, tuple]] = []
         for b in blocks:
             try:
@@ -409,7 +417,14 @@ def ocr_text_lines(ocr: dict) -> list[tuple[str, tuple]]:
                        float(b["bottom_right_y"]) * sy)
             except (KeyError, TypeError, ValueError):
                 continue
-            out.extend(_spread(str(b.get("content") or ""), box))
+            content = str(b.get("content") or "")
+            measured = None
+            if img_scale is not None:
+                from aglaia.workers.ocr_line_geometry import lines_in_block
+                plain = " ".join(t for t in (_md_plain(r)
+                                             for r in content.splitlines()) if t)
+                measured = lines_in_block(plain, box, image, img_scale)
+            out.extend(measured or _spread(content, box))
         if out:
             return out
     lines = [ln for ln in (ocr.get("lines") or [])
@@ -427,7 +442,8 @@ def ocr_text_lines(ocr: dict) -> list[tuple[str, tuple]]:
 _HELV_EM = 0.5
 
 
-def inject_ocr_layer(pdf_path: Path, ocr_per_page: list) -> dict:
+def inject_ocr_layer(pdf_path: Path, ocr_per_page: list,
+                     page_image=None) -> dict:
     """Overlay each page with invisible Helvetica text (render mode 3) so the
     produced PDF stays selectable / searchable.
 
@@ -456,7 +472,17 @@ def inject_ocr_layer(pdf_path: Path, ocr_per_page: list) -> dict:
             if not has_text:
                 continue                    # a blank page: nothing owed
             stats["expected"] += 1
-            placed = ocr_text_lines(ocr)
+            # The page image lets Mistral blocks be cut into their real lines
+            # (#238); decoded one page at a time, never the whole book.
+            img = None
+            has_blocks = bool(((ocr.get("meta") or {}).get("mistral_page")
+                               or {}).get("blocks"))
+            if page_image is not None and has_blocks:
+                try:
+                    img = page_image(i)
+                except Exception:  # noqa: BLE001 — an undecodable image only
+                    img = None     # costs the measured lines: estimate instead
+            placed = ocr_text_lines(ocr, img)
             try:
                 # The image's rect, not the MediaBox: with match page size
                 # (#225) the image sits at an offset inside a larger page,

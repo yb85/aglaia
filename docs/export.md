@@ -43,11 +43,19 @@ How the layer is laid out (`pdf_export.ocr_text_lines` / `inject_ocr_layer`):
 - **Mistral** stores a page as one full-page line holding the whole
   Markdown. Its real geometry is `meta.mistral_page.blocks`, in the pixel
   frame of the image *sent* to Mistral (`mistral_page.dimensions`), so each
-  block is rescaled to the page frame. Inside a block, the text is split
-  into visual lines: at least the Markdown lines, and at least
-  `√(chars · 0.4 · h / w)` lines — Mistral often runs paragraphs together
-  with no break, and one run per block would overflow the page. Markdown
-  markers (`#`, `**`, list bullets) are stripped.
+  block is rescaled to the page frame. Inside a block, the lines are
+  **measured on the page image** (`aglaia/workers/ocr_line_geometry.py`,
+  #238): a horizontal ink projection gives each line's band, its leftmost
+  and rightmost ink give its width (a short last line or an indent gets a
+  short box), and the block's words go to the lines in proportion to each
+  line's ink width — a break is off by about one word at most on justified
+  text. Measured on 40 pages of a real book: line-edge error 1.06 mm median /
+  9.96 mm p90 before, ≈ 0.04 mm after. Where the image shows no line
+  structure (no ink, more lines than words), the old estimate stays: at
+  least the Markdown lines and at least `√(chars · 0.4 · h / w)` lines of
+  even length, each the block's width. Markdown markers (`#`, `**`, list
+  bullets) are stripped. Only pages with Mistral blocks decode their image
+  for this.
 - The OCR list is aligned to the **pages actually built**: the bitonal
   builder skips non-BW rows, the native one skips rows it cannot convert.
 
