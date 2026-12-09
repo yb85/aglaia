@@ -802,20 +802,24 @@ def _bootstrap_with_choice(app, choice, cfg: CliConfig) -> int:
                 print(f"reprocess scans: {e}", file=sys.stderr)
         prep.spawn(_worker, name="ReprocessSnaps")
 
-    def reprocess_branch_callback(scan_id, branch_label):
-        """Reprocess ONE page-branch of a scan (per-page step toggle). Reruns
-        only that branch from its split point — sibling pages untouched —
-        falling back to a whole-scan rerun when the scan isn't split."""
+    def reprocess_branch_callback(scan_id, branch_label, from_step=None):
+        """Reprocess ONE page-branch of a scan (per-page step toggle or manual
+        edit). Reruns only that branch — from the edited step when
+        ``from_step`` is given (#211), else from its split point — sibling
+        pages untouched, falling back to a whole-scan rerun when the scan
+        isn't split."""
         from aglaia.workers.ImportHelpers import reprocess_branch
         cur_chain = state["chain"]
         cur_pvid = state["pipeline_version_id"]
         sid, blabel = int(scan_id), str(branch_label or "")
+        fstep = None if from_step is None else int(from_step)
 
         def _worker():
             try:
                 reprocess_branch(
                     db_path=str(db_path), pipeline_version_id=cur_pvid,
                     chain=cur_chain, scan_id=sid, branch_label=blabel,
+                    from_step=fstep,
                 )
             except Exception as e:
                 print(f"reprocess branch: {e}", file=sys.stderr)

@@ -437,8 +437,9 @@ def reprocess_active_scans(*, db_path: str, pipeline_version_id: int,
 
 
 def reprocess_branch(*, db_path: str, pipeline_version_id: int, chain,
-                     scan_id: int, branch_label: str) -> int:
-    """Re-run only ONE page-branch of a scan, from its split point.
+                     scan_id: int, branch_label: str,
+                     from_step: int | None = None) -> int:
+    """Re-run only ONE page-branch of a scan, from its split point or later.
 
     Toggling a per-page step on page A used to reprocess the whole scan from
     raw — re-running PageDetector and recomputing the *other* page(s) for
@@ -446,6 +447,14 @@ def reprocess_branch(*, db_path: str, pipeline_version_id: int, chain,
     carrying ``branch_label`` — i.e. the PageDetector child for that page),
     wipe only that branch's downstream subtree, and re-enqueue a resume-ref so
     the worker re-runs just the post-split steps for this branch.
+
+    ``from_step`` (#211) is the ``step_idx`` of the edited node — a manual
+    override or a step toggle on that step. Every node is persisted, so the
+    rerun resumes from that node's PARENT (``start_idx`` = the parent's
+    ``step_idx``, i.e. the edited step is the first one run) and the steps
+    before it are not redone: a dewarp override no longer reruns DPI fix,
+    binarize, deskew and keystone. An edit at or above the split, or a parent
+    the DB no longer holds, resumes from the split point as before.
 
     Falls back to a whole-scan reprocess when the scan isn't actually split
     (≤1 branch) or the branch can't be isolated — never silently does nothing.
@@ -480,6 +489,17 @@ def reprocess_branch(*, db_path: str, pipeline_version_id: int, chain,
 
         anchor_id = int(anchor["id"])
         anchor_step = int(anchor["step_idx"])
+        # Resume point: the edited node's parent when it lies below the split
+        # (#211); otherwise the split anchor itself.
+        resume_id, resume_step = anchor_id, anchor_step
+        if from_step is not None and int(from_step) - 1 > anchor_step:
+            parent = conn.execute(
+                "SELECT id, step_idx, image_id FROM nodes WHERE scan_id = ? "
+                "AND branch_label = ? AND step_idx = ? ORDER BY id DESC LIMIT 1",
+                (int(scan_id), str(branch_label), int(from_step) - 1),
+            ).fetchone()
+            if parent is not None and parent["image_id"] is not None:
+                resume_id, resume_step = int(parent["id"]), int(parent["step_idx"])
         # parent_stem = the pre-split (parent) node's stem, matching what the
         # normal PageDetector re-enqueue passes (out_buf.parent_stem). Used by
         # the GUI to route resumed events to the right branch card.
@@ -487,14 +507,14 @@ def reprocess_branch(*, db_path: str, pipeline_version_id: int, chain,
             "SELECT filestem FROM nodes WHERE id = ?", (anchor["parent_id"],),
         ).fetchone() if anchor["parent_id"] is not None else None
         anchor_parent_stem = parent_row["filestem"] if parent_row else None
-        # Images held by the subtree we're about to drop (anchor's descendants
-        # for this branch). GC'd after the delete commits — same content-
-        # addressed-orphan rationale as reprocess_active_scans.
+        # Images held by the subtree we're about to drop (the resume node's
+        # descendants for this branch). GC'd after the delete commits — same
+        # content-addressed-orphan rationale as reprocess_active_scans.
         stale_img_ids = [
             r["image_id"] for r in conn.execute(
                 "SELECT DISTINCT image_id FROM nodes WHERE scan_id = ? "
-                "AND branch_label = ? AND id != ? AND image_id IS NOT NULL",
-                (int(scan_id), str(branch_label), anchor_id),
+                "AND branch_label = ? AND step_idx > ? AND image_id IS NOT NULL",
+                (int(scan_id), str(branch_label), resume_step),
             ).fetchall()
         ]
         # Drop this branch's row(s) (leaf 'A' and any nested 'A.*') + mark its
@@ -509,9 +529,9 @@ def reprocess_branch(*, db_path: str, pipeline_version_id: int, chain,
             "(SELECT id FROM nodes WHERE scan_id = ? AND branch_label = ?)",
             (int(scan_id), int(scan_id), str(branch_label)),
         )
-        # Wipe the branch's downstream nodes (anchor's descendants); anchor and
-        # all sibling branches survive.
-        node_repo.delete_subtree(anchor_id, include_self=False)
+        # Wipe the branch's nodes below the resume point; the resume node, the
+        # steps above it and all sibling branches survive.
+        node_repo.delete_subtree(resume_id, include_self=False)
         for iid in stale_img_ids:
             if conn.execute("SELECT 1 FROM nodes WHERE image_id = ? LIMIT 1",
                             (iid,)).fetchone():
@@ -527,9 +547,9 @@ def reprocess_branch(*, db_path: str, pipeline_version_id: int, chain,
     finally:
         conn.close()
 
-    # Resume the pipeline from the anchor for this branch only.
+    # Resume the pipeline from the resume node, for this branch only.
     chain.enqueue_resume(
-        node_id=anchor_id, start_idx=anchor_step,
+        node_id=resume_id, start_idx=resume_step,
         branch_path=str(branch_label), scan_id=int(scan_id),
         parent_stem=anchor_parent_stem,
     )
