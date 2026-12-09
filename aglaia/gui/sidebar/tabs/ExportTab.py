@@ -22,6 +22,9 @@ The PDF card carries three toggles:
   image placed inside it; reveals an exclude list and the vertical /
   horizontal alignment. An exclude list that does not parse disables
   Export. ``match_page_options()`` hands the choice to the exporter.
+  ``Inspect…`` (#228) opens `PageSizeInspector` — width × height of every
+  page, click to exclude — on the pages the host supplies through
+  ``set_pages_provider``.
 
 The Markdown card is disabled until OCR data is available; MainWindow
 calls ``set_markdown_available()`` whenever OCR runs land. While both are
@@ -325,7 +328,19 @@ class ExportTab(QWidget):
         exc_row.setSpacing(6)
         exc_row.addWidget(self._field_label(self.tr("Exclude")))
         exc_row.addWidget(self.edit_match_exclude, 1)
+        # #228: the page sizes as a plot, click to exclude. Needs the
+        # project's pages, which the host supplies (`set_pages_provider`).
+        self.btn_match_inspect = QPushButton(self.tr("Inspect…"))
+        self.btn_match_inspect.setToolTip(self.tr(
+            "Plot every page's width × height and click the outliers to "
+            "exclude them."))
+        self.btn_match_inspect.setStyleSheet("font-size: 10px; padding: 2px 8px;")
+        self.btn_match_inspect.clicked.connect(self.open_inspector)
+        exc_row.addWidget(self.btn_match_inspect)
         box.addLayout(exc_row)
+        self._pages_provider = None
+        self._blob_provider = None
+        self.inspector = None
 
         from aglaia.gui.colors import COLOR_ERROR
         self.lbl_match_error = QLabel("")
@@ -383,11 +398,64 @@ class ExportTab(QWidget):
         try:
             parse_exclude(self.edit_match_exclude.text())
         except ExcludeListError as e:
-            return str(e)
+            return self.exclude_error_text(e)
         return ""
+
+    def exclude_error_text(self, err) -> str:
+        """An `ExcludeListError` in the user's language. The error carries a
+        code and its values; the CLI prints its English `str()`."""
+        msgs = {
+            "not_label": self.tr("not a page label: “{entry}”"),
+            "not_range": self.tr("not a page range: “{entry}”"),
+            "no_page": self.tr("no exported page {label}"),
+            "backwards": self.tr("range {lo}-{hi} runs backwards"),
+        }
+        tpl = msgs.get(getattr(err, "code", ""))
+        if tpl is None:
+            return str(err)
+        try:
+            return tpl.format(**err.params)
+        except (KeyError, IndexError):
+            return str(err)
+
+    # ── Inspect page sizes (#228) ─────────────────────────────────
+    def set_pages_provider(self, provider, blob=None) -> None:
+        """`provider()` → the export rows (`PDFprocessor._select_export_rows`
+        shape: width, height, dpi, scan_idx, branch_path), or None when no
+        project is open. A row's image bytes come from its ``blob`` key, else
+        from `blob(row)` — fetched only for the page under the mouse."""
+        self._pages_provider = provider
+        self._blob_provider = blob
+
+    def _row_blob(self, row):
+        if "blob" in row.keys() and row["blob"] is not None:
+            return bytes(row["blob"])
+        return self._blob_provider(row) if self._blob_provider else None
+
+    def open_inspector(self) -> None:
+        from aglaia.gui.PageSizeInspector import PageSizeInspector
+        from aglaia.workers.page_geometry import page_points
+        rows = list(self._pages_provider() or []) if self._pages_provider else []
+        if not rows:
+            self.lbl_match_error.setText(self.tr("No page to inspect yet."))
+            self.lbl_match_error.setVisible(True)
+            return
+        sizes = []
+        for r in rows:
+            dpi = float(r["dpi"] or 0) or 300.0
+            sizes.append(((int(r["scan_idx"]), str(r["branch_path"] or "")),
+                          72.0 * float(r["width"]) / dpi,
+                          72.0 * float(r["height"]) / dpi))
+        dlg = PageSizeInspector(
+            page_points(sizes), self.edit_match_exclude.text(),
+            lambda i: self._row_blob(rows[i]), self)
+        dlg.exclude_changed.connect(self.edit_match_exclude.setText)
+        self.inspector = dlg
+        dlg.open()
 
     def _on_match_changed(self, *_args) -> None:
         err = self.match_page_error()
+        self.btn_match_inspect.setEnabled(not err)
         self.lbl_match_error.setText(
             self.tr("Exclude list: {err}").format(err=err) if err else "")
         self.lbl_match_error.setVisible(bool(err))

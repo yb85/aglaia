@@ -70,3 +70,80 @@ def test_toggle_and_alignment_persist(fresh):
     again = fresh()
     assert again.chk_match_page.isChecked()
     assert again.combo_match_halign.currentData() == "left"
+
+
+# ── Inspect page sizes (#228) ─────────────────────────────────────────
+
+def _rows():
+    import io
+
+    from PIL import Image
+    rows = []
+    for (scan, br), (w, h) in zip(
+            [(1, ""), (2, "A"), (2, "B"), (3, "")],
+            [(400, 600), (410, 590), (420, 900), (400, 600)]):
+        buf = io.BytesIO()
+        Image.new("L", (w // 4, h // 4), 200).save(buf, "PNG")
+        rows.append({"scan_idx": scan, "branch_path": br, "width": w,
+                     "height": h, "dpi": 72.0, "blob": buf.getvalue()})
+    return rows
+
+
+def test_inspect_click_adds_and_removes_the_page(fresh):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    tab = fresh()
+    tab.chk_match_page.setChecked(True)
+    tab.set_pages_provider(_rows)
+    tab.btn_match_inspect.click()
+    dlg = tab.inspector
+    assert dlg is not None and dlg.isVisible() and dlg.isModal()
+    plot = dlg.plot
+    s = dlg.plot.summary
+    assert s.sets_h == {2}                         # 2b, the 900-pt page
+    tall = dlg.points[2]
+    at = plot.to_screen(tall.w_mm, tall.h_mm).toPoint()
+    QTest.mouseClick(plot, Qt.MouseButton.LeftButton, pos=at)
+    assert tab.edit_match_exclude.text() == "2b"
+    assert dlg.plot.summary.sets_h == {0, 3}       # recomputed live
+    assert 2 in dlg.plot.excluded
+    # hover shows the label and a thumbnail
+    # (QTest.mouseMove does not reach a widget on the offscreen platform)
+    from PySide6.QtCore import QEvent, QPointF
+    from PySide6.QtGui import QMouseEvent
+    QApplication.sendEvent(plot, QMouseEvent(
+        QEvent.Type.MouseMove, QPointF(at), plot.mapToGlobal(QPointF(at)),
+        Qt.MouseButton.NoButton, Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier))
+    assert dlg._tip.isVisible()
+    assert not dlg._tip.pixmap().isNull()
+    assert "2b" in dlg.tooltip_text(2)
+    # and a second click takes it out again
+    QTest.mouseClick(plot, Qt.MouseButton.LeftButton, pos=at)
+    assert tab.edit_match_exclude.text() == ""
+    dlg.close()
+
+
+def test_inspect_says_why_it_will_not_cut_a_range(fresh):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    tab = fresh()
+    tab.chk_match_page.setChecked(True)
+    tab.edit_match_exclude.setText("1-3")
+    tab.set_pages_provider(_rows)
+    tab.btn_match_inspect.click()
+    dlg = tab.inspector
+    pt = dlg.points[1]
+    QTest.mouseClick(dlg.plot, Qt.MouseButton.LeftButton,
+                     pos=dlg.plot.to_screen(pt.w_mm, pt.h_mm).toPoint())
+    assert tab.edit_match_exclude.text() == "1-3"
+    assert not dlg.lbl_refused.isHidden()
+    assert "1-3" in dlg.lbl_refused.text()
+    dlg.close()
+
+
+def test_exclude_errors_are_shown_through_tr(fresh):
+    tab = fresh()
+    tab.chk_match_page.setChecked(True)
+    tab.edit_match_exclude.setText("11a, 4x4")
+    assert tab.match_page_error() == "not a page label: “4x4”"

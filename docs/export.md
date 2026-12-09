@@ -89,6 +89,16 @@ jumps from page to page. **Match page size** (PDF card toggle, or
   ignored. A syntax error disables Export in the GUI and stops the CLI; a
   label that names no exported page fails the export (`ExcludeListError`)
   rather than resize the page it meant to keep.
+- **Inspect** (#228) — the PDF card's *Inspect…* button plots every page's
+  width × height, marks the pages that set `W` and `H`, and toggles a page in
+  the exclude list on click (`page_geometry.page_points` / `matched_size` /
+  `toggle_page`, pure). The plot adds a page by appending its label and
+  removes only an entry that names that page alone; a page inside a typed
+  range (or a bare number covering a split scan) is refused with the entry
+  that covers it, so what the user typed is never rewritten.
+- **Errors** carry a code (`ExcludeListError.code`, `.params`): the GUI says
+  them in the user's language (`ExportTab.exclude_error_text`), the CLI prints
+  the English `str()`.
 - **Alignment** — vertical `auto | top | center | bottom` (default `auto`),
   horizontal `left | center | right` (default `center`): plain alignment of
   the image inside `W × H`. `auto` is the text-block heuristic

@@ -34,7 +34,24 @@ HALIGNS = ("left", "center", "right")
 
 
 class ExcludeListError(ValueError):
-    """The exclude list does not parse, or names a page that is not exported."""
+    """The exclude list does not parse, or names a page that is not exported.
+
+    Carries a ``code`` and its ``args`` so the GUI can say it in the user's
+    language (`ExportTab.exclude_error_text`); ``str()`` is the English the
+    CLI prints."""
+
+    #: code → English template; the GUI keeps a translated copy of each.
+    MESSAGES = {
+        "not_label": "not a page label: {entry!r}",
+        "not_range": "not a page range: {entry!r}",
+        "no_page": "no exported page {label}",
+        "backwards": "range {lo}-{hi} runs backwards",
+    }
+
+    def __init__(self, code: str, **params: str) -> None:
+        self.code = code
+        self.params = params
+        super().__init__(self.MESSAGES[code].format(**params))
 
 
 @dataclass(frozen=True)
@@ -67,7 +84,7 @@ _LABEL = re.compile(r"^(\d+)([A-Za-z]?)$")
 def _label(tok: str, entry: str) -> Label:
     m = _LABEL.match(tok.strip())
     if not m:
-        raise ExcludeListError(f"not a page label: {entry.strip()!r}")
+        raise ExcludeListError("not_label", entry=entry.strip())
     return Label(int(m.group(1)), m.group(2).upper() or None)
 
 
@@ -88,7 +105,7 @@ def parse_exclude(text: str) -> list[tuple[Label, Label]]:
         elif len(parts) == 2:
             out.append((_label(parts[0], entry), _label(parts[1], entry)))
         else:
-            raise ExcludeListError(f"not a page range: {entry.strip()!r}")
+            raise ExcludeListError("not_range", entry=entry.strip())
     return out
 
 
@@ -110,12 +127,12 @@ def resolve_exclude(text: str, keys: Sequence[tuple[int, str]]) -> set[int]:
         starts = [i for i, k in enumerate(keys) if _matches(lo, k)]
         ends = [i for i, k in enumerate(keys) if _matches(hi, k)]
         if not starts:
-            raise ExcludeListError(f"no exported page {lo}")
+            raise ExcludeListError("no_page", label=str(lo))
         if not ends:
-            raise ExcludeListError(f"no exported page {hi}")
+            raise ExcludeListError("no_page", label=str(hi))
         a, b = starts[0], ends[-1]
         if a > b:
-            raise ExcludeListError(f"range {lo}-{hi} runs backwards")
+            raise ExcludeListError("backwards", lo=str(lo), hi=str(hi))
         out.update(range(a, b + 1))
     return out
 
@@ -204,3 +221,99 @@ def _auto_tops(kept: Sequence[tuple[int, float, float]], H: float,
     layout.summary = plan.summary()
     return {i: g for (i, _w, _h), g in zip(kept, plan.offsets)}
 
+
+
+# ── Inspect: page sizes as points (#228) ────────────────────────────
+
+MM_PER_PT = 25.4 / 72.0
+
+
+def page_label(key: tuple[int, str]) -> Optional[str]:
+    """The exclude-list label of a page — ``(11, "A")`` → ``"11a"`` — or None
+    for a branch the list cannot name (not a single letter)."""
+    scan, branch = key
+    if scan < 0:
+        return None
+    if not branch:
+        return str(scan)
+    if len(branch) == 1 and branch.isalpha():
+        return f"{scan}{branch.lower()}"
+    return None
+
+
+@dataclass(frozen=True)
+class PagePoint:
+    """One exported page in the Inspect plot: physical size in mm."""
+    index: int                  # into the export rows (reading order)
+    key: tuple[int, str]
+    w_mm: float
+    h_mm: float
+
+    @property
+    def label(self) -> str:
+        return page_label(self.key) or f"{self.key[0]} {self.key[1]}"
+
+
+def page_points(sizes: Sequence[tuple[tuple[int, str], float, float]]
+                ) -> list[PagePoint]:
+    """``[(key, w_pt, h_pt), …]`` in reading order → points in mm."""
+    return [PagePoint(i, key, w * MM_PER_PT, h * MM_PER_PT)
+            for i, (key, w, h) in enumerate(sizes)]
+
+
+@dataclass(frozen=True)
+class SizeSummary:
+    w_mm: float
+    h_mm: float
+    sets_w: frozenset[int]      # point indices at the max width
+    sets_h: frozenset[int]      # … at the max height
+
+
+def matched_size(points: Sequence[PagePoint],
+                 excluded: set[int]) -> Optional[SizeSummary]:
+    """W × H over the non-excluded points, and which points set them.
+    None when every page is excluded."""
+    kept = [p for p in points if p.index not in excluded]
+    if not kept:
+        return None
+    w = max(p.w_mm for p in kept)
+    h = max(p.h_mm for p in kept)
+    eps = 1e-6
+    return SizeSummary(
+        w, h,
+        frozenset(p.index for p in kept if p.w_mm >= w - eps),
+        frozenset(p.index for p in kept if p.h_mm >= h - eps))
+
+
+class ToggleRefused(Exception):
+    """The page is excluded by a range or a whole-scan entry: the plot does
+    not edit those (they stay as typed)."""
+
+    def __init__(self, entry: str) -> None:
+        self.entry = entry
+        super().__init__(f"excluded by {entry!r}")
+
+
+def toggle_page(text: str, keys: Sequence[tuple[int, str]], index: int) -> str:
+    """The exclude list with page `index` toggled.
+
+    Not excluded → its label is appended. Excluded by an entry naming that
+    page alone (``11a``, or a bare ``11`` for a scan with one page) → that
+    entry is removed, the rest is kept as typed. Excluded by a range or by a
+    bare number covering several pages → `ToggleRefused`: splitting a typed
+    range would rewrite what the user wrote, and the plot only adds and
+    removes whole entries. Raises `ExcludeListError` if `text` is invalid."""
+    entries = [e for e in (text or "").split(",")]
+    covering = [k for k, e in enumerate(entries)
+                if e.strip() and index in resolve_exclude(e, keys)]
+    if not covering:
+        label = page_label(keys[index])
+        if label is None:
+            raise ToggleRefused(f"{keys[index][0]} {keys[index][1]}")
+        kept = [e.strip() for e in entries if e.strip()]
+        return ", ".join(kept + [label])
+    for k in covering:
+        if resolve_exclude(entries[k], keys) != {index}:
+            raise ToggleRefused(entries[k].strip())
+    return ", ".join(e.strip() for k, e in enumerate(entries)
+                     if e.strip() and k not in covering)

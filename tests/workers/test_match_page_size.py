@@ -292,3 +292,63 @@ def test_an_exclude_label_with_no_page_refuses_the_export(tmp_path):
     with pytest.raises(ExcludeListError):
         create_pdf_from_db(db, tmp_path / "o.pdf", compression="g4",
                            match_page=MatchPageSize(exclude="999"))
+
+
+# ── Inspect: page sizes as points (#228) ─────────────────────────────
+
+from aglaia.workers.page_geometry import (MM_PER_PT, ToggleRefused,   # noqa: E402
+                                          matched_size, page_label,
+                                          page_points, toggle_page)
+
+PTS_KEYS = [(10, ""), (11, "A"), (11, "B"), (12, "A"), (12, "B"), (13, "")]
+PTS = page_points([(k, w, h) for k, (w, h) in zip(
+    PTS_KEYS, [(400, 600), (420, 580), (410, 900), (400, 600), (1200, 610),
+               (400, 600)])])
+
+
+def test_points_carry_label_and_size_in_mm():
+    assert [p.label for p in PTS] == ["10", "11a", "11b", "12a", "12b", "13"]
+    assert abs(PTS[1].w_mm - 420 * MM_PER_PT) < 1e-9
+    assert abs(PTS[2].h_mm - 900 * 25.4 / 72) < 1e-9
+    assert page_label((11, "AB")) is None
+
+
+def test_matched_size_and_the_pages_that_set_it():
+    s = matched_size(PTS, set())
+    assert (s.sets_w, s.sets_h) == ({4}, {2})
+    assert abs(s.w_mm - 1200 * MM_PER_PT) < 1e-9
+    s = matched_size(PTS, {2, 4})
+    assert s.sets_w == {1}
+    assert s.sets_h == {0, 3, 5}
+    assert matched_size(PTS, set(range(6))) is None
+
+
+def test_toggle_appends_and_removes_single_entries():
+    assert toggle_page("", PTS_KEYS, 2) == "11b"
+    assert toggle_page("11b", PTS_KEYS, 4) == "11b, 12b"
+    assert toggle_page("11b,  12b", PTS_KEYS, 2) == "12b"
+    # a bare number naming a one-page scan is that page's own entry
+    assert toggle_page("10, 12b", PTS_KEYS, 0) == "12b"
+    # ranges stay as typed when another page is added
+    assert toggle_page("11a-12a", PTS_KEYS, 4) == "11a-12a, 12b"
+
+
+@pytest.mark.parametrize("text,index,entry", [
+    ("11a-12a", 2, "11a-12a"),      # inside a typed range
+    ("12", 3, "12"),                # a bare number covering two pages
+])
+def test_toggle_refuses_to_cut_a_range(text, index, entry):
+    with pytest.raises(ToggleRefused) as e:
+        toggle_page(text, PTS_KEYS, index)
+    assert e.value.entry == entry
+
+
+def test_exclude_errors_carry_a_code_for_translation():
+    with pytest.raises(ExcludeListError) as e:
+        parse_exclude("11a, 4x4")
+    assert e.value.code == "not_label" and e.value.params == {"entry": "4x4"}
+    assert str(e.value) == "not a page label: '4x4'"
+    with pytest.raises(ExcludeListError) as e:
+        resolve_exclude("12b-11a", KEYS)
+    assert e.value.code == "backwards"
+    assert e.value.params == {"lo": "12b", "hi": "11a"}
