@@ -1055,7 +1055,7 @@ class ScanItemWidget(QWidget):
             pix = QPixmap(new_w, new_h)
             pix.fill(QColor(COLOR_BG_BUTTON))
             p = QPainter(pix)
-            p.setPen(QColor(COLOR_OUTLINE_STRONG))
+            p.setPen(qcolor(COLOR_OUTLINE_STRONG))
             p.drawText(pix.rect(), Qt.AlignmentFlag.AlignCenter, self.tr("Pending\nImage…"))
             p.end()
             # Thumb not written yet → retry, but coalesced through one guarded

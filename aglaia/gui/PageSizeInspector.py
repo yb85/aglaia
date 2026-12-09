@@ -27,7 +27,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QLabel, QVBoxLayout,
                                QWidget)
 
-from aglaia.gui.colors import COLOR_ERROR, COLOR_FONT_DIM, COLOR_PRIMARY
+from aglaia.gui.colors import COLOR_ERROR, COLOR_FONT_DIM, COLOR_PRIMARY, qcolor
 from aglaia.workers.page_geometry import (ExcludeListError, PagePoint,
                                           SizeSummary, ToggleRefused,
                                           matched_size, resolve_exclude,
@@ -50,6 +50,7 @@ class PageSizePlot(QWidget):
 
     clicked = Signal(int)
     hovered = Signal(int)
+    inspect_requested = Signal(int)
 
     def __init__(self, points: Sequence[PagePoint],
                  parent: Optional[QWidget] = None) -> None:
@@ -111,17 +112,20 @@ class PageSizePlot(QWidget):
             self.hovered.emit(-1)
 
     def mousePressEvent(self, ev) -> None:  # noqa: N802 — Qt API
+        idx = self.point_at(ev.position())
+        if idx < 0:
+            return
         if ev.button() == Qt.MouseButton.LeftButton:
-            idx = self.point_at(ev.position())
-            if idx >= 0:
-                self.clicked.emit(idx)
+            self.clicked.emit(idx)
+        elif ev.button() == Qt.MouseButton.RightButton:
+            self.inspect_requested.emit(idx)
 
     # ── painting ──────────────────────────────────────────────────
     def paintEvent(self, ev) -> None:  # noqa: N802 — Qt API
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = self._plot_rect()
-        dim = QColor(COLOR_FONT_DIM)
+        dim = qcolor(COLOR_FONT_DIM)   # an rgba() token: QColor() reads it as black
         p.setPen(QPen(dim, 1))
         p.drawRect(r)
         # ticks
@@ -190,6 +194,9 @@ class PageSizeInspector(QDialog):
     `exclude_changed(text)` fires on every click that changes the list."""
 
     exclude_changed = Signal(str)
+    #: Right-click on a point: the dialog closes and the host opens that
+    #: page in the debug viewer (the dialog is modal, the viewer is a tab).
+    inspect_requested = Signal(int)
 
     def __init__(self, points: Sequence[PagePoint], exclude_text: str,
                  thumbnail: Callable[[int], Optional[bytes]],
@@ -208,7 +215,8 @@ class PageSizeInspector(QDialog):
             "One point per exported page. The dashed lines are the page size "
             "of the PDF: the largest width and the largest height of the pages "
             "not excluded; the ringed points set them. Click a point to "
-            "exclude the page, or to include it again."))
+            "exclude the page, or to include it again.") + " " + self.tr(
+            "Right-click a point to open the page in the debug view."))
         intro.setWordWrap(True)
         intro.setStyleSheet(f"color: {COLOR_FONT_DIM};")
         lay.addWidget(intro)
@@ -235,6 +243,7 @@ class PageSizeInspector(QDialog):
 
         self.plot.clicked.connect(self._on_click)
         self.plot.hovered.connect(self._on_hover)
+        self.plot.inspect_requested.connect(self._on_inspect)
         self.resize(640, 520)
         self._refresh()
 
@@ -279,6 +288,11 @@ class PageSizeInspector(QDialog):
         self._refresh()
         self.exclude_changed.emit(new)
 
+    def _on_inspect(self, index: int) -> None:
+        self._tip.hide()
+        self.accept()
+        self.inspect_requested.emit(index)
+
     def _pixmap(self, index: int) -> Optional[QPixmap]:
         if index not in self._thumbs:
             pix = None
@@ -303,6 +317,7 @@ class PageSizeInspector(QDialog):
             text += "\n" + self.tr("Excluded — click to include")
         else:
             text += "\n" + self.tr("Click to exclude")
+        text += "\n" + self.tr("Right-click to inspect")
         return text
 
     def _on_hover(self, index: int) -> None:

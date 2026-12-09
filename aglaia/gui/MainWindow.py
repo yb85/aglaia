@@ -1521,6 +1521,7 @@ class MainWindow(QMainWindow):
         self._pipeline_tab = PipelineTab()
         self._ocr_tab = OcrTab()
         self._export_tab = ExportTab()
+        self._export_tab.inspect_page_requested.connect(self._open_debug_viewer)
         self._export_tab.set_pages_provider(self._export_rows_for_inspect,
                                             self._export_blob_for_inspect)
 

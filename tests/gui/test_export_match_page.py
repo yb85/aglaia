@@ -85,7 +85,8 @@ def _rows():
         buf = io.BytesIO()
         Image.new("L", (w // 4, h // 4), 200).save(buf, "PNG")
         rows.append({"scan_idx": scan, "branch_path": br, "width": w,
-                     "height": h, "dpi": 72.0, "blob": buf.getvalue()})
+                     "height": h, "dpi": 72.0, "blob": buf.getvalue(),
+                     "node_id": 100 + len(rows)})
     return rows
 
 
@@ -147,3 +148,70 @@ def test_exclude_errors_are_shown_through_tr(fresh):
     tab.chk_match_page.setChecked(True)
     tab.edit_match_exclude.setText("11a, 4x4")
     assert tab.match_page_error() == "not a page label: “4x4”"
+
+
+def test_inspect_right_click_opens_the_page_in_the_debug_view(fresh):
+    """#233: right-click → the modal closes and the host is asked to open
+    that page's node in the debug viewer; the miniature says so."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    tab = fresh()
+    tab.chk_match_page.setChecked(True)
+    tab.set_pages_provider(_rows)
+    asked = []
+    tab.inspect_page_requested.connect(lambda nid, lab: asked.append((nid, lab)))
+    tab.btn_match_inspect.click()
+    dlg = tab.inspector
+    assert "Right-click" in dlg.tooltip_text(2)
+    pt = dlg.points[2]
+    at = dlg.plot.to_screen(pt.w_mm, pt.h_mm).toPoint()
+    QTest.mouseClick(dlg.plot, Qt.MouseButton.RightButton, pos=at)
+    assert asked == [(102, pt.label)]
+    assert not dlg.isVisible()
+    assert tab.edit_match_exclude.text() == ""      # right-click excludes nothing
+
+
+def test_pdf_options_follow_the_cards_that_produce_a_pdf(fresh):
+    """#234: one `pdf_options` widget, moved into the textpack card and into
+    a destination card sending PDF/textpack; hidden for Markdown / slim."""
+    tab = fresh()
+    tab.show()
+    opts = tab.pdf_options
+    tab.set_markdown_available(True)          # textpack needs an OCR run
+
+    def pick(key):
+        # what a click does: select, then currentChanged
+        assert tab.format_group.set_current_key(key), key
+        tab.format_group.currentChanged.emit(key)
+        QApplication.processEvents()    # a card added to a shown tab shows queued
+    for key, shown in (("pdf", True), ("markdown", False), ("slim", False),
+                       ("textpack", True)):
+        pick(key)
+        assert opts.isVisibleTo(tab) is shown, key
+    assert opts.parentWidget() is tab._pdf_hosts["textpack"].parentWidget()
+    # a destination card: fake one with two formats
+    from types import SimpleNamespace
+    dest = SimpleNamespace(name="corpus", display="Corpus", description="",
+                           accepts=("pdf", "md", "textpack"),
+                           missing_settings=lambda: [])
+    tab._add_destination_card(dest)
+    key = tab.SEND_PREFIX + "corpus"
+    pick(key)
+    assert opts.isVisibleTo(tab)
+    assert opts.parentWidget() is tab._pdf_hosts[key].parentWidget()
+    combo = tab._dest_formats["corpus"]
+    combo.setCurrentIndex(combo.findData("md"))
+    assert not opts.isVisibleTo(tab)
+    combo.setCurrentIndex(combo.findData("textpack"))
+    QApplication.processEvents()
+    assert opts.isVisibleTo(tab)
+    # one widget, same state everywhere
+    assert tab.chk_match_page.parentWidget() is not None
+    tab.refresh_destinations()            # deletes the fake card
+    QApplication.processEvents()
+    assert opts.parentWidget() is tab._pdf_hosts["pdf"].parentWidget()
+    assert opts.isVisibleTo(tab)          # fell back to the PDF card
+    # Markdown going away while textpack is selected falls back to PDF
+    pick("textpack")
+    tab.set_markdown_available(False)
+    assert tab.current_format() == "pdf" and opts.isVisibleTo(tab)

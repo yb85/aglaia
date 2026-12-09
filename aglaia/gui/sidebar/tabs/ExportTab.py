@@ -11,7 +11,9 @@ Three format cards — PDF / Markdown / Slim Aglaïa project. The user
 picks one, optionally tweaks its inline knobs, and clicks the single
 ``Export`` button below. PDF is the default selection.
 
-The PDF card carries three toggles:
+The PDF options (``pdf_options``: one widget, shown in the selected card when
+it produces a PDF — the PDF card, the OCR textpack card, or a destination fed
+PDF / textpack, #234) carry three toggles:
 
 * ``Use JBIG2 for monochrome`` — 1-bit pages encoded with JBIG2 (≈30%
   smaller than G4). Off → G4 fallback.
@@ -85,12 +87,17 @@ class ExportTab(QWidget):
 
     #: A destination that is not configured yet: open its settings.
     destination_settings_requested = Signal(str)
+    #: (node_id, label) — a right-clicked page of the Inspect plot (#233).
+    inspect_page_requested = Signal(int, str)
 
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         #: destination name -> its format combo (None when it takes only one)
         self._dest_formats: dict[str, Optional[QComboBox]] = {}
+        #: card key -> the layout that hosts `pdf_options` when that card is
+        #: selected and produces a PDF (#234)
+        self._pdf_hosts: dict[str, QVBoxLayout] = {}
         # A send takes as long as the far end takes — a 45 MB PDF over SMTP,
         # or a calibre server on a laptop that has gone to sleep. A button
         # that does nothing visible for forty seconds reads as a broken
@@ -111,10 +118,13 @@ class ExportTab(QWidget):
         self.format_group = RadioCardGroup()
         outer.addWidget(self.format_group)
 
-        # ── PDF card with two toggles as extras ────────────────────
-        pdf_extras = QWidget()
-        pdf_extras_l = QVBoxLayout(pdf_extras)
-        pdf_extras_l.setContentsMargins(0, 4, 0, 0)
+        # ── PDF options: one widget, shown in whichever selected card
+        # produces a PDF — the PDF card, the OCR textpack card, or a
+        # destination exporting PDF / textpack (#234). Moved, never copied:
+        # one set of controls, one state (`_place_pdf_options`).
+        self.pdf_options = QWidget()
+        pdf_extras_l = QVBoxLayout(self.pdf_options)
+        pdf_extras_l.setContentsMargins(0, 0, 0, 0)
         pdf_extras_l.setSpacing(4)
 
         self.chk_jbig2 = ToggleSwitch(self.tr("Use JBIG2 for monochrome"))
@@ -159,8 +169,9 @@ class ExportTab(QWidget):
             "pdf", self.tr("PDF"),
             self.tr("Searchable PDF with optional OCR text layer."),
             icon_name="filetype-pdf",
-            extras=pdf_extras,
+            extras=self._pdf_host("pdf"),
         )
+        self._pdf_hosts["pdf"].addWidget(self.pdf_options)
 
         # ── Markdown card — disabled until OCR data lands ──────────
         # Post-processing knobs for Mistral OCR output (applied at export
@@ -228,6 +239,7 @@ class ExportTab(QWidget):
                     "archive. Needs an OCR run."),
             icon_name="compression",
             enabled=False,
+            extras=self._pdf_host("textpack"),
         )
 
         # ── Slim project card ──────────────────────────────────────
@@ -237,6 +249,7 @@ class ExportTab(QWidget):
             icon_name="compression",
         )
 
+        self.format_group.currentChanged.connect(self._place_pdf_options)
         self.format_group.set_current_key("pdf")
         self.refresh_destinations()
 
@@ -450,6 +463,10 @@ class ExportTab(QWidget):
             page_points(sizes), self.edit_match_exclude.text(),
             lambda i: self._row_blob(rows[i]), self)
         dlg.exclude_changed.connect(self.edit_match_exclude.setText)
+        points = dlg.points
+        dlg.inspect_requested.connect(
+            lambda i: self.inspect_page_requested.emit(
+                int(rows[i]["node_id"]), points[i].label))
         self.inspector = dlg
         dlg.open()
 
@@ -527,6 +544,7 @@ class ExportTab(QWidget):
         if not available and self.format_group.current_key() in (
                 "markdown", "textpack"):
             self.format_group.set_current_key("pdf")
+            self._place_pdf_options()   # set_current_key does not emit
         self._set_ocr_hint(available)
 
     def set_ocr_layer_available(self, available: bool) -> None:
@@ -581,8 +599,12 @@ class ExportTab(QWidget):
         Cheap and idempotent — called after a plugin is installed or removed,
         so the list never offers something that is no longer there."""
         keep = self.format_group.current_key()
+        # The shared PDF options may sit in a destination card about to be
+        # deleted: bring them home first, or they go down with it.
+        self._pdf_hosts["pdf"].addWidget(self.pdf_options)
         for key in self.format_group.keys():
             if key.startswith(self.SEND_PREFIX):
+                self._pdf_hosts.pop(key, None)
                 self.format_group.remove_card(key)
         try:
             from aglaia.workers import destinations as _dest
@@ -594,6 +616,41 @@ class ExportTab(QWidget):
             self._add_destination_card(d)
         if keep and not self.format_group.set_current_key(keep):
             self.format_group.set_current_key("pdf")
+        self._place_pdf_options()
+
+    def _pdf_host(self, key: str) -> QWidget:
+        """An empty extras slot for card `key`, registered as a place the
+        shared `pdf_options` can move into."""
+        host = QWidget()
+        lay = QVBoxLayout(host)
+        lay.setContentsMargins(0, 4, 0, 0)
+        lay.setSpacing(4)
+        self._pdf_hosts[key] = lay
+        return host
+
+    def produces_pdf(self, key: Optional[str]) -> bool:
+        """Whether exporting card `key` writes a PDF the PDF options shape:
+        PDF itself, the textpack (its source.pdf), or a destination fed one
+        of those."""
+        key = key or ""
+        if key in ("pdf", "textpack"):
+            return True
+        if key.startswith(self.SEND_PREFIX):
+            return self.destination_format(
+                key[len(self.SEND_PREFIX):]) in ("pdf", "textpack")
+        return False
+
+    def _place_pdf_options(self, *_args) -> None:
+        """Move the one `pdf_options` widget into the selected card when it
+        produces a PDF; hide it otherwise (#234)."""
+        key = self.format_group.current_key()
+        lay = self._pdf_hosts.get(key or "") if self.produces_pdf(key) else None
+        if lay is None:
+            self.pdf_options.setVisible(False)
+            return
+        if self.pdf_options.parentWidget() is not lay.parentWidget():
+            lay.addWidget(self.pdf_options)
+        self.pdf_options.setVisible(True)
 
     def _add_destination_card(self, dest) -> None:
         from aglaia.gui.colors import COLOR_ERROR
@@ -652,6 +709,12 @@ class ExportTab(QWidget):
             warn.setWordWrap(True)
             warn.setStyleSheet(f"color: {COLOR_ERROR}; font-size: 10px;")
             col.addWidget(warn)
+
+        # Slot for the shared PDF options when this destination is sent a
+        # PDF or a textpack (#234).
+        col.addWidget(self._pdf_host(f"{self.SEND_PREFIX}{dest.name}"))
+        if combo is not None:
+            combo.currentIndexChanged.connect(self._place_pdf_options)
 
         self._dest_formats[dest.name] = combo
         self.format_group.add_card(

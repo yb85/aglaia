@@ -554,6 +554,12 @@ via a radio group, then one **Export** button dispatched by
   `22`, `40b-45a`; a bad list shows an inline error and disables Export) and
   vertical (`auto|top|center|bottom`) / horizontal (`left|center|right`)
   alignment. The textpack card and destination sends use the same options.
+  The PDF options (JBIG2, OCR layer, Match page size and its exclude /
+  align / Inspect) are **one widget**, `ExportTab.pdf_options`, moved into the
+  selected card whenever that card writes a PDF: the PDF card, the OCR
+  textpack card, and a destination card (e.g. Corpus) whose *Export as* is
+  PDF or textpack (#234, `_place_pdf_options`). Never a copy: one set of
+  controls, one state, and the same `MatchPageSize` reaches every writer.
   **Inspect…** next to the exclude field (#228, `aglaia/gui/PageSizeInspector.py`)
   opens a modal scatter plot of every exported page's width × height in mm
   (rows from `_select_export_rows`, blobs fetched only for the hovered page):
@@ -562,7 +568,10 @@ via a radio group, then one **Export** button dispatched by
   label is appended to the exclude list, or its own entry removed — W × H
   recomputes live. A page excluded by a range or by a bare scan number
   covering several pages is not taken out from the plot (the dialog says which
-  entry covers it); edit the list. See
+  entry covers it); edit the list. Right-click → the dialog closes and the
+  page opens in the debug viewer (`ExportTab.inspect_page_requested` →
+  `MainWindow._open_debug_viewer`, #233); the hover miniature lists both
+  actions. See
   [export.md](./export.md#match-page-size-225).
 - **Markdown** — `_export_markdown` → `write_markdown` (see
   [markdown_export.md](./markdown_export.md)). Card is disabled until OCR data
