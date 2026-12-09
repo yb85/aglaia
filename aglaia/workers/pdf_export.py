@@ -27,9 +27,12 @@ import io
 import math
 import re
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import TYPE_CHECKING, Iterable, Sequence
 
 from PIL import Image
+
+if TYPE_CHECKING:
+    from aglaia.workers.page_geometry import Layout
 
 try:
     import pikepdf
@@ -187,47 +190,87 @@ def _row_to_jpeg(row) -> tuple[bytes, int, int, Name]:
 
 
 def build_native_pdf(rows: Sequence, output_path: Path, *,
-                     pages: list | None = None) -> bool:
+                     pages: list | None = None,
+                     layout: "Layout | None" = None) -> bool:
     """Build a PDF whose pages embed the row blobs as DCTDecode JPEGs.
 
     Per row: re-use the JPEG bytes verbatim when possible (lossless),
     otherwise re-encode at quality 90. Page size matches the image's
-    pixel dimensions at the row's stored DPI.
+    pixel dimensions at the row's stored DPI — or, with a `layout` (match
+    page size, #225), one size for every non-excluded page, the image
+    placed inside it (see `page_geometry.place`).
     """
     if pikepdf is None:
         raise RuntimeError(f"pikepdf required for native PDF export: {_PIKEPDF_ERR}")
     pdf = pikepdf.Pdf.new()
-    pages_added = 0
+    items: list[tuple[int, object, float, float]] = []
     for idx, row in enumerate(rows):
         try:
             jpeg_bytes, w, h, cs = _row_to_jpeg(row)
         except Exception:
             continue
         dpi = _page_dpi(row)
-        page_w_pt = 72.0 * w / dpi
-        page_h_pt = 72.0 * h / dpi
         img_obj = _make_jpeg_xobject(
             pdf, width=w, height=h,
             jpeg_bytes=jpeg_bytes, color_space=cs,
         )
-        contents = pikepdf.Stream(
-            pdf,
-            (f"q\n{page_w_pt:.4f} 0 0 {page_h_pt:.4f} 0 0 cm\n/Im0 Do\nQ\n").encode(),
-        )
-        page = pdf.add_blank_page(page_size=(page_w_pt, page_h_pt))
-        page.Contents = contents
-        page.Resources = pikepdf.Dictionary(
-            XObject=pikepdf.Dictionary(Im0=img_obj),
-            ProcSet=[Name.PDF, Name.ImageC, Name.ImageI, Name.ImageB],
-        )
-        pages_added += 1
-        if pages is not None:
-            pages.append(idx)
-    if pages_added == 0:
+        items.append((idx, img_obj, 72.0 * w / dpi, 72.0 * h / dpi))
+    if not items:
         return False
+    _add_pages(pdf, items, layout,
+               [Name.PDF, Name.ImageC, Name.ImageI, Name.ImageB], pages)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     pdf.save(str(output_path))
     return True
+
+
+def _add_pages(pdf: "pikepdf.Pdf", items: list, layout: "Layout | None",
+               procset: list, pages: list | None) -> None:
+    """One page per ``(row_index, image_xobject, w_pt, h_pt)``, sized and
+    placed by `page_geometry.place`. The image XObject is never touched:
+    match page size moves the image with its `cm` matrix, it adds no pixel."""
+    from aglaia.workers.page_geometry import place
+    spots = place([(i, w, h) for i, _, w, h in items], layout)
+    for (idx, img_obj, w, h), spot in zip(items, spots):
+        if spot.x == 0 and spot.y == 0:
+            cm = f"{w:.4f} 0 0 {h:.4f} 0 0 cm"
+        else:
+            cm = f"{w:.4f} 0 0 {h:.4f} {spot.x:.4f} {spot.y:.4f} cm"
+        contents = pikepdf.Stream(pdf, f"q\n{cm}\n/Im0 Do\nQ\n".encode())
+        page = pdf.add_blank_page(page_size=(spot.page_w, spot.page_h))
+        page.Contents = contents
+        page.Resources = pikepdf.Dictionary(
+            XObject=pikepdf.Dictionary(Im0=img_obj),
+            ProcSet=list(procset),
+        )
+        if pages is not None:
+            pages.append(idx)
+
+
+def image_rect(page) -> tuple[float, float, float, float]:
+    """``(x, y, w, h)`` of the page image in PDF points — the `cm` that the
+    builders write before ``/Im0 Do``. With match page size (#225) the image
+    no longer fills the MediaBox, and the OCR layer must land on the image,
+    not on the page. Falls back to the MediaBox for a page that is not ours."""
+    rect = page.mediabox
+    fallback = (float(rect[0]), float(rect[1]),
+                float(rect[2] - rect[0]), float(rect[3] - rect[1]))
+    try:
+        ops = pikepdf.parse_content_stream(page)
+    except Exception:
+        return fallback
+    cm = None
+    for operands, op in ops:
+        name = str(op)
+        if name == "cm" and len(operands) == 6:
+            cm = [float(v) for v in operands]
+        elif name == "Do" and operands and str(operands[0]) == "/Im0" \
+                and cm is not None:
+            a, b, c, d, e, f = cm
+            if b == 0 and c == 0 and a > 0 and d > 0:
+                return (e, f, a, d)
+            return fallback
+    return fallback
 
 
 # ── invisible OCR text layer (Helvetica + WinAnsi, render mode 3) ──────
@@ -415,9 +458,10 @@ def inject_ocr_layer(pdf_path: Path, ocr_per_page: list) -> dict:
             stats["expected"] += 1
             placed = ocr_text_lines(ocr)
             try:
-                rect = page.mediabox
-                pw = float(rect[2] - rect[0])
-                ph = float(rect[3] - rect[1])
+                # The image's rect, not the MediaBox: with match page size
+                # (#225) the image sits at an offset inside a larger page,
+                # and the text must sit on the image.
+                ix, iy, pw, ph = image_rect(page)
             except Exception:
                 placed = []
             if not placed:
@@ -453,8 +497,8 @@ def inject_ocr_layer(pdf_path: Path, ocr_per_page: list) -> dict:
                 tz = max(5.0, min(400.0, 100.0 * w / natural))
                 # PDF origin is bottom-left, image y runs down: put the
                 # baseline near the bottom of the box so descenders sit in it.
-                pdf_x = x0 * sx
-                pdf_y = ph - y1 * sy + 0.2 * h
+                pdf_x = ix + x0 * sx
+                pdf_y = iy + ph - y1 * sy + 0.2 * h
                 buf.write(b"BT\n")
                 buf.write(f"/AglaiaOCR {fs:.2f} Tf\n".encode("ascii"))
                 buf.write(b"3 Tr\n")
@@ -474,11 +518,14 @@ def inject_ocr_layer(pdf_path: Path, ocr_per_page: list) -> dict:
 
 
 def build_bitonal_pdf(rows: Sequence, output_path: Path, *, engine: str = "jbig2",
-                      pages: list | None = None) -> bool:
+                      pages: list | None = None,
+                      layout: "Layout | None" = None) -> bool:
     """Build a PDF whose every page is one bitonal image XObject.
 
     `engine`: "jbig2" (lossless via aglaia_jbig2; falls back to G4 if the
     module is missing) or "g4" (CCITTFaxDecode K=-1).
+
+    `layout`: match page size (#225), as in `build_native_pdf`.
 
     Returns True on success. Rows must already be filtered to BW images
     (mixed inputs are skipped silently per row to avoid breaking the
@@ -502,7 +549,7 @@ def build_bitonal_pdf(rows: Sequence, output_path: Path, *, engine: str = "jbig2
             engine = "g4"
 
     pdf = pikepdf.Pdf.new()
-    pages_added = 0
+    items: list[tuple[int, object, float, float]] = []
     for idx, row in enumerate(rows):
         if row["type"] != "BW":
             continue
@@ -534,24 +581,11 @@ def build_bitonal_pdf(rows: Sequence, output_path: Path, *, engine: str = "jbig2
                 },
             )
 
-        # Minimal /Contents stream: paint the image at full page size.
-        contents = pikepdf.Stream(
-            pdf,
-            (f"q\n{page_w_pt:.4f} 0 0 {page_h_pt:.4f} 0 0 cm\n/Im0 Do\nQ\n").encode(),
-        )
-        page = pdf.add_blank_page(page_size=(page_w_pt, page_h_pt))
-        page.Contents = contents
-        page.Resources = pikepdf.Dictionary(
-            XObject=pikepdf.Dictionary(Im0=img_obj),
-            ProcSet=[Name.PDF, Name.ImageB],
-        )
-        pages_added += 1
-        if pages is not None:
-            pages.append(idx)
+        items.append((idx, img_obj, page_w_pt, page_h_pt))
 
-    if pages_added == 0:
+    if not items:
         return False
-
+    _add_pages(pdf, items, layout, [Name.PDF, Name.ImageB], pages)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     pdf.save(str(output_path))
     return True

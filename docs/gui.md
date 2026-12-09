@@ -539,8 +539,23 @@ via a radio group, then one **Export** button dispatched by
 `MainWindow._on_export_clicked` on the selected key:
 
 - **PDF** — `make_pdf("output")` → `create_pdf_from_db` assembles the chosen
-  branch terminals into one PDF. Toggles: JBIG2/G4 compression, and an optional
-  OCR text layer (tagged with the engine, e.g. `_appleOCR`).
+  branch terminals into one PDF. Toggles: JBIG2/G4 compression, an optional
+  OCR text layer (tagged with the engine, e.g. `_appleOCR`), and **Match page
+  size** (#225, persisted with its alignment under `pdf_match_page`): one page
+  size for the book, with an exclude list (labels as in the scan list — `11a`,
+  `22`, `40b-45a`; a bad list shows an inline error and disables Export) and
+  vertical (`auto|top|center|bottom`) / horizontal (`left|center|right`)
+  alignment. The textpack card and destination sends use the same options.
+  **Inspect…** next to the exclude field (#228, `aglaia/gui/PageSizeInspector.py`)
+  opens a modal scatter plot of every exported page's width × height in mm
+  (rows from `_select_export_rows`, blobs fetched only for the hovered page):
+  dashed lines at the resulting W × H, the points that set them ringed in red,
+  excluded pages hollow. Hover → label, size and thumbnail; click → the page's
+  label is appended to the exclude list, or its own entry removed — W × H
+  recomputes live. A page excluded by a range or by a bare scan number
+  covering several pages is not taken out from the plot (the dialog says which
+  entry covers it); edit the list. See
+  [export.md](./export.md#match-page-size-225).
 - **Markdown** — `_export_markdown` → `write_markdown` (see
   [markdown_export.md](./markdown_export.md)). Card is disabled until OCR data
   exists (`set_markdown_available`).

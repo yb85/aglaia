@@ -1521,6 +1521,8 @@ class MainWindow(QMainWindow):
         self._pipeline_tab = PipelineTab()
         self._ocr_tab = OcrTab()
         self._export_tab = ExportTab()
+        self._export_tab.set_pages_provider(self._export_rows_for_inspect,
+                                            self._export_blob_for_inspect)
 
         # Capture-tab live wiring is handled by `_make_live_capture_tab`,
         # called either here (capture mode, at the end of this method) or
@@ -2848,13 +2850,43 @@ class MainWindow(QMainWindow):
         # up, frozen, until the PDF is written. Frozen-with-a-caption beats
         # frozen-with-nothing: the window at least says what it is doing.
         self._export_tab.set_busy(self.tr("Generating PDF…"))
+        match_page = self._export_tab.match_page_options()
         QTimer.singleShot(100, lambda: self._run_pdf_maker(
-            step_filter, output_path, compression, add_ocr_layer, ocr_engine))
+            step_filter, output_path, compression, add_ocr_layer, ocr_engine,
+            match_page))
+
+    def _export_rows_for_inspect(self):
+        """The rows a PDF export would use (chosen page per branch, reading
+        order) — for the Inspect page-sizes plot (#228). Without the image
+        blobs: a thousand pages of them is hundreds of MB, and the plot only
+        shows the thumbnail of the page under the mouse."""
+        if not getattr(self, "db_path", None):
+            return []
+        from aglaia.workers.PDFprocessor import _select_export_rows
+        try:
+            with db_session(self.db_path) as conn:
+                return [{k: r[k] for k in r.keys() if k != "blob"}
+                        for r in _select_export_rows(conn, None)]
+        except Exception:
+            return []
+
+    def _export_blob_for_inspect(self, row) -> Optional[bytes]:
+        """One page's image bytes, for the Inspect tooltip thumbnail."""
+        try:
+            with db_session(self.db_path) as conn:
+                hit = conn.execute(
+                    "SELECT i.blob FROM nodes n JOIN images i ON i.id = n.image_id "
+                    "WHERE n.id = ?", (int(row["node_id"]),)).fetchone()
+            return bytes(hit[0]) if hit else None
+        except Exception:
+            return None
 
     def _run_pdf_maker(self, step_name: Optional[str], output_path: Path,
                        compression: str = "auto", add_ocr_layer: bool = False,
-                       ocr_engine: Optional[str] = None):
+                       ocr_engine: Optional[str] = None, match_page=None):
+        from aglaia.workers.page_geometry import ExcludeListError
         layer_error: Optional[OcrLayerError] = None
+        exclude_error: Optional[ExcludeListError] = None
         success = False
         try:
             with db_session(self.db_path) as conn:
@@ -2862,11 +2894,15 @@ class MainWindow(QMainWindow):
                     conn, output_path, step_name=step_name,
                     compression=compression,
                     add_ocr_layer=add_ocr_layer, engine=ocr_engine,
+                    match_page=match_page,
                 )
         except OcrLayerError as exc:
             # #149: the text layer could not be written — say so instead of
             # shipping a PDF that looks searchable and is not.
             layer_error = exc
+        except ExcludeListError as exc:
+            # The list parsed but names a page this export does not have.
+            exclude_error = exc
         finally:
             # Down before the send, which puts its own caption up. Nothing
             # repaints in between, so there is no flicker — and an exception
@@ -2886,6 +2922,12 @@ class MainWindow(QMainWindow):
                 self.status_label.setText(self.tr("PDF not saved: {err}").format(
                     err=str(layer_error)))
                 self.toast(self.tr("PDF export failed — OCR layer incomplete."), 6000)
+            elif exclude_error is not None:
+                self.status_label.setText(self.tr(
+                    "PDF not saved — exclude list: {err}").format(
+                        err=self._export_tab.exclude_error_text(exclude_error)))
+                self.toast(self.tr("PDF export failed — check the exclude list."),
+                           6000)
             else:
                 self.status_label.setText(self.tr("Failed to create PDF (no images)."))
                 self.toast(self.tr("PDF export failed."), 3000)
@@ -3077,6 +3119,7 @@ class MainWindow(QMainWindow):
     def _export_textpack(self):
         """OCR textpack for corpus (#148): source.pdf + text.md + raw OCR."""
         from aglaia.workers.PDFprocessor import OcrLayerError
+        from aglaia.workers.page_geometry import ExcludeListError
         from aglaia.workers.textpack_export import (
             TextpackError, default_name, write_textpack)
         try:
@@ -3099,8 +3142,9 @@ class MainWindow(QMainWindow):
             with db_session(self.db_path) as conn:
                 write_textpack(conn, output_path,
                                compression=self._export_tab.compression_hint(),
-                               engine=self._export_tab.selected_ocr_engine())
-        except (OcrLayerError, TextpackError) as e:
+                               engine=self._export_tab.selected_ocr_engine(),
+                               match_page=self._export_tab.match_page_options())
+        except (OcrLayerError, TextpackError, ExcludeListError) as e:
             error = str(e)
         except Exception as e:
             error = f"{type(e).__name__}: {e}"

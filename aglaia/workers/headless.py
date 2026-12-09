@@ -52,12 +52,14 @@ from aglaia.workers.ImportHelpers import (
     resolve_pdf_decisions,
 )
 from aglaia.workers.PDFprocessor import OcrLayerError, create_pdf_from_db
+from aglaia.workers.page_geometry import ExcludeListError
 from aglaia.workers.md_export import write_markdown
 from aglaia.workers.cli import (
     CliConfig,
     default_parent_dir,
     default_project_name,
     effective_workers,
+    match_page_from_params,
     resolve_pipeline_path,
 )
 from aglaia.storage.db import open_db
@@ -533,8 +535,9 @@ def _run_exports(
                         compression=task.profile or "auto",
                         add_ocr_layer=ocr_layer,
                         engine=ocr_engine,
+                        match_page=match_page_from_params(task.params),
                     )
-                except OcrLayerError as exc:
+                except (OcrLayerError, ExcludeListError) as exc:
                     print(f"  ! PDF export failed: {exc}", file=sys.stderr)
                     fail += 1
                     continue
@@ -559,8 +562,9 @@ def _run_exports(
                 try:
                     write_textpack(conn, out, compression=task.profile or "auto",
                                    engine=ocr_engine,
-                                   zlib_id=int(zlib) if zlib else None)
-                except (OcrLayerError, TextpackError) as exc:
+                                   zlib_id=int(zlib) if zlib else None,
+                                   match_page=match_page_from_params(task.params))
+                except (OcrLayerError, TextpackError, ExcludeListError) as exc:
                     print(f"  ! Textpack export failed: {exc}", file=sys.stderr)
                     fail += 1
                     continue

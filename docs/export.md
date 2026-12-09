@@ -66,6 +66,108 @@ Verification: `tests/workers/test_pdf_ocr_layer.py` reads the text with
 `get_text_bounded()` (clipped to the page box, like PyMuPDF and
 `pdftotext`). An unbounded read passes on text drawn off the page.
 
+### Match page size (#225)
+
+By default each PDF page is the size of its own image, so a book's page size
+jumps from page to page. **Match page size** (PDF card toggle, or
+`pdf:match=1` / `textpack:match=1` on the CLI) gives the book one page size
+(`aglaia/workers/page_geometry.py`):
+
+- `W` = the largest physical width, `H` = the largest physical height
+  (pixels / dpi), **taken independently** — they may come from two different
+  pages — over the pages **not excluded**.
+- Every non-excluded page gets a `W × H` MediaBox; its image is drawn at its
+  own physical size at an offset, through the `cm` matrix of the content
+  stream. **No pixel is added**: the image XObject is byte-identical to the
+  toggle-off export, so file size and image quality do not change.
+- **Exclude list** — pages that keep their own size and are drawn as before (a
+  plate, a fold-out). Written in the labels the GUI shows: the scan number
+  ("Scan 011" → `11`) plus the page letter of a split scan (`A`, `B`, case
+  ignored): `11a` is page A of scan 11, a bare `22` every page of scan 22,
+  `40b-45a` an inclusive range in reading order (from the first page the start
+  names to the last page the end names). Commas separate entries, spaces are
+  ignored. A syntax error disables Export in the GUI and stops the CLI; a
+  label that names no exported page fails the export (`ExcludeListError`)
+  rather than resize the page it meant to keep.
+- **Inspect** (#228) — the PDF card's *Inspect…* button plots every page's
+  width × height, marks the pages that set `W` and `H`, and toggles a page in
+  the exclude list on click (`page_geometry.page_points` / `matched_size` /
+  `toggle_page`, pure). The plot adds a page by appending its label and
+  removes only an entry that names that page alone; a page inside a typed
+  range (or a bare number covering a split scan) is refused with the entry
+  that covers it, so what the user typed is never rewritten.
+- **Errors** carry a code (`ExcludeListError.code`, `.params`): the GUI says
+  them in the user's language (`ExportTab.exclude_error_text`), the CLI prints
+  the English `str()`.
+- **Alignment** — vertical `auto | top | center | bottom` (default `auto`),
+  horizontal `left | center | right` (default `center`): plain alignment of
+  the image inside `W × H`. `auto` is the text-block heuristic
+  ([below](#auto-vertical-placement-226)).
+- **The OCR layer follows the image.** `inject_ocr_layer` maps the text boxes
+  onto the image's *placed* rect, read back from the page's `cm` before
+  `/Im0 Do` (`pdf_export.image_rect`), not onto the MediaBox. So it holds for
+  every path that builds a PDF — both builders, the textpack's `source.pdf`,
+  a send to a destination — and for excluded pages (rect = page).
+- Other consumers of OCR coordinates do not read PDF page coordinates: the
+  Markdown export works in the OCR page frame (image pixels), and the
+  textpack's raw Mistral output is in the frame of the image sent to Mistral.
+  Neither changes with this option — but a tool that maps the textpack's raw
+  Mistral blocks onto `source.pdf` pages by the MediaBox would be off by the
+  offset when it is on.
+
+#### Auto vertical placement (#226)
+
+`valign=auto` lines the text blocks up from page to page
+(`aglaia/workers/page_auto_align.py`, pure: `plan_vertical_offsets(pages,
+page_h)`). A heuristic, not a measurement.
+
+- **Input per page**: the text box — the union of the OCR line boxes when an
+  OCR run exists (lines of fewer than two characters dropped; a Mistral page
+  with no block geometry does not count), else the image's ink (gray < 110,
+  2 × 2 opening against specks, 3 % border ignored) — and, when the page
+  detector cut the page out of a scan, where its text started in that scan
+  (`parent_crop_xywh` of the `PageDetector` ancestor node, at that node's
+  dpi).
+- **Classes**: *empty* (no box, or under 2 % of the page high), *full* (text
+  height ≥ 0.85 × the 75th percentile of text heights), then against the
+  local top reference: *chapter head* (starts more than max(10 % of that
+  height, 3 tol) below it), *short* (starts within 3 tol of it), *unknown*.
+  Classification runs in the scan frame when most pages know their origin —
+  a page cut tight to its text starts at its image top whatever it looked
+  like on paper — else in the image frame.
+- **Top reference**: the text tops of full + short pages as a
+  piecewise-constant series over reading order. Tolerance `tol` = max(4 pt,
+  1.2 % of the median page height ≈ 3 mm); an off value is an outlier and
+  keeps its run's offset; a new run starts only when 3 consecutive values
+  agree on a new level (the book moved). A first value that opens a run of
+  one joins the next run.
+- **Magnets**: full / short pages put their run's top on one output line `T`
+  (the median of where the run's top lands with the page centred). Chapter
+  heads put their bottom on the output bottom line when it is stable (60 % of
+  the full pages end within `tol` of the median), else keep the run's offset
+  plus the drop they had in the scan. Empty / unknown pages copy the next
+  decided page's offset, else the previous one's.
+- **No crop**: the gap is clamped to `[0, H − h]`; a page clamped by more
+  than 5 % of `H` is centred instead. Horizontal placement is the chosen
+  `halign`.
+- A summary goes to stderr: `[pdf_export] auto valign (classified in the
+  scan frame): 1 top run(s) [p1-278@12.2]; chapter=4 full=207 short=58
+  unknown=9; bottom unused; clamped 0, centred 1`.
+
+Limits. Placing by the scan position is not done: the crop jitters by a few
+mm between facing pages (measured 4 mm IQR on a real book, against 0.2 mm for
+image-frame tops). An image already as tall as the page cannot move (a
+chapter head in a page-sized image is centred, counted). `H` is the tallest
+page: one mis-cropped page as tall as two makes every page tall — exclude it.
+The ink fallback sees a page number or a running head as text.
+
+One options object, `page_geometry.MatchPageSize`, carries the choice from
+the PDF card (`ExportTab.match_page_options()`) or the export spec
+(`cli.match_page_from_params`) to `create_pdf_from_db(match_page=…)` and
+`write_textpack(match_page=…)`, which resolve it to a `Layout` for
+`build_native_pdf` / `build_bitonal_pdf`. A destination plugin never builds a
+PDF — it is handed the file these wrote — so a send gets the same pages.
+
 > JBIG2 ships only when the build env was synced with `--extra jbig2`
 > (it compiles the Rust crate). See [distribution.md](https://github.com/yb85/aglaia/blob/main/docs/distribution.md);
 > the encoder is credited in [../ABOUT.md](../ABOUT.md).
