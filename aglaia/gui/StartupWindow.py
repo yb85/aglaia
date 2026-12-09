@@ -26,6 +26,8 @@ Returns a `StartupChoice` describing what should happen next.
 
 from __future__ import annotations
 
+import logging
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
@@ -68,6 +70,48 @@ from aglaia.gui.colors import (
     COLOR_WARNING,
     active_palette_name,
 )
+
+
+_log = logging.getLogger(__name__)
+
+if sys.platform == "win32":
+    # Win32 message structures for the native size lock in
+    # StartupWindow.nativeEvent. Defined once: nativeEvent sees every
+    # Windows message, including every mouse move during a drag.
+    import ctypes
+    from ctypes import wintypes
+
+    _USER32 = ctypes.windll.user32
+
+    class _MSG(ctypes.Structure):
+        _fields_ = [
+            ("hwnd", wintypes.HWND),
+            ("message", wintypes.UINT),
+            ("wParam", wintypes.WPARAM),
+            ("lParam", wintypes.LPARAM),
+            ("time", wintypes.DWORD),
+            ("pt", wintypes.POINT),
+        ]
+
+    class _WINDOWPOS(ctypes.Structure):
+        _fields_ = [
+            ("hwnd", wintypes.HWND),
+            ("hwndInsertAfter", wintypes.HWND),
+            ("x", ctypes.c_int),
+            ("y", ctypes.c_int),
+            ("cx", ctypes.c_int),
+            ("cy", ctypes.c_int),
+            ("flags", wintypes.UINT),
+        ]
+
+    class _MINMAXINFO(ctypes.Structure):
+        _fields_ = [
+            ("ptReserved", wintypes.POINT),
+            ("ptMaxSize", wintypes.POINT),
+            ("ptMaxPosition", wintypes.POINT),
+            ("ptMinTrackSize", wintypes.POINT),
+            ("ptMaxTrackSize", wintypes.POINT),
+        ]
 
 
 SETTINGS_ORG = "aglaia"
@@ -601,7 +645,11 @@ class StartupWindow(QDialog):
 
         # Size the dialog to fit the recents grid + chrome, with the height
         # floored to fit the taller New-project page (see _window_size).
-        self.setFixedSize(*self._window_size())
+        self._fixed_w, self._fixed_h = self._window_size()
+        self.setFixedSize(self._fixed_w, self._fixed_h)
+        # State for the Win32 native size lock (see nativeEvent).
+        self._native_size: Optional[tuple[int, int]] = None
+        self._native_lock = True
 
         self._install_shortcuts()
         # Honour the ⌘N / ⌘O pre-navigation once the dialog is up.
@@ -609,6 +657,79 @@ class StartupWindow(QDialog):
             self._stack.setCurrentIndex(1)
         elif self._initial_action == "open":
             QTimer.singleShot(0, self._open_existing)
+
+    def showEvent(self, ev):
+        # Re-assert the fixed size on first show so the very first drag does
+        # not have to normalise the window.
+        super().showEvent(ev)
+        w = getattr(self, "_fixed_w", None)
+        h = getattr(self, "_fixed_h", None)
+        if w is not None and h is not None:
+            self.setFixedSize(w, h)
+        # Forget any cached native size; it is recaptured on the next move.
+        self._native_size = None
+
+    def nativeEvent(self, eventType, message):
+        """Windows: keep the native window size pinned during an interactive
+        move.
+
+        Qt's setFixedSize does not stop the OS from issuing SetWindowPos with a
+        different height while the title bar is dragged (measured: client
+        height oscillating 700 <-> 766, which is the flicker). Rewriting the
+        size in WM_WINDOWPOSCHANGING lets every move proceed but keeps cx/cy at
+        the fixed size, so only the position changes.
+        """
+        # These messages and the MSG layout are Win32-specific; on other
+        # platforms the native event type and its payload mean something else.
+        if sys.platform != "win32" or eventType != b"windows_generic_MSG":
+            return super().nativeEvent(eventType, message)
+        # A resize we initiated ourselves (`_on_remove_recent`) must go
+        # through, otherwise Qt's geometry and the HWND disagree.
+        if not getattr(self, "_native_lock", True):
+            return super().nativeEvent(eventType, message)
+        try:
+            msg = _MSG.from_address(int(message))
+            if msg.message == 0x02E0:  # WM_DPICHANGED
+                # Moving to a monitor with another DPI changes the physical
+                # size; the cached one is stale. Recapture on the next message.
+                self._native_size = None
+                return super().nativeEvent(eventType, message)
+            fixed = getattr(self, "_native_size", None)
+            if fixed is None:
+                r = wintypes.RECT()
+                _USER32.GetWindowRect(msg.hwnd, ctypes.byref(r))
+                fixed = (r.right - r.left, r.bottom - r.top)
+                self._native_size = fixed
+            if msg.message == 0x0024:  # WM_GETMINMAXINFO
+                mi = _MINMAXINFO.from_address(int(msg.lParam))
+                mi.ptMinTrackSize.x, mi.ptMinTrackSize.y = fixed
+                mi.ptMaxTrackSize.x, mi.ptMaxTrackSize.y = fixed
+                return True, 0
+            if msg.message == 0x0046:  # WM_WINDOWPOSCHANGING
+                wp = _WINDOWPOS.from_address(int(msg.lParam))
+                wp.cx, wp.cy = fixed
+        except (AttributeError, TypeError, ValueError):
+            # Never let the native hook take Qt's event loop down; falling
+            # back to the default handling below is harmless.
+            _log.debug("native window size lock skipped", exc_info=True)
+        return super().nativeEvent(eventType, message)
+
+    def sizeHint(self):
+        # Lock the layout's preferred size to the fixed window size, so the
+        # first drag cannot make Qt request a taller window (the content
+        # layout otherwise hinted 766px, which the OS applied once).
+        w = getattr(self, "_fixed_w", None)
+        h = getattr(self, "_fixed_h", None)
+        if w is None or h is None:
+            return super().sizeHint()
+        return QSize(w, h)
+
+    def minimumSizeHint(self):
+        w = getattr(self, "_fixed_w", None)
+        h = getattr(self, "_fixed_h", None)
+        if w is None or h is None:
+            return super().minimumSizeHint()
+        return QSize(w, h)
 
     def _install_shortcuts(self) -> None:
         """⌘Q quit · ⌘N new project · ⌘O open project — so the launcher
@@ -1028,7 +1149,14 @@ class StartupWindow(QDialog):
         # accepts the change.
         self.setMinimumSize(0, 0)
         self.setMaximumSize(16777215, 16777215)
-        self.setFixedSize(*self._window_size())
+        self._fixed_w, self._fixed_h = self._window_size()
+        # Let this resize through the native hook, then make it recapture.
+        self._native_lock = False
+        try:
+            self.setFixedSize(self._fixed_w, self._fixed_h)
+        finally:
+            self._native_lock = True
+            self._native_size = None
 
     def _open_recent(self, path: str) -> None:
         from aglaia.storage import (
@@ -1178,3 +1306,4 @@ class StartupWindow(QDialog):
 
     def choice(self) -> Optional[StartupChoice]:
         return self._choice
+
