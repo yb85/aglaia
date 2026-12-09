@@ -23,12 +23,12 @@ not at runtime, never. A plugin that needs a library Aglaïa does not ship is a
 PR against the host, not a `pip install` the installer runs on the user's
 behalf. That one rule removes the entire supply-chain surface.
 
-Signature verification of `index.json` is designed (`docs/plugin-store.md` §3)
-and not implemented: it needs an offline signing key and a release step. Until
-then the index is fetched over HTTPS and each file is checked against its
-hash, and `IndexResult.signed` is False so the UI can say which guarantee the
-user is actually getting. That is a smaller promise honestly labelled, rather
-than a bigger one quietly unmet.
+The index is signed (`index.json.minisig`, docs/plugin-store.md §3) with an
+offline minisign key whose public half is `INDEX_PUBLIC_KEY` below. An index
+whose signature does not verify is refused outright — never shown, never
+cached — and the last copy that DID verify is used instead, with the reason
+in `IndexResult.error`. Each downloaded file is then checked against the
+hash the signed index gives for it.
 """
 
 from __future__ import annotations
@@ -52,6 +52,14 @@ REGISTRY_REPO = "yb85/aglaia-plugins"
 REGISTRY_BRANCH = "main"
 REGISTRY_RAW = f"https://raw.githubusercontent.com/{REGISTRY_REPO}/{REGISTRY_BRANCH}"
 REGISTRY_WEB = f"https://github.com/{REGISTRY_REPO}"
+
+#: The minisign public key the plugin index must be signed with (the `.pub`
+#: file's base64 line, key id A139FDE8B178D01C). Compiled in on purpose: a key
+#: fetched next to the index would be replaced along with it. The secret half
+#: stays offline with the maintainer. Empty would mean "signing not set up":
+#: the index accepted on HTTPS + per-file hashes, `IndexResult.signed` False.
+#: Rotating it means shipping a new app.
+INDEX_PUBLIC_KEY = "RWQc0Hix6P05oW+V7bZ8L/v4klJktoi8QrGQzBe3WctciGhufX4kwlGi"
 
 #: Archive limits, checked before extraction. A plugin is a few small text
 #: files; anything else is either a mistake or a zip bomb.
@@ -121,7 +129,8 @@ class IndexResult:
     entries: list[RegistryEntry] = field(default_factory=list)
     revoked: list[dict] = field(default_factory=list)
     error: str = ""
-    #: False until index signing exists. The UI says which guarantee applies.
+    #: True when the index verified against `INDEX_PUBLIC_KEY`. The UI says
+    #: which guarantee applies.
     signed: bool = False
 
     def get(self, slug: str) -> Optional[RegistryEntry]:
@@ -172,6 +181,20 @@ def _cache_path() -> Path:
     return app_data_dir() / "plugins" / "index-cache.json"
 
 
+def _sig_cache_path() -> Path:
+    return app_data_dir() / "plugins" / "index-cache.json.minisig"
+
+
+def _signature_problem(raw: str, sig: str) -> str:
+    """Why `sig` does not vouch for `raw` under `INDEX_PUBLIC_KEY`, or ""."""
+    from .minisign import SignatureError, verify
+    try:
+        verify(raw.encode("utf-8"), sig, INDEX_PUBLIC_KEY)
+    except SignatureError as e:
+        return str(e)
+    return ""
+
+
 def fetch_index(*, timeout: float = 20.0,
                 use_cache_on_error: bool = True) -> IndexResult:
     """Read `index.json` from the registry, falling back to the last copy.
@@ -179,41 +202,61 @@ def fetch_index(*, timeout: float = 20.0,
     A network failure must not empty the list a user is looking at — they may
     be offline and still want to see what is installed and what was available
     yesterday. The error travels with the result rather than replacing it."""
-    import httpx
-    raw = None
-    err = ""
-    # A SHORT connect timeout, separate from the read timeout. A host that
-    # resolves to several addresses is tried one at a time, and a route that
-    # black-holes costs the full connect timeout before the next is tried —
-    # so a generous single timeout turns "one dead address" into half a minute
-    # of apparent hang. Six seconds is far more than a reachable host needs
-    # and far less than a dead one takes to admit it.
-    for ipv4_first in (True, False):
-        try:
-            with _client(timeout, ipv4_first=ipv4_first) as c:
-                r = c.get(f"{REGISTRY_RAW}/index.json")
-            if r.status_code >= 400:
-                err = f"the registry answered {r.status_code}"
-            else:
-                raw = r.text
-            break
-        except Exception as e:  # noqa: BLE001
-            err = f"cannot reach the registry — {type(e).__name__}"
-            # IPv4-only failed; the machine may genuinely be IPv6-only.
-            continue
+
+    def _get(name: str) -> tuple[Optional[str], str]:
+        # A SHORT connect timeout, separate from the read timeout. A host
+        # that resolves to several addresses is tried one at a time, and a
+        # route that black-holes costs the full connect timeout before the
+        # next is tried — so a generous single timeout turns "one dead
+        # address" into half a minute of apparent hang.
+        e_msg = ""
+        for ipv4_first in (True, False):
+            try:
+                with _client(timeout, ipv4_first=ipv4_first) as c:
+                    r = c.get(f"{REGISTRY_RAW}/{name}")
+                if r.status_code >= 400:
+                    return None, f"the registry answered {r.status_code} for {name}"
+                return r.text, ""
+            except Exception as e:  # noqa: BLE001
+                e_msg = f"cannot reach the registry — {type(e).__name__}"
+                # IPv4-only failed; the machine may genuinely be IPv6-only.
+                continue
+        return None, e_msg
+
+    signing = bool(INDEX_PUBLIC_KEY)
+    raw, err = _get("index.json")
+    sig: Optional[str] = None
+    if raw is not None and signing:
+        sig, sig_err = _get("index.json.minisig")
+        why = _signature_problem(raw, sig) if sig is not None else sig_err
+        if why:
+            # Refused outright: not shown, not cached. A mismatch is also
+            # what a merge looks like until the maintainer signs it, so the
+            # last verified copy is the right thing to fall back to.
+            raw, sig, err = None, None, f"the index signature was refused: {why}"
 
     if raw is not None:
         try:
             _cache_path().parent.mkdir(parents=True, exist_ok=True)
             _cache_path().write_text(raw, encoding="utf-8")
+            if sig is not None:
+                _sig_cache_path().write_text(sig, encoding="utf-8")
         except OSError:
             pass
     elif use_cache_on_error and _cache_path().is_file():
         try:
-            raw = _cache_path().read_text(encoding="utf-8")
-            err = f"{err} — showing the last copy"
+            cached = _cache_path().read_text(encoding="utf-8")
+            cached_sig = (_sig_cache_path().read_text(encoding="utf-8")
+                          if _sig_cache_path().is_file() else None)
         except OSError:
-            pass
+            cached, cached_sig = None, None
+        # The cache is re-verified, so a copy written before signing existed,
+        # or tampered with on disk, is not trusted either.
+        if cached is not None and (not signing or (
+                cached_sig is not None
+                and not _signature_problem(cached, cached_sig))):
+            raw, sig = cached, cached_sig
+            err = f"{err} — showing the last copy"
 
     if raw is None:
         return IndexResult(error=err or "no index")
@@ -223,7 +266,8 @@ def fetch_index(*, timeout: float = 20.0,
     except json.JSONDecodeError as e:
         return IndexResult(error=f"the index is not valid JSON: {e}")
 
-    out = IndexResult(error=err, revoked=list(data.get("revoked") or []))
+    out = IndexResult(error=err, revoked=list(data.get("revoked") or []),
+                      signed=signing)
     for item in data.get("plugins") or []:
         kind = str(item.get("kind") or "")
         slug = str(item.get("slug") or "")

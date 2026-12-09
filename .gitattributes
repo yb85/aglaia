@@ -1,0 +1,2 @@
+# Signed fixtures: the bytes are what the signature covers — no EOL conversion.
+tests/fixtures/minisign/** -text

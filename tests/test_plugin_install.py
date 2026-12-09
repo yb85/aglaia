@@ -318,6 +318,8 @@ def test_list_installed_reports_a_broken_manifest_rather_than_hiding_it(
 
 def test_the_index_falls_back_to_its_cache_when_the_network_is_gone(
         reg, monkeypatch):
+    # The unsigned path; the signed fallback is in test_plugin_index_signature.
+    monkeypatch.setattr(reg, "INDEX_PUBLIC_KEY", "")
     cache = reg._cache_path()
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps({"plugins": [
