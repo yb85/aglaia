@@ -286,6 +286,16 @@ the **Reprocess** button lights up, and is dimmed while auto-process is on
 because there would be nothing for it to do. **Clear override** drops this
 layout's stored values and restores the automatic result.
 
+Any other edit — a deskew, a quad, an erase region, the dewarp sliders, a
+per-page step toggle — reruns only its **page-branch**, and only from the
+**edited step** (#211): every node is persisted, so `reprocess_branch` resumes
+from the edited node's parent (`from_step`, the edited node's `step_idx`) and
+drops just the nodes below it. A dewarp override no longer reruns DPI fix,
+binarize, deskew and keystone. With several edits pending (auto-process off)
+the rerun starts at the earliest edited step of the branch; an edit on another
+branch, at or above the split, or with no stored parent resumes from the split
+point. The output is the same as a rerun from the split point.
+
 Manual tuning **survives a force rerun**: the pages come back as they were
 corrected. The Force-rerun dialog therefore offers three ways out — *Cancel*,
 *Reprocess all*, and *Reprocess all and clear manual overrides* (in the danger

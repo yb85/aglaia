@@ -107,3 +107,82 @@ def test_reprocess_branch_falls_back_when_unsplit(db_path):
     except Exception:
         pass  # fallback path hits chain.enqueue which the mock lacks — fine
     assert chain.calls == []  # never took the branch-resume path
+
+
+# --- #211: resume from the edited step, not the split anchor ---------------
+
+def _node(conn, scan_id, label, step):
+    return conn.execute(
+        "SELECT id, step_idx, image_id FROM nodes WHERE scan_id = ? "
+        "AND branch_label = ? AND step_idx = ?", (scan_id, label, step)).fetchone()
+
+
+def _open(db_path):
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def test_dewarp_edit_resumes_from_the_dewarp_parent(db_path):
+    """A dewarp override (node step 8) reruns the dewarp and what follows,
+    not DPI fix, binarize, deskew and keystone."""
+    conn = _open(db_path)
+    dewarp = conn.execute(
+        "SELECT step_idx FROM nodes WHERE scan_id = 1 AND branch_label = 'A' "
+        "AND processor_name = 'PageDewarper'").fetchone()["step_idx"]
+    parent = _node(conn, 1, "A", dewarp - 1)
+    kept = sorted(r["id"] for r in conn.execute(
+        "SELECT id FROM nodes WHERE scan_id = 1 AND branch_label = 'A' "
+        "AND step_idx < ?", (dewarp,)))
+    b_before = _ids(conn, 1, "B")
+    conn.close()
+
+    chain = _MockChain()
+    assert reprocess_branch(db_path=db_path, pipeline_version_id=1, chain=chain,
+                            scan_id=1, branch_label="A", from_step=dewarp) == 1
+
+    call = chain.calls[0]
+    assert call["node_id"] == parent["id"]
+    # start_idx = the parent's step_idx: the first processor run is the one
+    # that produced the edited node.
+    assert call["start_idx"] == dewarp - 1
+    assert call["branch_path"] == "A"
+    conn = _open(db_path)
+    assert _ids(conn, 1, "A") == kept          # steps above the edit survive
+    assert _ids(conn, 1, "B") == b_before      # sibling page untouched
+    # the dropped nodes' images are gone unless something else holds them
+    for r in conn.execute("SELECT image_id FROM nodes WHERE scan_id = 1 "
+                          "AND branch_label = 'A'"):
+        assert conn.execute("SELECT 1 FROM images WHERE id = ?",
+                            (r["image_id"],)).fetchone()
+    conn.close()
+
+
+@pytest.mark.parametrize("step", [None, 0, 3, 4])
+def test_edit_at_or_above_the_split_resumes_from_the_anchor(db_path, step):
+    """No step, a trunk step, the split step itself, or the first step after
+    it (whose parent IS the anchor) all resume from the split point."""
+    conn = _open(db_path)
+    anchor = conn.execute(
+        "SELECT id, step_idx FROM nodes WHERE scan_id = 1 AND branch_label = 'A' "
+        "ORDER BY step_idx ASC LIMIT 1").fetchone()
+    conn.close()
+    chain = _MockChain()
+    reprocess_branch(db_path=db_path, pipeline_version_id=1, chain=chain,
+                     scan_id=1, branch_label="A", from_step=step)
+    assert chain.calls[0]["node_id"] == anchor["id"]
+    assert chain.calls[0]["start_idx"] == anchor["step_idx"]
+
+
+def test_missing_parent_falls_back_to_the_anchor(db_path):
+    """A step the branch has no parent node for resumes from the split point
+    rather than guessing."""
+    conn = _open(db_path)
+    anchor = conn.execute(
+        "SELECT id FROM nodes WHERE scan_id = 1 AND branch_label = 'A' "
+        "ORDER BY step_idx ASC LIMIT 1").fetchone()
+    conn.close()
+    chain = _MockChain()
+    reprocess_branch(db_path=db_path, pipeline_version_id=1, chain=chain,
+                     scan_id=1, branch_label="A", from_step=99)
+    assert chain.calls[0]["node_id"] == anchor["id"]

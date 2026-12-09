@@ -375,6 +375,8 @@ class DebugViewerWidget(QWidget):
         #: the rerun is unavailable.
         self._reprocess_cb = reprocess_cb
         self._row_keys: list[tuple] = []
+        # Node `step_idx` per strip row: where a branch rerun starts (#211).
+        self._row_steps: list[int | None] = []
         self._overlay_geom: list[dict] = []
         self._pending_edit: dict = {}
         self._current_geom: dict = {}
@@ -659,6 +661,7 @@ class DebugViewerWidget(QWidget):
             chain = _walk_chain(conn, self.leaf_node_id)
             images: list[dict] = []
             keys: list[tuple] = []
+            steps: list[int | None] = []
             for node in chain:
                 if node.get("processor_name") is None:
                     continue
@@ -669,7 +672,10 @@ class DebugViewerWidget(QWidget):
                 keys.extend([(node.get("scan_id"),
                               str(node.get("branch_label") or ""),
                               node.get("processor_name") or "")] * len(rendered))
+                sidx = node.get("step_idx")
+                steps.extend([None if sidx is None else int(sidx)] * len(rendered))
             self._row_keys = keys
+            self._row_steps = steps
         finally:
             conn.close()
 
@@ -970,6 +976,27 @@ class DebugViewerWidget(QWidget):
         self._overlay_job.start()
 
     # ── manual tuning (M9 #97) ────────────────────────────────────
+    def _mark_pending(self, scan_id: int, branch_path: str,
+                      row: int | None = None) -> None:
+        """Record an edit waiting for a rerun.
+
+        Edits pile up until the rerun (auto-process off), so the rerun must
+        start at the EARLIEST edited step of the branch: keep the minimum
+        `step_idx` over the pending edits (#211). An edit with no known step,
+        or one on another branch, resumes from the split point."""
+        steps = getattr(self, "_row_steps", None) or []
+        step = (steps[row]
+                if row is not None and 0 <= row < len(steps) else None)
+        prev = getattr(self, "_pending_edit", None) or {}
+        if prev and (prev.get("scan_id"), prev.get("branch_path")) != (
+                int(scan_id), str(branch_path)):
+            step = None
+        elif prev:
+            old = prev.get("step_idx")
+            step = None if old is None or step is None else min(old, step)
+        self._pending_edit = {"scan_id": int(scan_id),
+                              "branch_path": str(branch_path), "step_idx": step}
+
     def _row_key(self, row: int):
         """``(scan_id, branch_path, processor)`` for a strip row, or None."""
         if 0 <= row < len(self._row_keys):
@@ -1341,8 +1368,7 @@ class DebugViewerWidget(QWidget):
             return
         self._manual_note.setText(
             self.tr("manual: {fields}").format(fields=field))
-        self._pending_edit = {"scan_id": int(key[0]),
-                              "branch_path": key[1] or ""}
+        self._mark_pending(int(key[0]), key[1] or "", row)
         self._reprocess_if_auto()
 
     def _store(self, fields: dict) -> None:
@@ -1369,7 +1395,7 @@ class DebugViewerWidget(QWidget):
         self._manual_note.setText(
             self.tr("manual: {fields}").format(fields=", ".join(mine))
             if mine else "")
-        self._pending_edit = {"scan_id": int(key[0]), "branch_path": key[1]}
+        self._mark_pending(int(key[0]), key[1], row)
         self._sync_run_controls()
         self._reprocess_if_auto()
 
@@ -1422,8 +1448,7 @@ class DebugViewerWidget(QWidget):
                 conn.commit()
         except Exception:
             return
-        self._pending_edit = {"scan_id": int(key[0]),
-                              "branch_path": "" if had_layouts else key[1]}
+        self._mark_pending(int(key[0]), "" if had_layouts else key[1], row)
         self._configure_editor(row)
         self._reprocess_if_auto()
 
@@ -1454,7 +1479,8 @@ class DebugViewerWidget(QWidget):
             return
         self._set_busy(True)
         try:
-            self._reprocess_cb(pending["scan_id"], pending["branch_path"])
+            self._reprocess_cb(pending["scan_id"], pending["branch_path"],
+                               pending.get("step_idx"))
         except Exception as e:
             self._set_busy(False)
             self._overlay_note.setText(

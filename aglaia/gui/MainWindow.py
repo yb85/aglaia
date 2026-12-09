@@ -1168,7 +1168,8 @@ class MainWindow(QMainWindow):
                 tabs.pop(old_id, None)
                 tabs[new_id] = viewer
 
-    def _reprocess_for_editor(self, scan_id: int, branch_path: str) -> None:
+    def _reprocess_for_editor(self, scan_id: int, branch_path: str,
+                              from_step: int | None = None) -> None:
         # The editor just wrote an override; the views' memoised marks are now
         # a step behind.
         self.invalidate_manual_fields(int(scan_id))
@@ -1177,7 +1178,8 @@ class MainWindow(QMainWindow):
         Same fallback ladder as `set_step_disabled`: the branch rerun resumes
         from the split point, and a scan that isn't split (or a missing branch
         callback) falls back to the whole-scan rerun rather than silently
-        doing nothing."""
+        doing nothing. ``from_step`` is the edited node's ``step_idx``: the
+        branch rerun starts there instead of at the split point (#211)."""
         # An empty branch_path means the SPLIT itself changed — the layout set
         # was edited (#118), so which branches exist is what is being decided.
         # Resuming from a split point would rerun children about to be
@@ -1191,7 +1193,7 @@ class MainWindow(QMainWindow):
         cb = self._reprocess_branch_callback
         if cb is not None:
             try:
-                cb(int(scan_id), str(branch_path))
+                cb(int(scan_id), str(branch_path), from_step)
                 return
             except Exception:
                 pass
@@ -4980,14 +4982,15 @@ class MainWindow(QMainWindow):
         # Drop the memoised disable map for this scan (see cell_disable_states).
         self.__dict__.get("_cell_disable_cache", {}).pop(int(scan_id), None)
         self.step_disabled_changed.emit(int(scan_id), bp, int(sidx), bool(disabled))
-        # Rerun only the toggled page-branch (its sibling pages are unaffected).
-        # `bp` is the branch path; reprocess_branch falls back to a whole-scan
-        # rerun when the scan isn't split. If no branch callback is wired, fall
-        # back to the scan-level reprocess.
+        # Rerun only the toggled page-branch (its sibling pages are unaffected),
+        # from the toggled step on (#211). `bp` is the branch path;
+        # reprocess_branch falls back to a whole-scan rerun when the scan isn't
+        # split. If no branch callback is wired, fall back to the scan-level
+        # reprocess.
         branch_cb = self._reprocess_branch_callback
         if branch_cb is not None:
             try:
-                branch_cb(int(scan_id), bp)
+                branch_cb(int(scan_id), bp, int(sidx))
                 return
             except Exception:
                 pass
