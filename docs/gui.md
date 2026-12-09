@@ -317,7 +317,7 @@ GUI thread. Without a context object the timer belongs to the worker thread,
 which has no Qt event loop, and never fires. The window then kept the stopped
 chain's queue, and every capture after an Apply was lost, while card reprocess
 (which goes through the live chain) still worked (#204). Any `singleShot` from a
-`threading.Thread` target in `app.py` must pass a context —
+`threading.Thread` / `BackgroundPrep.spawn` target in `app.py` must pass a context —
 `tests/gui/test_thread_singleshot.py` enforces it.
 
 When the chain goes idle, `_reconcile_progress_if_idle` forces the bar to 100 %
@@ -326,6 +326,14 @@ is also how a run that genuinely lost work reports itself complete, so it now
 calls `_report_scans_left_unprocessed`: active scans with no live `branches`
 row are named in the Log tab and counted in a toast. One reprocess lost 35 of
 121 scans and said 100 %; the hole only surfaced at export.
+
+"Idle" must mean *done*, not *not started*: Reprocess all, Fix input DPI,
+Apply pipeline, a card's ↻, imports and the open-time catch-up all prepare
+their work on a thread (`BackgroundPrep` in `app.py`) before anything is
+queued, and the idle predicate stays false while one runs. Without that the
+wipe of a large project idled the chain long enough for the bar to snap to
+100 % and then count the real pages on top (169/154, #230). As a second guard,
+a real `branch_ready` after a forced 100 % drops the padding and counts again.
 
 The slider ranges are chosen for manual tuning, not for the solver's freedom:
 curl is clamped at ±0.5 internally but a page past ±0.35 is already extreme,

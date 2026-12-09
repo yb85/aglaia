@@ -458,12 +458,23 @@ class PipelineProgressBar(QWidget):
             self._done_t = time.monotonic()
         self.update()
 
+    #: `force_complete` pads done with ids at or below this (#230).
+    _SENTINEL_BASE = -1_000_000
+
     def mark_done(self, scan_id: Optional[int]):
         if scan_id is None:
             return
         sid = int(scan_id)
         if sid in self._done_snaps:
             return  # dedup — same branch may emit branch_ready twice
+        # A real completion after `force_complete` padded the bar: the chain
+        # was idle, not done — e.g. Reprocess all while its wipe ran (#230).
+        # The padding was wrong, so drop it and count real pages again;
+        # otherwise they stack on top of it (169/154).
+        sentinels = {s for s in self._done_snaps if s <= self._SENTINEL_BASE}
+        if sentinels:
+            self._done_snaps -= sentinels
+            self._done_t = None
         self._done_snaps.add(sid)
         self._stamp_start_if_needed()
         self._done_times.append(time.monotonic())
@@ -500,7 +511,7 @@ class PipelineProgressBar(QWidget):
         if pad > 0:
             # Sentinels well clear of real scan_ids (positive) and mark_tick's
             # small negatives, so dedup/ratio keep working.
-            base = -1_000_000
+            base = self._SENTINEL_BASE
             for k in range(pad):
                 self._done_snaps.add(base - k)
         if self._done_t is None:

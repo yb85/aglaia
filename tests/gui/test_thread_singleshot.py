@@ -66,12 +66,19 @@ def test_contextless_singleshot_from_a_thread_is_lost(qapp):
 
 
 def _thread_targets(tree: ast.AST) -> set[str]:
+    """Functions app.py runs on a worker thread: `Thread(target=f)` and
+    `prep.spawn(f, …)` (BackgroundPrep, #230)."""
     names = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "Thread":
+        if not isinstance(node, ast.Call):
+            continue
+        attr = getattr(node.func, "attr", "")
+        if attr == "Thread":
             for kw in node.keywords:
                 if kw.arg == "target" and isinstance(kw.value, ast.Name):
                     names.add(kw.value.id)
+        elif attr == "spawn" and node.args and isinstance(node.args[0], ast.Name):
+            names.add(node.args[0].id)
     return names
 
 
