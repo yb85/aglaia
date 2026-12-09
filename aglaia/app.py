@@ -518,12 +518,42 @@ def _choice_for_open_path(project_file: Path) -> "StartupChoice":
     )
 
 
+class BackgroundPrep:
+    """Threads that prepare chain work (wipe + re-enqueue, import) before any
+    item reaches a queue. While one runs the chain looks idle, and the GUI's
+    idle watchdog would snap the progress bar to 100 % (#230) — so the idle
+    predicate asks `busy()` too."""
+
+    def __init__(self) -> None:
+        import threading
+        self._lock = threading.Lock()
+        self._n = 0
+
+    def busy(self) -> bool:
+        with self._lock:
+            return self._n > 0
+
+    def spawn(self, target, *, name: str, kwargs: dict | None = None):
+        import threading
+        with self._lock:
+            self._n += 1
+
+        def _run():
+            try:
+                target(**(kwargs or {}))
+            finally:
+                with self._lock:
+                    self._n -= 1
+        t = threading.Thread(target=_run, daemon=True, name=name)
+        t.start()
+        return t
+
+
 def _bootstrap_with_choice(app, choice, cfg: CliConfig) -> int:
     """Run the regular GUI launch using a pre-built StartupChoice.
 
     Mirrors the legacy `main()` flow but skips the StartupWindow.
     """
-    import threading as _threading
     from PySide6.QtCore import Qt, QTimer
     from PySide6.QtGui import QColor, QFont, QPixmap
     from PySide6.QtWidgets import QSplashScreen
@@ -684,6 +714,7 @@ def _bootstrap_with_choice(app, choice, cfg: CliConfig) -> int:
             f"{e}\n\nMissing: {', '.join(e.processors)}")
         return 1
     chain.start()
+    prep = BackgroundPrep()
     state = {"chain": chain, "log_queue": log_queue,
              "pipeline_version_id": pipeline_version_id, "args": args}
 
@@ -734,8 +765,7 @@ def _bootstrap_with_choice(app, choice, cfg: CliConfig) -> int:
                                        pipeline_version_id=new_pvid,
                                        chain=new_chain)
 
-        _threading.Thread(target=_worker, daemon=True,
-                          name="ApplyPipeline").start()
+        prep.spawn(_worker, name="ApplyPipeline")
 
     def force_reprocess_callback():
         """Reprocess every active scan against the current chain. Wipes
@@ -753,8 +783,7 @@ def _bootstrap_with_choice(app, choice, cfg: CliConfig) -> int:
                 )
             except Exception as e:
                 print(f"force rerun: {e}", file=sys.stderr)
-        _threading.Thread(target=_worker, daemon=True,
-                          name="ForceRerun").start()
+        prep.spawn(_worker, name="ForceRerun")
 
     def reprocess_scans_callback(scan_ids):
         """Reprocess only the given scans (Fix-input-DPI). Same wipe-and-
@@ -771,8 +800,7 @@ def _bootstrap_with_choice(app, choice, cfg: CliConfig) -> int:
                 )
             except Exception as e:
                 print(f"reprocess scans: {e}", file=sys.stderr)
-        _threading.Thread(target=_worker, daemon=True,
-                          name="ReprocessSnaps").start()
+        prep.spawn(_worker, name="ReprocessSnaps")
 
     def reprocess_branch_callback(scan_id, branch_label):
         """Reprocess ONE page-branch of a scan (per-page step toggle). Reruns
@@ -791,12 +819,13 @@ def _bootstrap_with_choice(app, choice, cfg: CliConfig) -> int:
                 )
             except Exception as e:
                 print(f"reprocess branch: {e}", file=sys.stderr)
-        _threading.Thread(target=_worker, daemon=True,
-                          name="ReprocessBranch").start()
+        prep.spawn(_worker, name="ReprocessBranch")
 
     def is_pipeline_idle_callback() -> bool:
         """True when the current chain has no work in flight or queued — lets
         the GUI reconcile a progress bar stuck below 100%."""
+        if prep.busy():
+            return False    # work still being prepared, not yet queued (#230)
         ch = state.get("chain")
         try:
             return ch.is_idle() if ch is not None else True
@@ -868,23 +897,23 @@ def _bootstrap_with_choice(app, choice, cfg: CliConfig) -> int:
         pass  # skip auto-ingest; user will retrigger after downloading.
     elif choice.mode == StartupWindow.MODE_PDF and choice.input_files:
         render_dpi = float(args.input_dpi) if args.input_dpi else 200.0
-        _threading.Thread(
-            target=enqueue_pdf_files,
+        prep.spawn(
+            enqueue_pdf_files,
             kwargs=dict(db_path=str(db_path), pipeline_version_id=pipeline_version_id,
                         slug=slug, chain=chain, pdf_paths=choice.input_files,
                         render_dpi=render_dpi,
                         pdf_dpi=getattr(choice, "pdf_dpi", None) or None,
                         auto_dpi=bool(getattr(choice, "pdf_dpi_auto", False)),
                         log_queue=log_queue),
-            daemon=True, name="ImportPDF").start()
+            name="ImportPDF")
     elif choice.mode == StartupWindow.MODE_IMAGES and choice.input_files:
         import_dpi = float(args.input_dpi) if args.input_dpi else 120.0
-        _threading.Thread(
-            target=enqueue_image_files,
+        prep.spawn(
+            enqueue_image_files,
             kwargs=dict(db_path=str(db_path), pipeline_version_id=pipeline_version_id,
                         slug=slug, chain=chain, image_paths=choice.input_files,
                         default_dpi=import_dpi, log_queue=log_queue),
-            daemon=True, name="ImportImages").start()
+            name="ImportImages")
     elif choice.mode == StartupWindow.MODE_OPEN:
         # Reopen: surface scans whose pipeline objective is missing
         # (or all when --force-proc). Runs off the GUI thread because
@@ -903,8 +932,7 @@ def _bootstrap_with_choice(app, choice, cfg: CliConfig) -> int:
                 kind = "Force rerun" if cfg.force_proc else "Catch-up"
                 QTimer.singleShot(0, window, lambda: window.toast(
                     f"{kind}: reprocessing {n} scan(s)…"))
-        _threading.Thread(target=_catchup, daemon=True,
-                          name="Catchup").start()
+        prep.spawn(_catchup, name="Catchup")
 
     # ── CLI-driven OCR + export hooks (GUI mode) ────────────────
     if cfg.do_ocr or cfg.exports:

@@ -105,3 +105,21 @@ def test_new_ocr_run_restarts_from_zero(_qapp):
     bar.mark_tick()
     bar.mark_tick()
     assert bar._done_count() == 2
+
+
+def test_real_completion_after_force_complete_does_not_pass_total(_qapp):
+    """#230: Reprocess all — the chain idles while the wipe runs, the watchdog
+    pads the bar to 100 %, then real pages finish. Was 169/154."""
+    bar = PipelineProgressBar()
+    bar.reset()
+    bar.set_imported(154)
+    bar.force_complete()
+    assert bar.is_finished()
+    for sid in range(15):
+        bar.mark_done(sid)
+    assert bar._done_count() == 15        # the padding was wrong: real count
+    assert "15/154" in bar._build_label()
+    assert not bar.is_finished()          # running again, not frozen at 0 s
+    for sid in range(15, 154):
+        bar.mark_done(sid)
+    assert bar._done_count() == 154 and bar.is_finished()
