@@ -345,13 +345,32 @@ def create_pdf_from_db(
                                 reason=f"no completed OCR run"
                                        f"{' for ' + engine if engine else ''} "
                                        f"matches the exported pages")
-        stats = inject_ocr_layer(output_path, ocr)
+        page_rows = [rows[i] for i in kept]
+        stats = inject_ocr_layer(output_path, ocr,
+                                 page_image=lambda i: _gray_of(page_rows[i]))
         if stats["written"] < stats["expected"]:
             output_path.unlink(missing_ok=True)
             raise OcrLayerError(stats["expected"], stats["written"],
                                 stats["missing"],
                                 labels=_page_labels(rows, kept, stats["missing"]))
     return ok
+
+
+def _gray_of(row):
+    """A row's image as a grey numpy array, for measuring OCR lines (#238).
+    Only Mistral pages use it; the decode is skipped when the row carries no
+    blob."""
+    import io
+
+    import numpy as np
+    from PIL import Image
+    try:
+        blob = row["blob"]
+    except (IndexError, KeyError):
+        return None
+    if not blob:
+        return None
+    return np.asarray(Image.open(io.BytesIO(bytes(blob))).convert("L"))
 
 
 def create_pdf_from_images(image_dir, output_path) -> bool:
