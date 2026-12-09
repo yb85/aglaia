@@ -14,6 +14,10 @@ readme = "README.md"
 license = { file = "LICENSE" }   # PolyForm Shield License 1.0.0 (source-available, no-compete)
 requires-python = ">=3.12, <3.13"
 dependencies = [
+    # Plugin-index signature check (minisign, Ed25519 — #129) runs in the
+    # headless `aglaia plugins` path too, so it cannot live in `gui`; the
+    # bridge receiver's TLS cert uses it as well.
+    "cryptography>=42.0",
     "doxapy>=0.9.4",
     # HTML→Markdown for VLM OCR engines that emit HTML (Surya). Pure Python, no
     # transitive deps; the engine falls back to a tag-strip if it's ever absent.
@@ -101,9 +105,8 @@ dependencies = [
 gui = [
     "pyside6-essentials>=6.7.0",
     "pyqtdarktheme>=2.1.0",
-    # aglaia-bridge receiver (#47): self-signed TLS cert for the QR-pinned
-    # LAN transfer, and a pure-Python QR encoder (no C deps, bundle-friendly).
-    "cryptography>=42.0",
+    # aglaia-bridge receiver (#47): a pure-Python QR encoder (no C deps,
+    # bundle-friendly); its TLS cert uses `cryptography`, a base dependency.
     "segno>=1.6.0",
 ]
 # Cross-platform offline voice control (Linux/Windows; macOS uses Apple

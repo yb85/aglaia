@@ -40,6 +40,7 @@ name = "aglaia"
 version = "0.1.0rc12"
 source = { editable = "." }
 dependencies = [
+    { name = "cryptography" },
     { name = "doxapy" },
     { name = "html2text" },
     { name = "httpx" },
@@ -77,7 +78,6 @@ dev = [
     { name = "reportlab" },
 ]
 gui = [
-    { name = "cryptography" },
     { name = "pyqtdarktheme" },
     { name = "pyside6-essentials" },
     { name = "segno" },
@@ -123,7 +123,7 @@ dev = [
 requires-dist = [
     { name = "aglaia-jbig2", marker = "extra == 'jbig2'", editable = "aglaia_jbig2" },
     { name = "bitwarden-keyring", marker = "extra == 'keyring-bitwarden'", specifier = ">=0.3.1" },
-    { name = "cryptography", marker = "extra == 'gui'", specifier = ">=42.0" },
+    { name = "cryptography", specifier = ">=42.0" },
     { name = "doxapy", specifier = ">=0.9.4" },
     { name = "fastapi", marker = "extra == 'server'", specifier = ">=0.110" },
     { name = "html2text", specifier = ">=2024.2.26" },
