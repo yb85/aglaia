@@ -927,256 +927,256 @@ Waiting on %s:%d…
 <context>
     <name>ExportTab</name>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="105"/>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="277"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="107"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="279"/>
         <source>Export</source>
-        <extracomment>Export formats Aglaïa produces and can hand to a destination plugin. A destination that is not configured yet: open its settings. destination name -&gt; its format combo (None when it takes only one)</extracomment>
+        <extracomment>Export formats Aglaïa produces and can hand to a destination plugin. A destination that is not configured yet: open its settings. (node_id, label) — a right-clicked page of the Inspect plot (#233). destination name -&gt; its format combo (None when it takes only one)</extracomment>
         <translation>导出</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="109"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="111"/>
         <source>Format</source>
         <translation>格式</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="120"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="122"/>
         <source>Use JBIG2 for monochrome</source>
         <translation>单色使用 JBIG2</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="134"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="136"/>
         <source>1-bit pages: encode with JBIG2 (≈30% smaller than G4).</source>
         <translation>1 位页面：使用 JBIG2 编码（比 G4 约小 30%）。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="139"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="141"/>
         <source>The JBIG2 encoder is not available in this build. 1-bit pages use CCITT G4 instead, which is slightly larger.</source>
         <translation>此构建中没有 JBIG2 编码器。1 位页面改用 CCITT G4，体积略大。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="145"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="147"/>
         <source>Add invisible OCR text layer</source>
         <translation>添加不可见 OCR 文本层</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="150"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="152"/>
         <source>Overlay the OCR result as selectable, invisible text on top of each page. Enabled once OCR has been run.</source>
         <translation>将 OCR 结果作为可选中的不可见文本叠加到每页之上。运行 OCR 后启用。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="159"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="161"/>
         <source>PDF</source>
         <translation>PDF</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="160"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="162"/>
         <source>Searchable PDF with optional OCR text layer.</source>
         <translation>带可选 OCR 文本层的可搜索 PDF。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="183"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="185"/>
         <source>Convert footnotes</source>
         <translation>转换脚注</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="186"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="188"/>
         <source>Footnote refs (LaTeX $^{N}$, Unicode ⁹⁸, or (N)) → GFM [^N]; line-start entries → [^N]:. Footnote definitions in the extracted footer are lifted out as real footnotes.</source>
         <translation>脚注引用（LaTeX $^{N}$、Unicode ⁹⁸ 或 (N)）→ GFM [^N]；行首条目 → [^N]:。提取页脚中的脚注定义会被提取为真正的脚注。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="204"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="206"/>
         <source>Wrap headers / footers</source>
         <translation>包裹页眉 / 页脚</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="207"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="209"/>
         <source>Wrap the page&apos;s running head / page number in &lt;header&gt;/&lt;footer&gt; tags. Off → keep them as plain inline text. Either way the text is preserved.</source>
         <translation>将页面的书眉 / 页码包裹在 &lt;header&gt;/&lt;footer&gt; 标签中。关闭 → 保留为普通行内文本。无论哪种方式，文本都会保留。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="214"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="216"/>
         <source>Markdown</source>
         <translation>Markdown</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="215"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="217"/>
         <source>Plain text extracted from OCR. Needs an OCR run.</source>
         <translation>从 OCR 提取的纯文本。需要先运行 OCR。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="226"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="228"/>
         <source>OCR textpack</source>
         <translation>OCR 文本包</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="227"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="229"/>
         <source>Searchable PDF, Markdown and OCR metadata in one archive. Needs an OCR run.</source>
         <translation>可搜索 PDF、Markdown 与 OCR 元数据打包在一个归档中。需要先运行 OCR。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="235"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="237"/>
         <source>Slim Aglaïa project</source>
         <translation>精简 Aglaïa 项目</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="236"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="238"/>
         <source>Pruned project DB — raw + chosen layout only.</source>
         <translation>精简后的项目数据库 — 仅保留原始与选定版面。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="249"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="251"/>
         <source>Run OCR to enable Markdown export and the PDF text layer. A batched cloud OCR only counts once its result is downloaded — hit “Check result” in the OCR tab.</source>
         <translation>运行 OCR 以启用 Markdown 导出和 PDF 文本层。批量云 OCR 只有结果下载后才算数 — 请在 OCR 标签页点“检查结果”。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="266"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="268"/>
         <source>OCR layer</source>
         <translation>OCR 层</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="269"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="271"/>
         <source>Which engine&apos;s OCR layer to export (PDF text layer + Markdown). &apos;Latest&apos; uses the most recently generated layer.</source>
         <translation>选择要导出的引擎 OCR 层（PDF 文本层 + Markdown）。“最新”使用最近生成的层。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="289"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="291"/>
         <source>Normalize character width</source>
         <translation>统一字符宽度</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="307"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="309"/>
         <source>Match page size</source>
         <translation>统一页面尺寸</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="309"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="311"/>
         <source>Give every page the same size — the largest width and the largest height of the book — and place each image inside it. No pixel is added: the images are unchanged.</source>
         <translation>让所有页面使用同一尺寸（取全书最大宽度和最大高度），并将每张图像放入其中。不添加任何像素：图像保持不变。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="323"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="325"/>
         <source>Pages that keep their own size (a plate, a fold-out): scan number plus page letter, as in the scan list. A bare number is every page of that scan; x-y is a range in reading order.</source>
         <translation>保留自身尺寸的页面（插页、折页）：扫描编号加页面字母，与扫描列表一致。单独的编号表示该扫描的所有页面；x-y 表示按阅读顺序的范围。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="329"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="331"/>
         <source>Exclude</source>
         <translation>排除</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="333"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="335"/>
         <source>Inspect…</source>
         <translation>查看…</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="335"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="337"/>
         <source>Plot every page&apos;s width × height and click the outliers to exclude them.</source>
         <translation>绘制每页的宽 × 高，点击异常值即可将其排除。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="364"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="366"/>
         <source>Auto</source>
         <translation>自动</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="364"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="366"/>
         <source>Top</source>
         <translation>顶部</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="365"/>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="371"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="367"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="373"/>
         <source>Center</source>
         <translation>居中</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="365"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="367"/>
         <source>Bottom</source>
         <translation>底部</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="368"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="370"/>
         <source>Where each image sits vertically on the page. Auto lines the text blocks up from page to page.</source>
         <translation>每张图像在页面上的垂直位置。“自动”会让各页的文字块彼此对齐。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="371"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="373"/>
         <source>Left</source>
         <translation>左</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="372"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="374"/>
         <source>Right</source>
         <translation>右</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="376"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="378"/>
         <source>Vertical</source>
         <translation>垂直</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="378"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="380"/>
         <source>Horizontal</source>
         <translation>水平</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="408"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="410"/>
         <source>not a page label: “{entry}”</source>
         <translation>不是页面标签：“{entry}”</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="409"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="411"/>
         <source>not a page range: “{entry}”</source>
         <translation>不是页面范围：“{entry}”</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="410"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="412"/>
         <source>no exported page {label}</source>
         <translation>没有导出的页面 {label}</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="411"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="413"/>
         <source>range {lo}-{hi} runs backwards</source>
         <translation>范围 {lo}-{hi} 顺序颠倒</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="440"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="442"/>
         <source>No page to inspect yet.</source>
         <translation>暂无可查看的页面。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="460"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="466"/>
         <source>Exclude list: {err}</source>
         <translation>排除列表：{err}</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="551"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="557"/>
         <source>Latest layer</source>
         <translation>最新层</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="615"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="621"/>
         <source>Export as</source>
         <extracomment>Card keys for plugin exporters are prefixed so they cannot collide with a built-in format, and so the host can tell them apart with a string test instead of a second lookup.</extracomment>
         <translation>导出为</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="619"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="625"/>
         <source>Textpack</source>
         <translation>文本包</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="634"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="640"/>
         <source>What this destination is given.</source>
         <translation>将此内容交给目标。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="638"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="644"/>
         <source>Settings…</source>
         <translation>设置…</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="650"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="656"/>
         <source>Not set up yet — needs {what}.</source>
         <translation>尚未设置 — 需要 {what}。</translation>
     </message>
@@ -1395,8 +1395,8 @@ Once it sits still, click &lt;b&gt;Register&lt;/b&gt;. The tracker will use it a
     <message>
         <location filename="../gui/MainWindow.py" line="1382"/>
         <location filename="../gui/MainWindow.py" line="1435"/>
-        <location filename="../gui/MainWindow.py" line="1588"/>
-        <location filename="../gui/MainWindow.py" line="1879"/>
+        <location filename="../gui/MainWindow.py" line="1589"/>
+        <location filename="../gui/MainWindow.py" line="1880"/>
         <source>Capture</source>
         <translation>采集</translation>
     </message>
@@ -1417,54 +1417,54 @@ Once it sits still, click &lt;b&gt;Register&lt;/b&gt;. The tracker will use it a
     </message>
     <message>
         <location filename="../gui/MainWindow.py" line="1436"/>
-        <location filename="../gui/MainWindow.py" line="1880"/>
+        <location filename="../gui/MainWindow.py" line="1881"/>
         <source>Failed to start camera #{cid}: {err}</source>
         <translation>启动摄像头 #{cid} 失败：{err}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1590"/>
+        <location filename="../gui/MainWindow.py" line="1591"/>
         <source>Import</source>
         <translation>导入</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1593"/>
-        <location filename="../gui/MainWindow.py" line="3446"/>
-        <location filename="../gui/MainWindow.py" line="3587"/>
+        <location filename="../gui/MainWindow.py" line="1594"/>
+        <location filename="../gui/MainWindow.py" line="3447"/>
+        <location filename="../gui/MainWindow.py" line="3588"/>
         <source>Pipeline</source>
         <translation>流水线</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1595"/>
-        <location filename="../gui/MainWindow.py" line="4354"/>
+        <location filename="../gui/MainWindow.py" line="1596"/>
+        <location filename="../gui/MainWindow.py" line="4355"/>
         <source>OCR</source>
         <translation>OCR</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1597"/>
+        <location filename="../gui/MainWindow.py" line="1598"/>
         <source>Export</source>
         <translation>导出</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1612"/>
-        <location filename="../gui/MainWindow.py" line="5439"/>
+        <location filename="../gui/MainWindow.py" line="1613"/>
         <location filename="../gui/MainWindow.py" line="5440"/>
+        <location filename="../gui/MainWindow.py" line="5441"/>
         <source>Settings</source>
         <translation>设置</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2201"/>
-        <location filename="../gui/MainWindow.py" line="2211"/>
+        <location filename="../gui/MainWindow.py" line="2202"/>
+        <location filename="../gui/MainWindow.py" line="2212"/>
         <source>Zoom: {f:.2f}x</source>
         <translation>缩放：{f:.2f}x</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2390"/>
+        <location filename="../gui/MainWindow.py" line="2391"/>
         <source>Could not extract a stable pattern from that frame (only {n} keypoints). Try a busier pattern.</source>
         <translation>无法从该帧提取稳定图案（仅 {n} 个关键点）。请尝试更复杂的图案。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2356"/>
-        <location filename="../gui/MainWindow.py" line="2388"/>
+        <location filename="../gui/MainWindow.py" line="2357"/>
+        <location filename="../gui/MainWindow.py" line="2389"/>
         <source>Hands-free</source>
         <translation>免手持</translation>
     </message>
@@ -1574,86 +1574,86 @@ Once it sits still, click &lt;b&gt;Register&lt;/b&gt;. The tracker will use it a
         <translation>启用采集</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1600"/>
+        <location filename="../gui/MainWindow.py" line="1601"/>
         <source>Close project (⌘W)</source>
         <translation>关闭项目 (⌘W)</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1604"/>
+        <location filename="../gui/MainWindow.py" line="1605"/>
         <source>Report a bug</source>
         <translation>报告问题</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1608"/>
-        <location filename="../gui/MainWindow.py" line="4245"/>
-        <location filename="../gui/MainWindow.py" line="4312"/>
+        <location filename="../gui/MainWindow.py" line="1609"/>
+        <location filename="../gui/MainWindow.py" line="4246"/>
+        <location filename="../gui/MainWindow.py" line="4313"/>
         <source>Plugins</source>
         <translation>插件</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1832"/>
+        <location filename="../gui/MainWindow.py" line="1833"/>
         <source>Auto (widest)</source>
         <translation>自动（最宽）</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2023"/>
+        <location filename="../gui/MainWindow.py" line="2024"/>
         <source>{name} cannot be used</source>
         <translation>{name} 无法使用</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2024"/>
+        <location filename="../gui/MainWindow.py" line="2025"/>
         <source>This plugin is damaged. Remove it from the Plugins tab, or report it to whoever wrote it.</source>
         <translation>此插件已损坏。请在插件标签页中移除它，或向作者报告。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2106"/>
-        <location filename="../gui/MainWindow.py" line="2108"/>
-        <location filename="../gui/MainWindow.py" line="2120"/>
+        <location filename="../gui/MainWindow.py" line="2107"/>
+        <location filename="../gui/MainWindow.py" line="2109"/>
+        <location filename="../gui/MainWindow.py" line="2121"/>
         <source>Sending to {name}…</source>
         <translation>正在发送到 {name}…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2131"/>
+        <location filename="../gui/MainWindow.py" line="2132"/>
         <source>{name}: done.</source>
         <translation>{name}：完成。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2285"/>
+        <location filename="../gui/MainWindow.py" line="2286"/>
         <source>Voice control is not available in this build.</source>
         <translation>此构建不支持语音控制。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2357"/>
+        <location filename="../gui/MainWindow.py" line="2358"/>
         <source>Hands-free capture needs the webcam preview.</source>
         <translation>免手持采集需要摄像头预览。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2411"/>
+        <location filename="../gui/MainWindow.py" line="2412"/>
         <source>Hands-free armed ({n} keypoints) — cover pattern to capture.</source>
         <translation>免手持已就绪（{n} 个关键点）— 遮挡图案以采集。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2445"/>
+        <location filename="../gui/MainWindow.py" line="2446"/>
         <source>Hands-free disabled.</source>
         <translation>免手持已禁用。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2613"/>
+        <location filename="../gui/MainWindow.py" line="2614"/>
         <source>Voice Command Detected: {cmd}</source>
         <extracomment>What each bindable action does. One table, used by both the application-level filter and the window&apos;s own fallback.</extracomment>
         <translation>检测到语音命令：{cmd}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2141"/>
-        <location filename="../gui/MainWindow.py" line="2614"/>
-        <location filename="../gui/MainWindow.py" line="2934"/>
-        <location filename="../gui/MainWindow.py" line="3055"/>
-        <location filename="../gui/MainWindow.py" line="3060"/>
-        <location filename="../gui/MainWindow.py" line="3102"/>
-        <location filename="../gui/MainWindow.py" line="3117"/>
-        <location filename="../gui/MainWindow.py" line="3166"/>
-        <location filename="../gui/MainWindow.py" line="3217"/>
-        <location filename="../gui/MainWindow.py" line="3227"/>
+        <location filename="../gui/MainWindow.py" line="2142"/>
+        <location filename="../gui/MainWindow.py" line="2615"/>
+        <location filename="../gui/MainWindow.py" line="2935"/>
+        <location filename="../gui/MainWindow.py" line="3056"/>
+        <location filename="../gui/MainWindow.py" line="3061"/>
+        <location filename="../gui/MainWindow.py" line="3103"/>
+        <location filename="../gui/MainWindow.py" line="3118"/>
+        <location filename="../gui/MainWindow.py" line="3167"/>
+        <location filename="../gui/MainWindow.py" line="3218"/>
+        <location filename="../gui/MainWindow.py" line="3228"/>
         <source>Ready.</source>
         <translation>就绪。</translation>
     </message>
@@ -1663,84 +1663,84 @@ Once it sits still, click &lt;b&gt;Register&lt;/b&gt;. The tracker will use it a
         <translation>显示下载器</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2629"/>
+        <location filename="../gui/MainWindow.py" line="2630"/>
         <source>Capture unavailable in this mode.</source>
         <translation>此模式下无法采集。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2638"/>
+        <location filename="../gui/MainWindow.py" line="2639"/>
         <source>OCR running — capture disabled until it finishes.</source>
         <translation>OCR 运行中 — 采集已禁用，直至完成。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2703"/>
+        <location filename="../gui/MainWindow.py" line="2704"/>
         <source>Captured {stem}</source>
         <translation>已采集 {stem}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2708"/>
+        <location filename="../gui/MainWindow.py" line="2709"/>
         <source>Nothing to undo.</source>
         <translation>无可撤销的操作。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2712"/>
+        <location filename="../gui/MainWindow.py" line="2713"/>
         <source>Undid scan {sid}</source>
         <translation>已撤销扫描 {sid}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2724"/>
+        <location filename="../gui/MainWindow.py" line="2725"/>
         <source>Deleted scan #{sid}</source>
         <translation>已删除扫描 #{sid}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2841"/>
+        <location filename="../gui/MainWindow.py" line="2842"/>
         <source>Export PDF</source>
         <translation>导出 PDF</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2841"/>
+        <location filename="../gui/MainWindow.py" line="2842"/>
         <source>PDF (*.pdf)</source>
         <translation>PDF (*.pdf)</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2846"/>
+        <location filename="../gui/MainWindow.py" line="2847"/>
         <source>Generating PDF ({src}, {comp})…</source>
         <translation>正在生成 PDF（{src}，{comp}）…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2912"/>
-        <location filename="../gui/MainWindow.py" line="3053"/>
-        <location filename="../gui/MainWindow.py" line="3106"/>
-        <location filename="../gui/MainWindow.py" line="3160"/>
+        <location filename="../gui/MainWindow.py" line="2913"/>
+        <location filename="../gui/MainWindow.py" line="3054"/>
+        <location filename="../gui/MainWindow.py" line="3107"/>
+        <location filename="../gui/MainWindow.py" line="3161"/>
         <source>Saved: {name}</source>
         <translation>已保存：{name}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2914"/>
+        <location filename="../gui/MainWindow.py" line="2915"/>
         <source>PDF saved — {name}</source>
         <translation>PDF 已保存 — {name}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2932"/>
+        <location filename="../gui/MainWindow.py" line="2933"/>
         <source>Failed to create PDF (no images).</source>
         <translation>创建 PDF 失败（无图像）。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2933"/>
+        <location filename="../gui/MainWindow.py" line="2934"/>
         <source>PDF export failed.</source>
         <translation>PDF 导出失败。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2991"/>
-        <location filename="../gui/MainWindow.py" line="2996"/>
-        <location filename="../gui/MainWindow.py" line="3018"/>
-        <location filename="../gui/MainWindow.py" line="3061"/>
+        <location filename="../gui/MainWindow.py" line="2992"/>
+        <location filename="../gui/MainWindow.py" line="2997"/>
+        <location filename="../gui/MainWindow.py" line="3019"/>
+        <location filename="../gui/MainWindow.py" line="3062"/>
         <source>Slim export</source>
         <translation>精简导出</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2949"/>
-        <location filename="../gui/MainWindow.py" line="2992"/>
+        <location filename="../gui/MainWindow.py" line="2950"/>
+        <location filename="../gui/MainWindow.py" line="2993"/>
         <source>Wait for the OCR pass to finish first.</source>
         <translation>请先等待 OCR 完成。</translation>
     </message>
@@ -1775,245 +1775,245 @@ Once it sits still, click &lt;b&gt;Register&lt;/b&gt;. The tracker will use it a
         <translation>关于 Aglaïa</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1698"/>
+        <location filename="../gui/MainWindow.py" line="1699"/>
         <source>Full camera calibration isn&apos;t ready yet — use “Calibrate DPI”.</source>
         <translation>完整摄像头校准尚未就绪 — 请使用“校准 DPI”。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1774"/>
+        <location filename="../gui/MainWindow.py" line="1775"/>
         <source>Set DPI manually</source>
         <translation>手动设置 DPI</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1775"/>
+        <location filename="../gui/MainWindow.py" line="1776"/>
         <source>Scan resolution in DPI:</source>
         <translation>扫描分辨率（DPI）：</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1780"/>
+        <location filename="../gui/MainWindow.py" line="1781"/>
         <source>DPI set manually — {dpi:.0f} dpi.</source>
         <translation>已手动设置 DPI — {dpi:.0f} dpi。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2267"/>
+        <location filename="../gui/MainWindow.py" line="2268"/>
         <source>Vosk — offline</source>
         <translation>Vosk — 离线</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2290"/>
+        <location filename="../gui/MainWindow.py" line="2291"/>
         <source>The Vosk voice model isn&apos;t downloaded yet.</source>
         <translation>Vosk 语音模型尚未下载。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2310"/>
+        <location filename="../gui/MainWindow.py" line="2311"/>
         <source>Voice control</source>
         <translation>语音控制</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2313"/>
+        <location filename="../gui/MainWindow.py" line="2314"/>
         <source>Open downloader</source>
         <translation>打开下载器</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2530"/>
+        <location filename="../gui/MainWindow.py" line="2531"/>
         <source>Capture shortcuts</source>
         <translation>采集快捷键</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2531"/>
+        <location filename="../gui/MainWindow.py" line="2532"/>
         <source>Could not save: {err}</source>
         <translation>无法保存：{err}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2852"/>
+        <location filename="../gui/MainWindow.py" line="2853"/>
         <source>Generating PDF…</source>
         <translation>正在生成 PDF…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2948"/>
-        <location filename="../gui/MainWindow.py" line="2953"/>
+        <location filename="../gui/MainWindow.py" line="2949"/>
+        <location filename="../gui/MainWindow.py" line="2954"/>
         <source>Slim-down</source>
         <translation>精简</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2954"/>
+        <location filename="../gui/MainWindow.py" line="2955"/>
         <source>Wait for the pipeline to finish before slimming down.</source>
         <translation>请等待流水线完成后再精简。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2959"/>
+        <location filename="../gui/MainWindow.py" line="2960"/>
         <source>Slim-down current project</source>
         <translation>精简当前项目</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2961"/>
+        <location filename="../gui/MainWindow.py" line="2962"/>
         <source>After slimming down, the intermediate processing states are not available anymore (they can be regenerated since the originals are kept).</source>
         <translation>精简后，中间处理状态将不再可用（由于保留了原始文件，可重新生成）。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2965"/>
+        <location filename="../gui/MainWindow.py" line="2966"/>
         <source>The current view will close and re-open.</source>
         <translation>当前视图将关闭并重新打开。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2967"/>
+        <location filename="../gui/MainWindow.py" line="2968"/>
         <source>Slim down</source>
         <translation>精简</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2998"/>
+        <location filename="../gui/MainWindow.py" line="2999"/>
         <source>The pipeline is still running. Export the current DB anyway? (In-flight nodes won&apos;t be in the result.)</source>
         <translation>流水线仍在运行。仍要导出当前数据库吗？（进行中的节点不会包含在结果中。）</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3011"/>
+        <location filename="../gui/MainWindow.py" line="3012"/>
         <source>Export slimmed project</source>
         <translation>导出精简项目</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3019"/>
+        <location filename="../gui/MainWindow.py" line="3020"/>
         <source>Destination must differ from the active project.</source>
         <translation>目标位置必须不同于当前活动项目。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3022"/>
+        <location filename="../gui/MainWindow.py" line="3023"/>
         <source>Building slim project…</source>
         <translation>正在构建精简项目…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3046"/>
+        <location filename="../gui/MainWindow.py" line="3047"/>
         <source>Slim export saved: {name}
 {after_mb:.1f} MB (was {before_mb:.1f} MB) · {kept} kept, {dropped} dropped image(s)</source>
         <translation>精简导出已保存：{name}
 {after_mb:.1f} MB（原为 {before_mb:.1f} MB）· 保留 {kept} 张，丢弃 {dropped} 张图像</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3059"/>
+        <location filename="../gui/MainWindow.py" line="3060"/>
         <source>Slim export failed.</source>
         <translation>精简导出失败。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3072"/>
+        <location filename="../gui/MainWindow.py" line="3073"/>
         <source>Export Markdown</source>
         <translation>导出 Markdown</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3073"/>
+        <location filename="../gui/MainWindow.py" line="3074"/>
         <source>Markdown (*.md)</source>
         <translation>Markdown (*.md)</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3083"/>
+        <location filename="../gui/MainWindow.py" line="3084"/>
         <source>Polishing with Apple Intelligence…</source>
         <translation>正在用 Apple Intelligence 润色…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3084"/>
+        <location filename="../gui/MainWindow.py" line="3085"/>
         <source>Writing Markdown…</source>
         <translation>正在写入 Markdown…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3097"/>
+        <location filename="../gui/MainWindow.py" line="3098"/>
         <source>Markdown export failed. See the Log tab.</source>
         <translation>Markdown 导出失败。请查看日志标签页。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3101"/>
+        <location filename="../gui/MainWindow.py" line="3102"/>
         <source>Markdown export failed.</source>
         <translation>Markdown 导出失败。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3108"/>
+        <location filename="../gui/MainWindow.py" line="3109"/>
         <source>Markdown saved — {name}</source>
         <translation>Markdown 已保存 — {name}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3115"/>
+        <location filename="../gui/MainWindow.py" line="3116"/>
         <source>No OCR text to export.</source>
         <translation>没有可导出的 OCR 文本。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3116"/>
+        <location filename="../gui/MainWindow.py" line="3117"/>
         <source>Markdown export skipped — no OCR text.</source>
         <translation>已跳过 Markdown 导出 — 无 OCR 文本。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3206"/>
+        <location filename="../gui/MainWindow.py" line="3207"/>
         <source>Normalising widths (computing scales)…</source>
         <translation>正在统一宽度（计算比例）…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3215"/>
+        <location filename="../gui/MainWindow.py" line="3216"/>
         <source>Normalise: no terminal images found.</source>
         <translation>统一宽度：未找到终端图像。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3220"/>
+        <location filename="../gui/MainWindow.py" line="3221"/>
         <source>Normalising widths (writing {n} files)…</source>
         <translation>正在统一宽度（写入 {n} 个文件）…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3224"/>
+        <location filename="../gui/MainWindow.py" line="3225"/>
         <source>Normalised {n} files → {dir}/</source>
         <translation>已统一 {n} 个文件 → {dir}/</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3226"/>
+        <location filename="../gui/MainWindow.py" line="3227"/>
         <source>Normalise failed: {err}</source>
         <translation>统一宽度失败：{err}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3233"/>
+        <location filename="../gui/MainWindow.py" line="3234"/>
         <source>Error: No frame from camera.</source>
         <translation>错误：摄像头无画面。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3240"/>
+        <location filename="../gui/MainWindow.py" line="3241"/>
         <source>Calibration Mode: Capture 1/{total}</source>
         <translation>校准模式：采集 1/{total}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3247"/>
+        <location filename="../gui/MainWindow.py" line="3248"/>
         <source>Sample failed: {msg}</source>
         <translation>采样失败：{msg}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3255"/>
+        <location filename="../gui/MainWindow.py" line="3256"/>
         <source>Last one : put the board flat, at book distance</source>
         <translation>最后一个：在书籍距离处平举标定板</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3256"/>
+        <location filename="../gui/MainWindow.py" line="3257"/>
         <source>Prepare final sample: {n}/{total}</source>
         <translation>准备最终样本：{n}/{total}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3260"/>
+        <location filename="../gui/MainWindow.py" line="3261"/>
         <source>Retake ({n} more ...)</source>
         <translation>重拍（还需 {n} 次...）</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3261"/>
+        <location filename="../gui/MainWindow.py" line="3262"/>
         <source>Sample added! Capture {n}/{total}</source>
         <translation>样本已添加！采集 {n}/{total}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3266"/>
+        <location filename="../gui/MainWindow.py" line="3267"/>
         <source>Finalizing calibration... please wait.</source>
         <translation>正在完成校准…请稍候。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3281"/>
+        <location filename="../gui/MainWindow.py" line="3282"/>
         <source>Full Calibration Success! DPI: {dpi:.1f}</source>
         <translation>完整校准成功！DPI：{dpi:.1f}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3289"/>
+        <location filename="../gui/MainWindow.py" line="3290"/>
         <source>Full Calibration Failed: {msg}</source>
         <translation>完整校准失败：{msg}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3267"/>
+        <location filename="../gui/MainWindow.py" line="3268"/>
         <source>Processing…</source>
         <translation>正在处理…</translation>
     </message>
@@ -2023,156 +2023,156 @@ Once it sits still, click &lt;b&gt;Register&lt;/b&gt;. The tracker will use it a
         <translation>无法重新运行此扫描。请查看日志标签页。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2922"/>
+        <location filename="../gui/MainWindow.py" line="2923"/>
         <source>PDF not saved: {err}</source>
         <translation>PDF 未保存：{err}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2924"/>
+        <location filename="../gui/MainWindow.py" line="2925"/>
         <source>PDF export failed — OCR layer incomplete.</source>
         <translation>PDF 导出失败 — OCR 层不完整。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2927"/>
+        <location filename="../gui/MainWindow.py" line="2928"/>
         <source>PDF not saved — exclude list: {err}</source>
         <translation>PDF 未保存——排除列表：{err}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2929"/>
+        <location filename="../gui/MainWindow.py" line="2930"/>
         <source>PDF export failed — check the exclude list.</source>
         <translation>PDF 导出失败——请检查排除列表。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3131"/>
+        <location filename="../gui/MainWindow.py" line="3132"/>
         <source>Export OCR textpack</source>
         <translation>导出 OCR 文本包</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3132"/>
+        <location filename="../gui/MainWindow.py" line="3133"/>
         <source>Textpack (*.textpack)</source>
         <translation>文本包 (*.textpack)</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3136"/>
+        <location filename="../gui/MainWindow.py" line="3137"/>
         <source>Building OCR textpack…</source>
         <translation>正在构建 OCR 文本包…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3157"/>
+        <location filename="../gui/MainWindow.py" line="3158"/>
         <source>Textpack not saved: {err}</source>
         <translation>文本包未保存：{err}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3158"/>
+        <location filename="../gui/MainWindow.py" line="3159"/>
         <source>Textpack export failed. See the Log tab.</source>
         <translation>文本包导出失败。请查看日志标签页。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3162"/>
+        <location filename="../gui/MainWindow.py" line="3163"/>
         <source>Textpack saved — {name}</source>
         <translation>文本包已保存 — {name}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3293"/>
+        <location filename="../gui/MainWindow.py" line="3294"/>
         <source>Full calibration</source>
         <translation>完整校准</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3331"/>
+        <location filename="../gui/MainWindow.py" line="3332"/>
         <source>No webcam available.</source>
         <translation>无可用摄像头。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3359"/>
+        <location filename="../gui/MainWindow.py" line="3360"/>
         <source>DPI calibrated — {dpi:.0f} dpi.</source>
         <translation>DPI 已校准 — {dpi:.0f} dpi。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3389"/>
+        <location filename="../gui/MainWindow.py" line="3390"/>
         <source>Fix input DPI</source>
         <translation>修正输入 DPI</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3397"/>
-        <location filename="../gui/MainWindow.py" line="3407"/>
-        <location filename="../gui/MainWindow.py" line="3433"/>
-        <location filename="../gui/MainWindow.py" line="3456"/>
+        <location filename="../gui/MainWindow.py" line="3398"/>
+        <location filename="../gui/MainWindow.py" line="3408"/>
+        <location filename="../gui/MainWindow.py" line="3434"/>
+        <location filename="../gui/MainWindow.py" line="3457"/>
         <source>Pipeline editor</source>
         <translation>流水线编辑器</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3398"/>
+        <location filename="../gui/MainWindow.py" line="3399"/>
         <source>No pipeline yaml path was set for this session.</source>
         <translation>本次会话未设置流水线 yaml 路径。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3408"/>
+        <location filename="../gui/MainWindow.py" line="3409"/>
         <source>Could not load pipeline: {err}</source>
         <translation>无法加载流水线：{err}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3426"/>
         <location filename="../gui/MainWindow.py" line="3427"/>
+        <location filename="../gui/MainWindow.py" line="3428"/>
         <source>Edit pipeline</source>
         <translation>编辑流水线</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3434"/>
+        <location filename="../gui/MainWindow.py" line="3435"/>
         <source>Pipeline saved but no live-swap callback is wired.</source>
         <translation>流水线已保存，但未接好热切换回调。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3439"/>
+        <location filename="../gui/MainWindow.py" line="3440"/>
         <source>Applying pipeline + reprocessing…</source>
         <translation>正在应用流水线并重新处理…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3440"/>
+        <location filename="../gui/MainWindow.py" line="3441"/>
         <source>Applying pipeline…</source>
         <translation>正在应用流水线…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3457"/>
+        <location filename="../gui/MainWindow.py" line="3458"/>
         <source>Apply failed: {err}</source>
         <translation>应用失败：{err}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3459"/>
+        <location filename="../gui/MainWindow.py" line="3460"/>
         <source>Pipeline updated.</source>
         <translation>流水线已更新。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3460"/>
+        <location filename="../gui/MainWindow.py" line="3461"/>
         <source>Pipeline applied. Reprocessing started.</source>
         <translation>流水线已应用。已开始重新处理。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3461"/>
+        <location filename="../gui/MainWindow.py" line="3462"/>
         <source>Pipeline applied.</source>
         <translation>流水线已应用。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3675"/>
+        <location filename="../gui/MainWindow.py" line="3676"/>
         <source>{n} scans produced no pages. See the Log tab.</source>
         <translation>{n} 个扫描未生成页面。请查看日志标签页。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3940"/>
+        <location filename="../gui/MainWindow.py" line="3941"/>
         <source>Stopping OCR…</source>
         <translation>正在停止 OCR…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3946"/>
+        <location filename="../gui/MainWindow.py" line="3947"/>
         <source>Force rerun not wired in this build.</source>
         <translation>此构建未接入强制重跑。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3949"/>
+        <location filename="../gui/MainWindow.py" line="3950"/>
         <source>No scans to reprocess.</source>
         <translation>没有可重新处理的扫描。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3953"/>
+        <location filename="../gui/MainWindow.py" line="3954"/>
         <source>Reprocess every active scan ({n})?
 
 This wipes every branch + intermediate node for those scans (including any page selection) and re-enqueues the raw inputs.</source>
@@ -2181,14 +2181,14 @@ This wipes every branch + intermediate node for those scans (including any page 
 这会清除这些扫描的每个分支和中间节点（包括任何页面选择），并重新将原始输入加入队列。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3960"/>
-        <location filename="../gui/MainWindow.py" line="3995"/>
-        <location filename="../gui/MainWindow.py" line="4022"/>
+        <location filename="../gui/MainWindow.py" line="3961"/>
+        <location filename="../gui/MainWindow.py" line="3996"/>
+        <location filename="../gui/MainWindow.py" line="4023"/>
         <source>Force rerun</source>
         <translation>强制重跑</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3963"/>
+        <location filename="../gui/MainWindow.py" line="3964"/>
         <source>Manual per-page tuning (deskew angle, page ROI, dewarp curl) survives a rerun — the pages come back as you corrected them. Clear it only if you want the pipeline&apos;s own estimate back.
 
 Per-page step disables are a different thing and are NOT cleared: keep using their toggles in the scans views.</source>
@@ -2197,176 +2197,176 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 逐页禁用步骤是另一回事，不会被清除：请继续在扫描视图中使用它们的开关。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3968"/>
+        <location filename="../gui/MainWindow.py" line="3969"/>
         <source>Reprocess all</source>
         <translation>重新处理全部</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3973"/>
+        <location filename="../gui/MainWindow.py" line="3974"/>
         <source>Reprocess all and clear manual overrides</source>
         <translation>重新处理全部并清除手动覆盖</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3979"/>
+        <location filename="../gui/MainWindow.py" line="3980"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3996"/>
-        <location filename="../gui/MainWindow.py" line="4036"/>
+        <location filename="../gui/MainWindow.py" line="3997"/>
+        <location filename="../gui/MainWindow.py" line="4037"/>
         <source>Failed: {err}</source>
         <translation>失败：{err}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4002"/>
+        <location filename="../gui/MainWindow.py" line="4003"/>
         <source>Reprocessing {n} scan(s)…</source>
         <translation>正在重新处理 {n} 个扫描…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4023"/>
+        <location filename="../gui/MainWindow.py" line="4024"/>
         <source>Could not clear the manual overrides: {err}</source>
         <translation>无法清除手动覆盖：{err}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4030"/>
+        <location filename="../gui/MainWindow.py" line="4031"/>
         <source>Stop not wired in this build.</source>
         <translation>此构建未接入停止功能。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4035"/>
+        <location filename="../gui/MainWindow.py" line="4036"/>
         <source>Stop pipeline</source>
         <translation>停止流水线</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4047"/>
+        <location filename="../gui/MainWindow.py" line="4048"/>
         <source>Pipeline stopped. Dropped {n} queued item(s).</source>
         <translation>流水线已停止。丢弃了 {n} 个排队项。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4090"/>
+        <location filename="../gui/MainWindow.py" line="4091"/>
         <source>Batch submit failed: {e}</source>
         <translation>批量提交失败：{e}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4093"/>
+        <location filename="../gui/MainWindow.py" line="4094"/>
         <source>Submitted {n} Mistral batch job(s). Pull results later with &apos;Check result&apos;.</source>
         <translation>已提交 {n} 个 Mistral 批量任务。稍后用“检查结果”拉取结果。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4174"/>
+        <location filename="../gui/MainWindow.py" line="4175"/>
         <source>Checking Mistral batch job(s)…</source>
         <translation>正在检查 Mistral 批量任务…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4208"/>
+        <location filename="../gui/MainWindow.py" line="4209"/>
         <source>Cancelling {n} batch job(s)…</source>
         <translation>正在取消 {n} 个批量任务…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4225"/>
+        <location filename="../gui/MainWindow.py" line="4226"/>
         <source>Mistral jobs</source>
         <translation>Mistral 任务</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4255"/>
+        <location filename="../gui/MainWindow.py" line="4256"/>
         <source>Manage plugins…</source>
         <translation>管理插件…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4287"/>
+        <location filename="../gui/MainWindow.py" line="4288"/>
         <source>{title} cannot be opened</source>
         <translation>{title} 无法打开</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4289"/>
+        <location filename="../gui/MainWindow.py" line="4290"/>
         <source>This plugin window failed to start. See the Log tab for the reason.</source>
         <translation>此插件窗口启动失败。原因请查看日志标签页。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4320"/>
+        <location filename="../gui/MainWindow.py" line="4321"/>
         <source>Project not found: {p}</source>
         <translation>未找到项目：{p}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4323"/>
+        <location filename="../gui/MainWindow.py" line="4324"/>
         <source>Open project?</source>
         <translation>打开项目？</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4324"/>
+        <location filename="../gui/MainWindow.py" line="4325"/>
         <source>Close the current project and open
 {p}?</source>
         <translation>关闭当前项目并打开
 {p}？</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4361"/>
+        <location filename="../gui/MainWindow.py" line="4362"/>
         <source>OCR · loading…</source>
         <translation>OCR · 正在加载…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5167"/>
+        <location filename="../gui/MainWindow.py" line="5168"/>
         <source>Compact table view</source>
         <translation>紧凑表格视图</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5168"/>
+        <location filename="../gui/MainWindow.py" line="5169"/>
         <source>Card grid view</source>
         <translation>卡片网格视图</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5169"/>
+        <location filename="../gui/MainWindow.py" line="5170"/>
         <source>Full-size carousel</source>
         <translation>全尺寸轮播</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5229"/>
+        <location filename="../gui/MainWindow.py" line="5230"/>
         <source>Show selected</source>
         <translation>显示所选</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5232"/>
+        <location filename="../gui/MainWindow.py" line="5233"/>
         <source>Per-page view: each cell shows the starred (chosen) stage. Stage navigation is hidden.</source>
         <translation>逐页视图：每个单元格显示星标（选定）阶段。阶段导航已隐藏。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5477"/>
+        <location filename="../gui/MainWindow.py" line="5478"/>
         <source>Settings applied.</source>
         <translation>设置已应用。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5510"/>
-        <location filename="../gui/MainWindow.py" line="5554"/>
+        <location filename="../gui/MainWindow.py" line="5511"/>
+        <location filename="../gui/MainWindow.py" line="5555"/>
         <source>Worker processes</source>
         <translation>工作进程</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5511"/>
+        <location filename="../gui/MainWindow.py" line="5512"/>
         <source>The new worker count will apply on next startup.</source>
         <translation>新的工作进程数将在下次启动时生效。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5534"/>
+        <location filename="../gui/MainWindow.py" line="5535"/>
         <source>Theme</source>
         <translation>主题</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5535"/>
+        <location filename="../gui/MainWindow.py" line="5536"/>
         <source>Will apply on next startup.</source>
         <translation>将在下次启动时生效。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5556"/>
+        <location filename="../gui/MainWindow.py" line="5557"/>
         <source>Don&apos;t warn again</source>
         <translation>不再警告</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5571"/>
+        <location filename="../gui/MainWindow.py" line="5572"/>
         <source>Log</source>
         <translation>日志</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5572"/>
+        <location filename="../gui/MainWindow.py" line="5573"/>
         <source>Console log history</source>
         <translation>控制台日志历史</translation>
     </message>
@@ -3029,65 +3029,76 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 <context>
     <name>PageSizeInspector</name>
     <message>
-        <location filename="../gui/PageSizeInspector.py" line="198"/>
+        <location filename="../gui/PageSizeInspector.py" line="205"/>
         <source>Page sizes</source>
+        <extracomment>Right-click on a point: the dialog closes and the host opens that page in the debug viewer (the dialog is modal, the viewer is a tab).</extracomment>
         <translation>页面尺寸</translation>
     </message>
     <message>
-        <location filename="../gui/PageSizeInspector.py" line="208"/>
+        <location filename="../gui/PageSizeInspector.py" line="215"/>
         <source>One point per exported page. The dashed lines are the page size of the PDF: the largest width and the largest height of the pages not excluded; the ringed points set them. Click a point to exclude the page, or to include it again.</source>
         <translation>每个导出页面对应一个点。虚线为 PDF 的页面尺寸：未排除页面中的最大宽度和最大高度；带圈的点决定了它们。点击某个点可排除该页，或重新纳入。</translation>
     </message>
     <message>
-        <location filename="../gui/PageSizeInspector.py" line="253"/>
+        <location filename="../gui/PageSizeInspector.py" line="219"/>
+        <source>Right-click a point to open the page in the debug view.</source>
+        <translation>右键点击一个点，在调试查看器中打开该页面。</translation>
+    </message>
+    <message>
+        <location filename="../gui/PageSizeInspector.py" line="262"/>
         <source>Every page is excluded.</source>
         <translation>所有页面均已排除。</translation>
     </message>
     <message>
-        <location filename="../gui/PageSizeInspector.py" line="257"/>
+        <location filename="../gui/PageSizeInspector.py" line="266"/>
         <source>Page size: {w:.0f} × {h:.0f} mm — width set by {by_w}, height by {by_h}</source>
         <translation>页面尺寸：{w:.0f} × {h:.0f} mm——宽度由 {by_w} 决定，高度由 {by_h} 决定</translation>
     </message>
     <message>
-        <location filename="../gui/PageSizeInspector.py" line="262"/>
+        <location filename="../gui/PageSizeInspector.py" line="271"/>
         <source>Exclude: {text}</source>
         <translation>排除：{text}</translation>
     </message>
     <message>
-        <location filename="../gui/PageSizeInspector.py" line="263"/>
+        <location filename="../gui/PageSizeInspector.py" line="272"/>
         <source>(none)</source>
         <translation>（无）</translation>
     </message>
     <message>
-        <location filename="../gui/PageSizeInspector.py" line="270"/>
+        <location filename="../gui/PageSizeInspector.py" line="279"/>
         <source>Page {label} is excluded by “{entry}”. Edit the list to take it out of that range.</source>
         <translation>页面 {label} 被“{entry}”排除。请编辑列表，将其移出该范围。</translation>
     </message>
     <message>
-        <location filename="../gui/PageSizeInspector.py" line="300"/>
+        <location filename="../gui/PageSizeInspector.py" line="314"/>
         <source>{label} — {w:.0f} × {h:.0f} mm</source>
         <translation>{label} — {w:.0f} × {h:.0f} mm</translation>
     </message>
     <message>
-        <location filename="../gui/PageSizeInspector.py" line="303"/>
+        <location filename="../gui/PageSizeInspector.py" line="317"/>
         <source>Excluded — click to include</source>
         <translation>已排除——点击重新纳入</translation>
     </message>
     <message>
-        <location filename="../gui/PageSizeInspector.py" line="305"/>
+        <location filename="../gui/PageSizeInspector.py" line="319"/>
         <source>Click to exclude</source>
         <translation>点击排除</translation>
+    </message>
+    <message>
+        <location filename="../gui/PageSizeInspector.py" line="320"/>
+        <source>Right-click to inspect</source>
+        <translation>右键点击以检查</translation>
     </message>
 </context>
 <context>
     <name>PageSizePlot</name>
     <message>
-        <location filename="../gui/PageSizeInspector.py" line="147"/>
+        <location filename="../gui/PageSizeInspector.py" line="151"/>
         <source>width (mm)</source>
         <translation>宽度（mm）</translation>
     </message>
     <message>
-        <location filename="../gui/PageSizeInspector.py" line="152"/>
+        <location filename="../gui/PageSizeInspector.py" line="156"/>
         <source>height (mm)</source>
         <translation>高度（mm）</translation>
     </message>
@@ -5238,8 +5249,8 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
         <translation>赞赏开发者</translation>
     </message>
     <message>
-        <location filename="../gui/StatusBarWidget.py" line="104"/>
         <location filename="../gui/sidebar/ActivityBar.py" line="193"/>
+        <location filename="../gui/StatusBarWidget.py" line="104"/>
         <source>Tip</source>
         <translation>赞赏</translation>
     </message>

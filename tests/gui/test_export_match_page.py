@@ -85,7 +85,8 @@ def _rows():
         buf = io.BytesIO()
         Image.new("L", (w // 4, h // 4), 200).save(buf, "PNG")
         rows.append({"scan_idx": scan, "branch_path": br, "width": w,
-                     "height": h, "dpi": 72.0, "blob": buf.getvalue()})
+                     "height": h, "dpi": 72.0, "blob": buf.getvalue(),
+                     "node_id": 100 + len(rows)})
     return rows
 
 
@@ -147,3 +148,24 @@ def test_exclude_errors_are_shown_through_tr(fresh):
     tab.chk_match_page.setChecked(True)
     tab.edit_match_exclude.setText("11a, 4x4")
     assert tab.match_page_error() == "not a page label: “4x4”"
+
+
+def test_inspect_right_click_opens_the_page_in_the_debug_view(fresh):
+    """#233: right-click → the modal closes and the host is asked to open
+    that page's node in the debug viewer; the miniature says so."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    tab = fresh()
+    tab.chk_match_page.setChecked(True)
+    tab.set_pages_provider(_rows)
+    asked = []
+    tab.inspect_page_requested.connect(lambda nid, lab: asked.append((nid, lab)))
+    tab.btn_match_inspect.click()
+    dlg = tab.inspector
+    assert "Right-click" in dlg.tooltip_text(2)
+    pt = dlg.points[2]
+    at = dlg.plot.to_screen(pt.w_mm, pt.h_mm).toPoint()
+    QTest.mouseClick(dlg.plot, Qt.MouseButton.RightButton, pos=at)
+    assert asked == [(102, pt.label)]
+    assert not dlg.isVisible()
+    assert tab.edit_match_exclude.text() == ""      # right-click excludes nothing

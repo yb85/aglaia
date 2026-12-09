@@ -554,7 +554,10 @@ via a radio group, then one **Export** button dispatched by
   label is appended to the exclude list, or its own entry removed — W × H
   recomputes live. A page excluded by a range or by a bare scan number
   covering several pages is not taken out from the plot (the dialog says which
-  entry covers it); edit the list. See
+  entry covers it); edit the list. Right-click → the dialog closes and the
+  page opens in the debug viewer (`ExportTab.inspect_page_requested` →
+  `MainWindow._open_debug_viewer`, #233); the hover miniature lists both
+  actions. See
   [export.md](./export.md#match-page-size-225).
 - **Markdown** — `_export_markdown` → `write_markdown` (see
   [markdown_export.md](./markdown_export.md)). Card is disabled until OCR data

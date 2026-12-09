@@ -95,7 +95,8 @@ jumps from page to page. **Match page size** (PDF card toggle, or
   `toggle_page`, pure). The plot adds a page by appending its label and
   removes only an entry that names that page alone; a page inside a typed
   range (or a bare number covering a split scan) is refused with the entry
-  that covers it, so what the user typed is never rewritten.
+  that covers it, so what the user typed is never rewritten. Right-click opens the page
+  in the debug viewer (#233).
 - **Errors** carry a code (`ExcludeListError.code`, `.params`): the GUI says
   them in the user's language (`ExportTab.exclude_error_text`), the CLI prints
   the English `str()`.

@@ -85,6 +85,8 @@ class ExportTab(QWidget):
 
     #: A destination that is not configured yet: open its settings.
     destination_settings_requested = Signal(str)
+    #: (node_id, label) — a right-clicked page of the Inspect plot (#233).
+    inspect_page_requested = Signal(int, str)
 
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
@@ -450,6 +452,10 @@ class ExportTab(QWidget):
             page_points(sizes), self.edit_match_exclude.text(),
             lambda i: self._row_blob(rows[i]), self)
         dlg.exclude_changed.connect(self.edit_match_exclude.setText)
+        points = dlg.points
+        dlg.inspect_requested.connect(
+            lambda i: self.inspect_page_requested.emit(
+                int(rows[i]["node_id"]), points[i].label))
         self.inspector = dlg
         dlg.open()
 
