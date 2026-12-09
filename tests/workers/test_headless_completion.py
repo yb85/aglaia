@@ -219,11 +219,18 @@ def test_chain_reports_busy_while_a_worker_is_mid_page(tmp_path):
             f"(waited {time.monotonic() - started:.0f}s)")
 
         # …and it must come back to idle, or a run would never terminate.
+        # `is_idle()` is best-effort (a Queue's feeder thread can make
+        # `empty()` true for an instant between a worker's hand-off and the
+        # next pick-up), so — like the headless driver's
+        # `_IDLE_CONFIRMATIONS` — idle counts only when it holds over several
+        # polls. One transient True used to fail this on a macOS runner.
         started = time.monotonic()
         deadline = started + _BUDGET_S
-        while time.monotonic() < deadline and not chain.is_idle():
+        streak = 0
+        while time.monotonic() < deadline and streak < 5:
+            streak = streak + 1 if chain.is_idle() else 0
             time.sleep(0.05)
-        assert chain.is_idle(), (
+        assert streak >= 5, (
             f"chain never returned to idle (waited "
             f"{time.monotonic() - started:.0f}s)")
     finally:
