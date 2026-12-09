@@ -2848,13 +2848,17 @@ class MainWindow(QMainWindow):
         # up, frozen, until the PDF is written. Frozen-with-a-caption beats
         # frozen-with-nothing: the window at least says what it is doing.
         self._export_tab.set_busy(self.tr("Generating PDF…"))
+        match_page = self._export_tab.match_page_options()
         QTimer.singleShot(100, lambda: self._run_pdf_maker(
-            step_filter, output_path, compression, add_ocr_layer, ocr_engine))
+            step_filter, output_path, compression, add_ocr_layer, ocr_engine,
+            match_page))
 
     def _run_pdf_maker(self, step_name: Optional[str], output_path: Path,
                        compression: str = "auto", add_ocr_layer: bool = False,
-                       ocr_engine: Optional[str] = None):
+                       ocr_engine: Optional[str] = None, match_page=None):
+        from aglaia.workers.page_geometry import ExcludeListError
         layer_error: Optional[OcrLayerError] = None
+        exclude_error: Optional[ExcludeListError] = None
         success = False
         try:
             with db_session(self.db_path) as conn:
@@ -2862,11 +2866,15 @@ class MainWindow(QMainWindow):
                     conn, output_path, step_name=step_name,
                     compression=compression,
                     add_ocr_layer=add_ocr_layer, engine=ocr_engine,
+                    match_page=match_page,
                 )
         except OcrLayerError as exc:
             # #149: the text layer could not be written — say so instead of
             # shipping a PDF that looks searchable and is not.
             layer_error = exc
+        except ExcludeListError as exc:
+            # The list parsed but names a page this export does not have.
+            exclude_error = exc
         finally:
             # Down before the send, which puts its own caption up. Nothing
             # repaints in between, so there is no flicker — and an exception
@@ -2886,6 +2894,12 @@ class MainWindow(QMainWindow):
                 self.status_label.setText(self.tr("PDF not saved: {err}").format(
                     err=str(layer_error)))
                 self.toast(self.tr("PDF export failed — OCR layer incomplete."), 6000)
+            elif exclude_error is not None:
+                self.status_label.setText(self.tr(
+                    "PDF not saved — exclude list: {err}").format(
+                        err=str(exclude_error)))
+                self.toast(self.tr("PDF export failed — check the exclude list."),
+                           6000)
             else:
                 self.status_label.setText(self.tr("Failed to create PDF (no images)."))
                 self.toast(self.tr("PDF export failed."), 3000)
@@ -3077,6 +3091,7 @@ class MainWindow(QMainWindow):
     def _export_textpack(self):
         """OCR textpack for corpus (#148): source.pdf + text.md + raw OCR."""
         from aglaia.workers.PDFprocessor import OcrLayerError
+        from aglaia.workers.page_geometry import ExcludeListError
         from aglaia.workers.textpack_export import (
             TextpackError, default_name, write_textpack)
         try:
@@ -3099,8 +3114,9 @@ class MainWindow(QMainWindow):
             with db_session(self.db_path) as conn:
                 write_textpack(conn, output_path,
                                compression=self._export_tab.compression_hint(),
-                               engine=self._export_tab.selected_ocr_engine())
-        except (OcrLayerError, TextpackError) as e:
+                               engine=self._export_tab.selected_ocr_engine(),
+                               match_page=self._export_tab.match_page_options())
+        except (OcrLayerError, TextpackError, ExcludeListError) as e:
             error = str(e)
         except Exception as e:
             error = f"{type(e).__name__}: {e}"

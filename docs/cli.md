@@ -74,7 +74,7 @@ new project.
 |---|---|
 | `--ocr ENGINE[:opt…]` | Run OCR. **Requires a value** — use `--ocr auto` for the default (Apple Vision → Surya). e.g. `--ocr surya:lang=fr-FR`, `--ocr mistral:batch`. |
 | `--ocr-lang CODES` | `+`-joined BCP-47 codes (e.g. `fr-FR+en-US`) or `auto`. |
-| `--export SPECS` | `+`-joined export specs, e.g. `pdf:g4+md`. `textpack[:profile][:ocr=ENGINE][:zlib=ID]` writes the OCR textpack for corpus ([export.md](export.md#ocr-textpack)). |
+| `--export SPECS` | `+`-joined export specs, e.g. `pdf:g4+md`. `textpack[:profile][:ocr=ENGINE][:zlib=ID]` writes the OCR textpack for corpus ([export.md](export.md#ocr-textpack)). `pdf` and `textpack` take **match page size**: `match=1[:exclude="11a,40b-45a"][:valign=auto\|top\|center\|bottom][:halign=left\|center\|right]` ([export.md](export.md#match-page-size-225)). |
 | `--md-refine BACKEND` | On-device LLM backend for Markdown cleanup, e.g. `apple_fm`. |
 | `--project-name NAME` | Name for a new project (default: from the input filename). |
 | `--parent-dir DIR` | Parent folder for a new project. |
@@ -123,6 +123,18 @@ pairs are params (e.g. `apple:lang=fr-FR`). OCR engines receive params via
 `OcrEngine.configure(params)`; for PDF the profile is the first token (or
 `profile=`); `md:refine=apple_fm` mirrors `--md-refine`. See [ocr.md](ocr.md) and
 [export.md](export.md).
+
+Match page size on a PDF or textpack export (#225):
+
+```bash
+aglaia run ~/scans/book.agl --export 'pdf:g4:match=1:exclude="11a,40b-45a":valign=auto:halign=center'
+```
+
+Quote the exclude list (and the whole spec, for the shell): its commas and
+dashes are fine bare, but quoting keeps it one value. A bad `match`, `valign`,
+`halign` or exclude-list syntax stops the run before anything is processed; a
+label naming no exported page fails that export (`! PDF export failed: …`).
+`--send-to` hands over the file written with these options.
 
 ## `ocr`
 

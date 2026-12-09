@@ -11,13 +11,17 @@ Three format cards — PDF / Markdown / Slim Aglaïa project. The user
 picks one, optionally tweaks its inline knobs, and clicks the single
 ``Export`` button below. PDF is the default selection.
 
-The PDF card carries two toggles:
+The PDF card carries three toggles:
 
 * ``Use JBIG2 for monochrome`` — 1-bit pages encoded with JBIG2 (≈30%
   smaller than G4). Off → G4 fallback.
 * ``Add invisible OCR text layer`` — only enabled when at least one
   branch has a fresh OCR run. MainWindow flips ``chk_ocr_layer`` via
   ``set_ocr_layer_available()`` whenever OCR state changes.
+* ``Match page size`` (#225) — one page size for the whole book, each
+  image placed inside it; reveals an exclude list and the vertical /
+  horizontal alignment. An exclude list that does not parse disables
+  Export. ``match_page_options()`` hands the choice to the exporter.
 
 The Markdown card is disabled until OCR data is available; MainWindow
 calls ``set_markdown_available()`` whenever OCR runs land. While both are
@@ -40,6 +44,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QPushButton,
     QSizePolicy,
     QVBoxLayout,
@@ -144,6 +149,8 @@ class ExportTab(QWidget):
             )
         )
         pdf_extras_l.addWidget(self.chk_ocr_layer)
+
+        self._build_match_page(pdf_extras_l)
 
         self.format_group.add_card(
             "pdf", self.tr("PDF"),
@@ -284,6 +291,127 @@ class ExportTab(QWidget):
         outer.addWidget(self.chk_norm_widths)
 
         outer.addStretch(1)
+
+    # ── Match page size (#225) ─────────────────────────────────────
+    def _build_match_page(self, into: QVBoxLayout) -> None:
+        from aglaia.app_data import db as cfg
+        try:
+            with cfg.session() as c:
+                saved = dict(cfg.get(c, cfg.KEY_PDF_MATCH_PAGE, {}) or {})
+        except Exception:
+            saved = {}
+
+        self.chk_match_page = ToggleSwitch(self.tr("Match page size"))
+        self.chk_match_page.setToolTip(self.tr(
+            "Give every page the same size — the largest width and the "
+            "largest height of the book — and place each image inside it. "
+            "No pixel is added: the images are unchanged."))
+        into.addWidget(self.chk_match_page)
+
+        self._match_box = QWidget()
+        box = QVBoxLayout(self._match_box)
+        box.setContentsMargins(16, 0, 0, 0)
+        box.setSpacing(4)
+
+        self.edit_match_exclude = QLineEdit()
+        # Gray example text, gone on focus: the labels the scan list shows.
+        self.edit_match_exclude.setPlaceholderText("11a, 22, 34b, 40b-45a")
+        self.edit_match_exclude.setToolTip(self.tr(
+            "Pages that keep their own size (a plate, a fold-out): scan "
+            "number plus page letter, as in the scan list. A bare number is "
+            "every page of that scan; x-y is a range in reading order."))
+        self.edit_match_exclude.textChanged.connect(self._on_match_changed)
+        exc_row = QHBoxLayout()
+        exc_row.setSpacing(6)
+        exc_row.addWidget(self._field_label(self.tr("Exclude")))
+        exc_row.addWidget(self.edit_match_exclude, 1)
+        box.addLayout(exc_row)
+
+        from aglaia.gui.colors import COLOR_ERROR
+        self.lbl_match_error = QLabel("")
+        self.lbl_match_error.setWordWrap(True)
+        self.lbl_match_error.setStyleSheet(
+            f"color: {COLOR_ERROR}; font-size: 10px;")
+        self.lbl_match_error.setVisible(False)
+        box.addWidget(self.lbl_match_error)
+
+        def _combo(items, current):
+            c = QComboBox()
+            for key, text in items:
+                c.addItem(text, key)
+            i = c.findData(current)
+            c.setCurrentIndex(max(0, i))
+            c.setStyleSheet(f"color: {COLOR_FONT_DIM}; font-size: 10px;")
+            c.currentIndexChanged.connect(self._on_match_changed)
+            return c
+
+        self.combo_match_valign = _combo(
+            [("auto", self.tr("Auto")), ("top", self.tr("Top")),
+             ("center", self.tr("Center")), ("bottom", self.tr("Bottom"))],
+            saved.get("valign", "auto"))
+        self.combo_match_valign.setToolTip(self.tr(
+            "Where each image sits vertically on the page. Auto lines the "
+            "text blocks up from page to page."))
+        self.combo_match_halign = _combo(
+            [("left", self.tr("Left")), ("center", self.tr("Center")),
+             ("right", self.tr("Right"))],
+            saved.get("halign", "center"))
+        al_row = QHBoxLayout()
+        al_row.setSpacing(6)
+        al_row.addWidget(self._field_label(self.tr("Vertical")))
+        al_row.addWidget(self.combo_match_valign, 1)
+        al_row.addWidget(self._field_label(self.tr("Horizontal")))
+        al_row.addWidget(self.combo_match_halign, 1)
+        box.addLayout(al_row)
+        into.addWidget(self._match_box)
+
+        self.chk_match_page.setChecked(bool(saved.get("on", False)))
+        self._match_box.setVisible(self.chk_match_page.isChecked())
+        self.chk_match_page.toggled.connect(self._on_match_toggled)
+        self._busy = False
+
+    def _on_match_toggled(self, on: bool) -> None:
+        self._match_box.setVisible(on)
+        self._on_match_changed()
+
+    def match_page_error(self) -> str:
+        """Why the exclude list is refused, or "" when it parses (or the
+        toggle is off)."""
+        if not self.chk_match_page.isChecked():
+            return ""
+        from aglaia.workers.page_geometry import ExcludeListError, parse_exclude
+        try:
+            parse_exclude(self.edit_match_exclude.text())
+        except ExcludeListError as e:
+            return str(e)
+        return ""
+
+    def _on_match_changed(self, *_args) -> None:
+        err = self.match_page_error()
+        self.lbl_match_error.setText(
+            self.tr("Exclude list: {err}").format(err=err) if err else "")
+        self.lbl_match_error.setVisible(bool(err))
+        self._refresh_export_enabled()
+        from aglaia.app_data import db as cfg
+        self._set_cfg(cfg.KEY_PDF_MATCH_PAGE, {
+            "on": self.chk_match_page.isChecked(),
+            "valign": self.combo_match_valign.currentData(),
+            "halign": self.combo_match_halign.currentData(),
+        })
+
+    def _refresh_export_enabled(self) -> None:
+        self.btn_export.setEnabled(not self._busy and not self.match_page_error())
+
+    def match_page_options(self):
+        """The PDF card's match-page-size choice as a
+        `page_geometry.MatchPageSize`, or None when the toggle is off."""
+        if not self.chk_match_page.isChecked() or self.match_page_error():
+            return None
+        from aglaia.workers.page_geometry import MatchPageSize
+        return MatchPageSize(
+            exclude=self.edit_match_exclude.text(),
+            valign=str(self.combo_match_valign.currentData()),
+            halign=str(self.combo_match_halign.currentData()))
 
     @staticmethod
     def _field_label(text: str) -> QLabel:
@@ -486,10 +614,11 @@ class ExportTab(QWidget):
         if caption:
             self._busy_overlay.set_caption(caption)
             self._busy_overlay.start()
-            self.btn_export.setEnabled(False)
+            self._busy = True
         else:
             self._busy_overlay.stop()
-            self.btn_export.setEnabled(True)
+            self._busy = False
+        self._refresh_export_enabled()
 
     def current_format(self) -> Optional[str]:
         return self.format_group.current_key()

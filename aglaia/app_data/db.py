@@ -128,6 +128,9 @@ KEY_MISTRAL_SAME_LINE = "mistral_same_line"  # bool — at markdown export, spli
 KEY_MISTRAL_HEADERS = "mistral_headers"  # bool — at markdown export, wrap the
                                    # page's running head / number in <header>/
                                    # <footer> tags (else keep them inline).
+KEY_PDF_MATCH_PAGE = "pdf_match_page"  # {"on": bool, "valign": str, "halign": str}
+                                   # — PDF card's "Match page size" (#225). The
+                                   # exclude list is per project, not kept here.
 KEY_MODELS_PROMPT_DISMISSED = "models_prompt_dismissed"  # bool — user ticked
                                    # "don't show again" on the first-run model
                                    # install invite (EAST+Vosk / Vosk on mac).
@@ -166,6 +169,7 @@ BUILTIN_DEFAULTS: dict[str, Any] = {
     KEY_MISTRAL_FOOTNOTES: "numeric",
     KEY_MISTRAL_HEADERS: True,
     KEY_MISTRAL_SAME_LINE: False,
+    KEY_PDF_MATCH_PAGE: {"on": False, "valign": "auto", "halign": "center"},
     KEY_MODELS_PROMPT_DISMISSED: False,
 }
 

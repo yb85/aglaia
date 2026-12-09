@@ -539,8 +539,14 @@ via a radio group, then one **Export** button dispatched by
 `MainWindow._on_export_clicked` on the selected key:
 
 - **PDF** — `make_pdf("output")` → `create_pdf_from_db` assembles the chosen
-  branch terminals into one PDF. Toggles: JBIG2/G4 compression, and an optional
-  OCR text layer (tagged with the engine, e.g. `_appleOCR`).
+  branch terminals into one PDF. Toggles: JBIG2/G4 compression, an optional
+  OCR text layer (tagged with the engine, e.g. `_appleOCR`), and **Match page
+  size** (#225, persisted with its alignment under `pdf_match_page`): one page
+  size for the book, with an exclude list (labels as in the scan list — `11a`,
+  `22`, `40b-45a`; a bad list shows an inline error and disables Export) and
+  vertical (`auto|top|center|bottom`) / horizontal (`left|center|right`)
+  alignment. The textpack card and destination sends use the same options. See
+  [export.md](./export.md#match-page-size-225).
 - **Markdown** — `_export_markdown` → `write_markdown` (see
   [markdown_export.md](./markdown_export.md)). Card is disabled until OCR data
   exists (`set_markdown_available`).

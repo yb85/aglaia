@@ -192,12 +192,29 @@ def _page_labels(rows, kept: list[int], pages: list[int]) -> dict[int, str]:
     return out
 
 
+def _row_key(r) -> tuple[int, str]:
+    """``(scan number, page letter)`` — the label the GUI shows ("Scan 011",
+    page "A"), which is what an exclude list is written in."""
+    try:
+        return int(r["scan_idx"]), str(r["branch_path"] or "")
+    except (KeyError, IndexError, TypeError, ValueError):
+        return -1, ""
+
+
+def _layout_for(rows, match_page):
+    from aglaia.workers.page_geometry import Layout, resolve_exclude
+    return Layout(valign=match_page.valign, halign=match_page.halign,
+                  excluded=resolve_exclude(match_page.exclude,
+                                           [_row_key(r) for r in rows]))
+
+
 # ── public export entry point ────────────────────────────────────────
 
 def create_pdf_from_db(
     conn, output_path, *, step_name: str | None = None,
     compression: str = "auto", add_ocr_layer: bool = False,
     engine: str | None = None, layer: dict | None = None,
+    match_page=None,
 ) -> bool:
     """Build a PDF from project SQLite rows.
 
@@ -219,6 +236,11 @@ def create_pdf_from_db(
     pages, in PDF page order: ``results`` (parsed OCR result or None) and
     ``run_ids`` — so a caller writing the same pages' text elsewhere (the
     OCR textpack) cannot drift from the PDF.
+
+    `match_page` (a `page_geometry.MatchPageSize`, #225): one page size for
+    every page not in its exclude list, each image placed inside it by the
+    alignment. Raises `page_geometry.ExcludeListError` when the exclude list
+    names a page that is not exported.
     """
     output_path = Path(output_path)
     rows = _select_export_rows(conn, step_name)
@@ -227,6 +249,7 @@ def create_pdf_from_db(
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     all_bw = all(r["type"] == "BW" for r in rows)
+    layout = _layout_for(rows, match_page) if match_page is not None else None
 
     # Which rows actually became pages. Both builders skip rows (the bitonal
     # one skips non-BW rows, the native one a row it cannot convert), and the
@@ -237,10 +260,11 @@ def create_pdf_from_db(
     if compression in ("jbig2", "g4") or (compression == "auto" and all_bw):
         from aglaia.workers.pdf_export import build_bitonal_pdf
         bw_engine = "jbig2" if compression in ("auto", "jbig2") else "g4"
-        ok = build_bitonal_pdf(rows, output_path, engine=bw_engine, pages=kept)
+        ok = build_bitonal_pdf(rows, output_path, engine=bw_engine, pages=kept,
+                               layout=layout)
     else:
         from aglaia.workers.pdf_export import build_native_pdf
-        ok = build_native_pdf(rows, output_path, pages=kept)
+        ok = build_native_pdf(rows, output_path, pages=kept, layout=layout)
 
     if ok and add_ocr_layer:
         from aglaia.workers.pdf_export import inject_ocr_layer

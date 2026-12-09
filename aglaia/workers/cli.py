@@ -175,6 +175,8 @@ def run_list_commands(cfg: "CliConfig") -> bool:
         print("Export formats (use with --export):")
         print(f"  pdf            PDF profiles: {'|'.join(EXPORT_PDF_PROFILES)} "
               "(e.g. pdf:g4)")
+        print("                 one page size: pdf:match=1[:exclude=\"11a,40b-45a\"]"
+              "[:valign=auto|top|center|bottom][:halign=left|center|right]")
         print("  md             Markdown; md:refine=<backend> for on-device LLM cleanup")
         print("  textpack       OCR textpack for corpus: source.pdf + text.md + raw OCR "
               "(e.g. textpack:g4:zlib=913898)")
@@ -287,6 +289,28 @@ def parse_spec(entry: str) -> Spec:
     return Spec(name=name, tokens=tokens, params=params)
 
 
+def match_page_from_params(params: dict[str, str]):
+    """``match=1:exclude="11a,40b-45a":valign=auto:halign=center`` → a
+    `page_geometry.MatchPageSize`, or None when ``match`` is off/absent (#225).
+    Raises ValueError on a bad value."""
+    from aglaia.workers.page_geometry import MatchPageSize
+    on = str(params.get("match", "0")).strip().lower()
+    if on in ("", "0", "false", "no", "off"):
+        return None
+    if on not in ("1", "true", "yes", "on"):
+        raise ValueError(f"match must be 1 or 0, not {on!r}")
+    return MatchPageSize(exclude=params.get("exclude", ""),
+                         valign=params.get("valign", "auto").lower(),
+                         halign=params.get("halign", "center").lower())
+
+
+def _check_match(entry: str, params: dict[str, str]) -> None:
+    try:
+        match_page_from_params(params)
+    except ValueError as e:
+        raise SystemExit(f"Bad match-page-size option in --export {entry!r}: {e}")
+
+
 def _parse_export_arg(raw: Optional[str]) -> list[ExportTask]:
     """Parse a '+'-joined list of export specs. Each spec follows the
     standard ``name[:token|key=value]…`` format (see ``parse_spec``):
@@ -294,6 +318,7 @@ def _parse_export_arg(raw: Optional[str]) -> list[ExportTask]:
         pdf            pdf:g4         pdf:profile=jbig2
         md             md:refine=apple_fm
         pdf:g4+md
+        pdf:match=1:exclude="11a,40b-45a":valign=auto:halign=center
 
     Unknown targets / PDF profiles raise SystemExit."""
     if not raw:
@@ -317,6 +342,7 @@ def _parse_export_arg(raw: Optional[str]) -> list[ExportTask]:
                     f"Unknown PDF profile in --export textpack: {prof!r}. "
                     f"Choices: {EXPORT_PDF_PROFILES}"
                 )
+            _check_match(entry, spec.params)
             out.append(ExportTask(kind="textpack", profile=prof,
                                   tokens=spec.tokens, params=spec.params))
             continue
@@ -328,6 +354,7 @@ def _parse_export_arg(raw: Optional[str]) -> list[ExportTask]:
                     f"Unknown PDF profile in --export: {prof!r}. "
                     f"Choices: {EXPORT_PDF_PROFILES}"
                 )
+            _check_match(entry, spec.params)
             out.append(ExportTask(kind="pdf", profile=prof,
                                   tokens=spec.tokens, params=spec.params))
             continue

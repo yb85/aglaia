@@ -66,6 +66,52 @@ Verification: `tests/workers/test_pdf_ocr_layer.py` reads the text with
 `get_text_bounded()` (clipped to the page box, like PyMuPDF and
 `pdftotext`). An unbounded read passes on text drawn off the page.
 
+### Match page size (#225)
+
+By default each PDF page is the size of its own image, so a book's page size
+jumps from page to page. **Match page size** (PDF card toggle, or
+`pdf:match=1` / `textpack:match=1` on the CLI) gives the book one page size
+(`aglaia/workers/page_geometry.py`):
+
+- `W` = the largest physical width, `H` = the largest physical height
+  (pixels / dpi), **taken independently** — they may come from two different
+  pages — over the pages **not excluded**.
+- Every non-excluded page gets a `W × H` MediaBox; its image is drawn at its
+  own physical size at an offset, through the `cm` matrix of the content
+  stream. **No pixel is added**: the image XObject is byte-identical to the
+  toggle-off export, so file size and image quality do not change.
+- **Exclude list** — pages that keep their own size and are drawn as before (a
+  plate, a fold-out). Written in the labels the GUI shows: the scan number
+  ("Scan 011" → `11`) plus the page letter of a split scan (`A`, `B`, case
+  ignored): `11a` is page A of scan 11, a bare `22` every page of scan 22,
+  `40b-45a` an inclusive range in reading order (from the first page the start
+  names to the last page the end names). Commas separate entries, spaces are
+  ignored. A syntax error disables Export in the GUI and stops the CLI; a
+  label that names no exported page fails the export (`ExcludeListError`)
+  rather than resize the page it meant to keep.
+- **Alignment** — vertical `auto | top | center | bottom` (default `auto`),
+  horizontal `left | center | right` (default `center`): plain alignment of
+  the image inside `W × H`. `auto` is reserved for the text-block
+  heuristic (#226); until it lands it means `center`.
+- **The OCR layer follows the image.** `inject_ocr_layer` maps the text boxes
+  onto the image's *placed* rect, read back from the page's `cm` before
+  `/Im0 Do` (`pdf_export.image_rect`), not onto the MediaBox. So it holds for
+  every path that builds a PDF — both builders, the textpack's `source.pdf`,
+  a send to a destination — and for excluded pages (rect = page).
+- Other consumers of OCR coordinates do not read PDF page coordinates: the
+  Markdown export works in the OCR page frame (image pixels), and the
+  textpack's raw Mistral output is in the frame of the image sent to Mistral.
+  Neither changes with this option — but a tool that maps the textpack's raw
+  Mistral blocks onto `source.pdf` pages by the MediaBox would be off by the
+  offset when it is on.
+
+One options object, `page_geometry.MatchPageSize`, carries the choice from
+the PDF card (`ExportTab.match_page_options()`) or the export spec
+(`cli.match_page_from_params`) to `create_pdf_from_db(match_page=…)` and
+`write_textpack(match_page=…)`, which resolve it to a `Layout` for
+`build_native_pdf` / `build_bitonal_pdf`. A destination plugin never builds a
+PDF — it is handed the file these wrote — so a send gets the same pages.
+
 > JBIG2 ships only when the build env was synced with `--extra jbig2`
 > (it compiles the Rust crate). See [distribution.md](https://github.com/yb85/aglaia/blob/main/docs/distribution.md);
 > the encoder is credited in [../ABOUT.md](../ABOUT.md).
