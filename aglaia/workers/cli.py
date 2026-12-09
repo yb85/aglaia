@@ -177,7 +177,11 @@ def run_list_commands(cfg: "CliConfig") -> bool:
               "(e.g. pdf:g4)")
         print("                 one page size: pdf:match=1[:exclude=\"11a,40b-45a\"]"
               "[:valign=auto|top|center|bottom][:halign=left|center|right]")
+        print("                 OCR text layer: pdf:layer=auto|on|off "
+              "(auto = on when the project has OCR)")
         print("  md             Markdown; md:refine=<backend> for on-device LLM cleanup")
+        print("                 md:footnotes=numeric|alphabetic|off  "
+              "md:headers=wrap|inline (also on textpack)")
         print("  textpack       OCR textpack for corpus: source.pdf + text.md + raw OCR "
               "(e.g. textpack:g4:zlib=913898)")
     if cfg.list_destinations:
@@ -304,6 +308,67 @@ def match_page_from_params(params: dict[str, str]):
                          halign=params.get("halign", "center").lower())
 
 
+#: Every key a target takes — the Export tab's options, one key each (#236).
+#: Anything else is a typo, refused before the run.
+_MATCH_KEYS = frozenset({"match", "exclude", "valign", "halign"})
+_MD_KEYS = frozenset({"footnotes", "headers"})
+EXPORT_KEYS: dict[str, frozenset[str]] = {
+    "pdf": frozenset({"profile", "ocr", "layer"}) | _MATCH_KEYS,
+    "textpack": frozenset({"profile", "ocr", "zlib"}) | _MATCH_KEYS | _MD_KEYS,
+    "md": frozenset({"refine", "ocr"}) | _MD_KEYS,
+}
+_FOOTNOTES = ("numeric", "alphabetic", "off")
+_HEADERS = {"wrap": True, "inline": False}
+_LAYER = ("auto", "on", "off")
+
+
+def md_settings_from_params(params: dict[str, str]):
+    """``footnotes=numeric|alphabetic|off`` / ``headers=wrap|inline`` → the
+    `(footnotes, wrap_headers, same_line)` tuple `md_export` takes, the unset
+    parts from the stored Markdown-card settings; None when neither is given
+    (the writer then reads the stored settings itself). ValueError on a bad
+    value."""
+    fn = params.get("footnotes")
+    hd = params.get("headers")
+    if fn is None and hd is None:
+        return None
+    if fn is not None and fn.lower() not in _FOOTNOTES:
+        raise ValueError(f"footnotes must be one of {'|'.join(_FOOTNOTES)}, "
+                         f"not {fn!r}")
+    if hd is not None and hd.lower() not in _HEADERS:
+        raise ValueError(f"headers must be one of {'|'.join(_HEADERS)}, "
+                         f"not {hd!r}")
+    from aglaia.workers.ocr.md_postprocess import mistral_settings
+    s_fn, s_hd, same_line = mistral_settings()
+    return (fn.lower() if fn is not None else s_fn,
+            _HEADERS[hd.lower()] if hd is not None else s_hd,
+            same_line)
+
+
+def _check_options(entry: str, spec, max_tokens: int) -> None:
+    """Unknown keys, stray tokens and bad values stop the run up front."""
+    allowed = EXPORT_KEYS[spec.name]
+    unknown = sorted(set(spec.params) - allowed)
+    if unknown:
+        raise SystemExit(
+            f"Unknown option(s) {', '.join(unknown)} in --export {entry!r}. "
+            f"{spec.name} takes: {', '.join(sorted(allowed))}.")
+    if len(spec.tokens) > max_tokens:
+        raise SystemExit(
+            f"Unexpected value(s) {', '.join(spec.tokens[max_tokens:])} in "
+            f"--export {entry!r}: use key=value.")
+    layer = spec.params.get("layer")
+    if layer is not None and layer.lower() not in _LAYER:
+        raise SystemExit(f"Bad layer in --export {entry!r}: one of "
+                         f"{'|'.join(_LAYER)}.")
+    try:
+        md_settings_from_params(spec.params)
+    except ValueError as e:
+        raise SystemExit(f"Bad Markdown option in --export {entry!r}: {e}")
+    if _MATCH_KEYS & set(spec.params):
+        _check_match(entry, spec.params)
+
+
 def _check_match(entry: str, params: dict[str, str]) -> None:
     try:
         match_page_from_params(params)
@@ -319,8 +384,10 @@ def _parse_export_arg(raw: Optional[str]) -> list[ExportTask]:
         md             md:refine=apple_fm
         pdf:g4+md
         pdf:match=1:exclude="11a,40b-45a":valign=auto:halign=center
+        pdf:layer=off   md:footnotes=off:headers=inline
 
-    Unknown targets / PDF profiles raise SystemExit."""
+    Unknown targets, PDF profiles, option keys and values raise SystemExit
+    (#236): every key a target takes is in `EXPORT_KEYS`."""
     if not raw:
         return []
     out: list[ExportTask] = []
@@ -329,6 +396,8 @@ def _parse_export_arg(raw: Optional[str]) -> list[ExportTask]:
         if not entry:
             continue
         spec = parse_spec(entry)
+        if spec.name in EXPORT_KEYS:
+            _check_options(entry, spec, max_tokens=0 if spec.name == "md" else 1)
         if spec.name == "md":
             out.append(ExportTask(kind="md", tokens=spec.tokens, params=spec.params))
             continue
@@ -342,7 +411,6 @@ def _parse_export_arg(raw: Optional[str]) -> list[ExportTask]:
                     f"Unknown PDF profile in --export textpack: {prof!r}. "
                     f"Choices: {EXPORT_PDF_PROFILES}"
                 )
-            _check_match(entry, spec.params)
             out.append(ExportTask(kind="textpack", profile=prof,
                                   tokens=spec.tokens, params=spec.params))
             continue
@@ -354,7 +422,6 @@ def _parse_export_arg(raw: Optional[str]) -> list[ExportTask]:
                     f"Unknown PDF profile in --export: {prof!r}. "
                     f"Choices: {EXPORT_PDF_PROFILES}"
                 )
-            _check_match(entry, spec.params)
             out.append(ExportTask(kind="pdf", profile=prof,
                                   tokens=spec.tokens, params=spec.params))
             continue
