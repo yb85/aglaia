@@ -91,8 +91,8 @@ jumps from page to page. **Match page size** (PDF card toggle, or
   rather than resize the page it meant to keep.
 - **Alignment** — vertical `auto | top | center | bottom` (default `auto`),
   horizontal `left | center | right` (default `center`): plain alignment of
-  the image inside `W × H`. `auto` is reserved for the text-block
-  heuristic (#226); until it lands it means `center`.
+  the image inside `W × H`. `auto` is the text-block heuristic
+  ([below](#auto-vertical-placement-226)).
 - **The OCR layer follows the image.** `inject_ocr_layer` maps the text boxes
   onto the image's *placed* rect, read back from the page's `cm` before
   `/Im0 Do` (`pdf_export.image_rect`), not onto the MediaBox. So it holds for
@@ -104,6 +104,52 @@ jumps from page to page. **Match page size** (PDF card toggle, or
   Neither changes with this option — but a tool that maps the textpack's raw
   Mistral blocks onto `source.pdf` pages by the MediaBox would be off by the
   offset when it is on.
+
+#### Auto vertical placement (#226)
+
+`valign=auto` lines the text blocks up from page to page
+(`aglaia/workers/page_auto_align.py`, pure: `plan_vertical_offsets(pages,
+page_h)`). A heuristic, not a measurement.
+
+- **Input per page**: the text box — the union of the OCR line boxes when an
+  OCR run exists (lines of fewer than two characters dropped; a Mistral page
+  with no block geometry does not count), else the image's ink (gray < 110,
+  2 × 2 opening against specks, 3 % border ignored) — and, when the page
+  detector cut the page out of a scan, where its text started in that scan
+  (`parent_crop_xywh` of the `PageDetector` ancestor node, at that node's
+  dpi).
+- **Classes**: *empty* (no box, or under 2 % of the page high), *full* (text
+  height ≥ 0.85 × the 75th percentile of text heights), then against the
+  local top reference: *chapter head* (starts more than max(10 % of that
+  height, 3 tol) below it), *short* (starts within 3 tol of it), *unknown*.
+  Classification runs in the scan frame when most pages know their origin —
+  a page cut tight to its text starts at its image top whatever it looked
+  like on paper — else in the image frame.
+- **Top reference**: the text tops of full + short pages as a
+  piecewise-constant series over reading order. Tolerance `tol` = max(4 pt,
+  1.2 % of the median page height ≈ 3 mm); an off value is an outlier and
+  keeps its run's offset; a new run starts only when 3 consecutive values
+  agree on a new level (the book moved). A first value that opens a run of
+  one joins the next run.
+- **Magnets**: full / short pages put their run's top on one output line `T`
+  (the median of where the run's top lands with the page centred). Chapter
+  heads put their bottom on the output bottom line when it is stable (60 % of
+  the full pages end within `tol` of the median), else keep the run's offset
+  plus the drop they had in the scan. Empty / unknown pages copy the next
+  decided page's offset, else the previous one's.
+- **No crop**: the gap is clamped to `[0, H − h]`; a page clamped by more
+  than 5 % of `H` is centred instead. Horizontal placement is the chosen
+  `halign`.
+- A summary goes to stderr: `[pdf_export] auto valign (classified in the
+  scan frame): 1 top run(s) [p1-278@12.2]; chapter=4 full=207 short=58
+  unknown=9; bottom unused; clamped 0, centred 1`.
+
+Limits. Placing by the scan position is not done: the crop jitters by a few
+mm between facing pages (measured 4 mm IQR on a real book, against 0.2 mm for
+image-frame tops). An image already as tall as the page cannot move (a
+chapter head in a page-sized image is centred, counted). `H` is the tallest
+page: one mis-cropped page as tall as two makes every page tall — exclude it.
+The ink fallback sees a page number or a running head as text.
 
 One options object, `page_geometry.MatchPageSize`, carries the choice from
 the PDF card (`ExportTab.match_page_options()`) or the export spec

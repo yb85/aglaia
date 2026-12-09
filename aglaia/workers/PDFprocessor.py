@@ -84,7 +84,7 @@ def _select_export_rows(conn, step_name: str | None):
     if step_name:
         q = """
             SELECT i.format, i.type, i.width, i.height, i.dpi, i.blob,
-                   n.scan_id AS scan_id, s.idx AS scan_idx,
+                   n.id AS node_id, n.scan_id AS scan_id, s.idx AS scan_idx,
                    COALESCE(n.branch_label, '') AS branch_path
               FROM nodes n
               JOIN images i ON i.id = n.image_id
@@ -101,7 +101,7 @@ def _select_export_rows(conn, step_name: str | None):
         return conn.execute(q, (step_name,)).fetchall()
     q = """
         SELECT i.format, i.type, i.width, i.height, i.dpi, i.blob,
-               b.scan_id AS scan_id, s.idx AS scan_idx,
+               n.id AS node_id, b.scan_id AS scan_id, s.idx AS scan_idx,
                b.branch_path AS branch_path
           FROM branches b
           JOIN nodes n  ON n.id = b.chosen_node_id
@@ -201,11 +201,69 @@ def _row_key(r) -> tuple[int, str]:
         return -1, ""
 
 
-def _layout_for(rows, match_page):
+def _layout_for(conn, rows, match_page, engine: str | None):
     from aglaia.workers.page_geometry import Layout, resolve_exclude
-    return Layout(valign=match_page.valign, halign=match_page.halign,
-                  excluded=resolve_exclude(match_page.exclude,
-                                           [_row_key(r) for r in rows]))
+    layout = Layout(valign=match_page.valign, halign=match_page.halign,
+                    excluded=resolve_exclude(match_page.exclude,
+                                             [_row_key(r) for r in rows]))
+    if layout.valign == "auto":
+        layout.text_boxes = _text_boxes(conn, rows, layout.excluded, engine)
+        layout.scan_tops = {i: t for i in layout.text_boxes
+                            if (t := _scan_top(conn, rows[i])) is not None}
+    return layout
+
+
+_ANCESTORS = """
+    WITH RECURSIVE anc(id, parent_id, processor_name, meta_json, image_id) AS (
+        SELECT id, parent_id, processor_name, meta_json, image_id
+          FROM nodes WHERE id = ?
+        UNION ALL
+        SELECT n.id, n.parent_id, n.processor_name, n.meta_json, n.image_id
+          FROM nodes n JOIN anc ON n.id = anc.parent_id)
+    SELECT anc.meta_json, i.dpi FROM anc JOIN images i ON i.id = anc.image_id
+     WHERE anc.processor_name = 'PageDetector' LIMIT 1
+"""
+
+
+def _scan_top(conn, row) -> float | None:
+    """Where the page's text started in the scan, in points: the page
+    detector cuts each page to its text, and its crop is recorded on the
+    node (`parent_crop_xywh`, in the frame it cut from). None for a page that
+    was never cut (no page detector in its pipeline)."""
+    try:
+        hit = conn.execute(_ANCESTORS, (int(row["node_id"]),)).fetchone()
+        if hit is None:
+            return None
+        xywh = (json.loads(hit[0] or "{}") or {}).get("parent_crop_xywh")
+        dpi = float(hit[1] or 0)
+        if not xywh or dpi <= 0:
+            return None
+        return 72.0 * float(xywh[1]) / dpi
+    except Exception:
+        return None
+
+
+def _text_boxes(conn, rows, excluded: set[int], engine: str | None) -> dict:
+    """valign=auto (#226): each page's text box as fractions of its height.
+    The OCR line boxes when a run exists (what was detected beats what is
+    guessed), else the image's ink."""
+    from aglaia.workers.page_auto_align import (text_box_from_ink,
+                                                text_box_from_ocr)
+    idx = [i for i in range(len(rows)) if i not in excluded]
+    ocr = _ocr_results_for_rows(conn, [rows[i] for i in idx], engine)
+    out: dict[int, tuple[float, float]] = {}
+    for i, res in zip(idx, ocr):
+        box = None
+        try:
+            if res:
+                box = text_box_from_ocr(res)
+            if box is None:
+                box = text_box_from_ink(bytes(rows[i]["blob"]))
+        except Exception:
+            box = None
+        if box is not None:
+            out[i] = box
+    return out
 
 
 # ── public export entry point ────────────────────────────────────────
@@ -249,7 +307,8 @@ def create_pdf_from_db(
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     all_bw = all(r["type"] == "BW" for r in rows)
-    layout = _layout_for(rows, match_page) if match_page is not None else None
+    layout = (_layout_for(conn, rows, match_page, engine)
+              if match_page is not None else None)
 
     # Which rows actually became pages. Both builders skip rows (the bitonal
     # one skips non-BW rows, the native one a row it cannot convert), and the
@@ -265,6 +324,10 @@ def create_pdf_from_db(
     else:
         from aglaia.workers.pdf_export import build_native_pdf
         ok = build_native_pdf(rows, output_path, pages=kept, layout=layout)
+
+    if ok and layout is not None and layout.summary:
+        import sys
+        print(f"[pdf_export] {layout.summary}", file=sys.stderr)
 
     if ok and add_ocr_layer:
         from aglaia.workers.pdf_export import inject_ocr_layer

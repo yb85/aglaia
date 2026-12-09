@@ -138,6 +138,14 @@ class Layout:
     valign: str = "center"
     halign: str = "center"
     excluded: set[int] = field(default_factory=set)
+    #: valign=auto (#226): row index → text box ``(top, bottom)`` as fractions
+    #: of the image height, from its top. Missing = no text found.
+    text_boxes: dict[int, tuple[float, float]] = field(default_factory=dict)
+    #: valign=auto: row index → where the page's text started in the scan it
+    #: was cut from, in points (the page detector's crop). Missing = unknown.
+    scan_tops: dict[int, float] = field(default_factory=dict)
+    #: filled by `place` for valign=auto: what the heuristic decided.
+    summary: str = ""
 
 
 def _gap(free: float, how: str) -> float:
@@ -163,15 +171,36 @@ def place(sizes: Sequence[tuple[int, float, float]],
         return [Placement(w, h) for _, w, h in sizes]
     W = max(w for _, w, _ in kept)
     H = max(h for _, _, h in kept)
-    # valign=auto is the text-block heuristic (#226); until then, center.
-    valign = "center" if layout.valign == "auto" else layout.valign
+    tops: dict[int, float] = {}
+    if layout.valign == "auto":
+        tops = _auto_tops(kept, H, layout)
     out: list[Placement] = []
     for i, w, h in sizes:
         if i in layout.excluded:
             out.append(Placement(w, h))
             continue
         x = _gap(W - w, layout.halign)
-        top = _gap(H - h, valign)
+        top = tops[i] if i in tops else _gap(H - h, layout.valign)
         out.append(Placement(W, H, x, H - h - top))
     return out
+
+
+def _auto_tops(kept: Sequence[tuple[int, float, float]], H: float,
+               layout: Layout) -> dict[int, float]:
+    """valign=auto: the text-block heuristic (`page_auto_align`, #226) over
+    the non-excluded pages, in reading order."""
+    from aglaia.workers.page_auto_align import PageText, plan_vertical_offsets
+    pages = []
+    for i, _w, h in kept:
+        box = layout.text_boxes.get(i)
+        if box is None:
+            pages.append(PageText(h))
+            continue
+        top = box[0] * h
+        st = layout.scan_tops.get(i)
+        pages.append(PageText(h, top, box[1] * h,
+                              None if st is None else st - top))
+    plan = plan_vertical_offsets(pages, H)
+    layout.summary = plan.summary()
+    return {i: g for (i, _w, _h), g in zip(kept, plan.offsets)}
 
