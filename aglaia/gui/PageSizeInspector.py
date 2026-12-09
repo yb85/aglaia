@@ -27,7 +27,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QLabel, QVBoxLayout,
                                QWidget)
 
-from aglaia.gui.colors import COLOR_ERROR, COLOR_FONT_DIM, COLOR_PRIMARY
+from aglaia.gui.colors import COLOR_ERROR, COLOR_FONT_DIM, COLOR_PRIMARY, qcolor
 from aglaia.workers.page_geometry import (ExcludeListError, PagePoint,
                                           SizeSummary, ToggleRefused,
                                           matched_size, resolve_exclude,
@@ -121,7 +121,7 @@ class PageSizePlot(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = self._plot_rect()
-        dim = QColor(COLOR_FONT_DIM)
+        dim = qcolor(COLOR_FONT_DIM)   # an rgba() token: QColor() reads it as black
         p.setPen(QPen(dim, 1))
         p.drawRect(r)
         # ticks
