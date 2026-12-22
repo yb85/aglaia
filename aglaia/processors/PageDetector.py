@@ -51,6 +51,9 @@ class PageOption(AbstractProcessorOption):
     # Apple Vision only: smallest detectable text as a fraction of image
     # height. Lower = catches small running heads / page numbers. 0 = default.
     min_text_height: float = 0.01
+    # DBnet only: long side (px) of the network input. 0 = auto, the image at
+    # processing_dpi itself, kept between 960 and 1920. See dbnet.py.
+    target_size: int = 0
     # Reject pages whose INK dynamic range is below this fraction of the
     # MAX range across all merged pages in the same scan. Polarity-agnostic
     # and robust to global contrast variation:
@@ -98,6 +101,18 @@ def merge_layouts(boxes):
     return merged_groups
 
 
+# A detector box this many times the page's median box height is a title (or
+# another display line), not body text. See `tall_lines` and its callers.
+TALL_BOX_RATIO = 1.4
+
+
+# Gutter tolerance of `xy_cut`: a column covered by at most this fraction of
+# the boxes (at least one) still counts as whitespace, on pages with at least
+# GUTTER_BRIDGE_MIN_BOXES boxes. See `xy_cut`.
+GUTTER_BRIDGE_FRAC = 0.02
+GUTTER_BRIDGE_MIN_BOXES = 20
+
+
 def xy_cut(boxes, *, page_w, min_gap_frac=0.02):
     """Split detection boxes into column groups at vertical whitespace gutters.
 
@@ -117,23 +132,70 @@ def xy_cut(boxes, *, page_w, min_gap_frac=0.02):
     slot and forced the two real pages to fuse (the DBnet 2-up mis-split). Here
     a sub-gutter gap keeps boxes in the same column. The one knob,
     `min_gap_frac`, is the minimum gutter width as a fraction of page width —
-    directly interpretable, unlike the merge scorer's weights."""
+    directly interpretable, unlike the merge scorer's weights.
+
+    The gutter is not "a band NO box covers", though: one line end crossing
+    the crease (a long line, a detector box a little too wide, both likelier
+    at a higher detection resolution) bridged it and fused the two pages of
+    a spread into one child. So on a page with at least
+    `GUTTER_BRIDGE_MIN_BOXES` boxes, a column covered by at most
+    `GUTTER_BRIDGE_FRAC` of them (and at least one) still counts as
+    whitespace. Two exceptions keep a real block whole. A display line
+    (`TALL_BOX_RATIO` × the median height) always occupies its columns: a
+    title spanning two columns of one page is not a stray, and the naive
+    tolerance cut one in two. And a sparse page (a title page, a short
+    chapter end) gets no tolerance at all, since each of its few boxes
+    matters. Only a box that does bridge — part of it over covered columns
+    — is tolerated: a box over no covered column at all (a lone heading on
+    the facing page, a folio past the margin) is an island and keeps its own
+    run. A tolerated box still joins the run holding its centre, so nothing
+    is lost; only the split moves."""
     if not boxes:
         return []
     boxes = [tuple(int(v) for v in b) for b in boxes]
     min_gap = max(1, int(min_gap_frac * page_w))
-    # Union the x-intervals; a gap < min_gap stays inside the same run (the
-    # projection-profile "valley" must be a real gutter, not an inter-word gap).
-    ivals = sorted((b[0], b[2]) for b in boxes)
-    runs = []
-    cs, ce = ivals[0]
-    for s, e in ivals[1:]:
-        if s <= ce + min_gap:
-            ce = max(ce, e)
+    tol = (max(1, int(GUTTER_BRIDGE_FRAC * len(boxes)))
+           if len(boxes) >= GUTTER_BRIDGE_MIN_BOXES else 0)
+    if tol:
+        # Coverage count per column; a display line weighs more than `tol`.
+        h_med = float(np.median([b[3] - b[1] for b in boxes]))
+        x_hi = max(int(page_w), max(b[2] for b in boxes)) + 2
+        diff = np.zeros(x_hi + 1, dtype=np.int64)
+        for b in boxes:
+            w = tol + 1 if (b[3] - b[1]) >= TALL_BOX_RATIO * h_med else 1
+            diff[max(0, b[0])] += w
+            diff[max(0, b[2])] -= w
+        occ = np.cumsum(diff) > tol
+        # A box over no covered column at all bridges nothing: it is an
+        # island (a lone heading on an otherwise blank page, a folio past
+        # the margin) and keeps its own columns, as without the tolerance.
+        for b in boxes:
+            lo, hi = max(0, b[0]), max(0, b[2])
+            if hi > lo and not occ[lo:hi].any():
+                occ[lo:hi] = True
+        cols = np.flatnonzero(occ)
+        if cols.size:
+            # Runs of covered columns; a gap <= min_gap stays inside the run.
+            cuts = np.flatnonzero(np.diff(cols) > min_gap)
+            starts = np.concatenate(([cols[0]], cols[cuts + 1]))
+            ends = np.concatenate((cols[cuts], [cols[-1]]))
+            runs = [(int(a), int(e)) for a, e in zip(starts, ends)]
         else:
-            runs.append((cs, ce))
-            cs, ce = s, e
-    runs.append((cs, ce))
+            tol = 0
+    if not tol:
+        # Union the x-intervals; a gap < min_gap stays inside the same run
+        # (the projection-profile "valley" must be a real gutter, not an
+        # inter-word gap).
+        ivals = sorted((b[0], b[2]) for b in boxes)
+        runs = []
+        cs, ce = ivals[0]
+        for s, e in ivals[1:]:
+            if s <= ce + min_gap:
+                ce = max(ce, e)
+            else:
+                runs.append((cs, ce))
+                cs, ce = s, e
+        runs.append((cs, ce))
     if len(runs) == 1:
         b = boxes
         return [(min(x[0] for x in b), min(x[1] for x in b),
@@ -273,6 +335,98 @@ def _manual_layouts_for(input_buf, *, frame_wh):
     return out or None
 
 
+def tall_lines(boxes, *, ratio=TALL_BOX_RATIO):
+    """The boxes of `boxes` that are display lines: at least `ratio` × the
+    median box height AND shaped like a line of text (at least twice as wide
+    as tall).
+
+    The shape half is what keeps an intruder out. A finger, a thumb or the
+    edge of a cup that the detector picks up is also taller than a body line,
+    but it is upright or squat, never a long horizontal strip; a title is
+    exactly that. Empty under 2 boxes: there is no median to compare with."""
+    if len(boxes) < 2:
+        return []
+    h_med = float(np.median([b[3] - b[1] for b in boxes]))
+    return [b for b in boxes
+            if (b[3] - b[1]) >= ratio * h_med
+            and (b[2] - b[0]) >= 2 * (b[3] - b[1])]
+
+
+def unclip_distance(size, ratio):
+    """PaddleOCR's unclip offset for a text kernel of `size` = (length,
+    thickness): D = A · ratio / L, with A and L the area and perimeter of the
+    kernel rect (DBnet is trained on kernels shrunk by D' = A (1 − 0.4²) / L,
+    which ratio = 1.5 undoes)."""
+    w, h = size
+    if w <= 0 or h <= 0:
+        return 0.0
+    return w * h * ratio / (2.0 * (w + h))
+
+
+def unclip_kernels(boxes, *, ratio, keep=0.0, sizes=None, frame_wh=None):
+    """The ink extent of each box: `boxes` with their text kernels unclipped,
+    for a margin of `max(keep, D)` once the caller pads them by `keep`.
+
+    A DBnet box is the network's shrunk text kernel, not the ink: it falls
+    short of the glyphs by D, which grows with their height. The constant
+    hull pad (`keep`, 2 mm) covers that for body text, not for a title,
+    which lost its first and last letters. So each box grows by `D - keep`
+    when that is positive: in practice the titles, display lines and large
+    print only — body text, whose D is under 2 mm, is untouched, and so are
+    the fingers next to it. (Unclipping every box ON TOP of the pad grew the
+    ROI by ~5 % and took them in.)
+
+    D is computed on the kernel's rotated rect, `sizes[i]` = (length,
+    thickness), when the backend reports it, else on the box itself. A body
+    line slanted by the page curl has a tall axis-aligned box but a body-thick
+    kernel; its box would overstate D.
+
+    Only after grouping: the caller keeps the raw boxes for `xy_cut`, since
+    widened boxes bridged narrow gutters and fused two pages. `ratio` 0 (a
+    backend whose boxes already cover the ink) returns the boxes unchanged."""
+    if ratio <= 0.0:
+        return list(boxes)
+    if sizes is None or len(sizes) != len(boxes):
+        sizes = [(b[2] - b[0], b[3] - b[1]) for b in boxes]
+    w_max, h_max = frame_wh if frame_wh else (None, None)
+    out = []
+    for b, sz in zip(boxes, sizes):
+        d = int(round(unclip_distance(sz, ratio) - keep))
+        if d > 0:
+            b = (max(0, b[0] - d), max(0, b[1] - d),
+                 b[2] + d if w_max is None else min(w_max, b[2] + d),
+                 b[3] + d if h_max is None else min(h_max, b[3] + d))
+        out.append(b)
+    return out
+
+
+# A sparse page (at most this many boxes: a title page) keeps every line
+# whose centre is within CENTRED_TOL × the page width of the page's axis.
+# See `centred_lines`.
+CENTRED_MAX_BOXES = 20
+CENTRED_TOL = 0.03
+
+
+def centred_lines(boxes, *, width, tol=CENTRED_TOL,
+                  max_boxes=CENTRED_MAX_BOXES):
+    """The line-shaped boxes (at least twice as wide as tall) of a sparse
+    page whose centre lies on the page's axis — the median of the box
+    centres — within `tol × width`.
+
+    That is a title page: every line a display line centred on one axis,
+    the widest standing alone past the gap test on both sides. Their
+    heights barely differ, so `tall_lines` finds none of them (every line
+    is a title, the median is a title too). An intruder comes from the
+    side of the book: its centre is off the axis. Empty above `max_boxes`
+    boxes: a body page is not a title page."""
+    if not boxes or len(boxes) > max_boxes:
+        return []
+    axis = float(np.median([(b[0] + b[2]) / 2 for b in boxes]))
+    return [b for b in boxes
+            if (b[2] - b[0]) >= 2 * (b[3] - b[1])
+            and abs((b[0] + b[2]) / 2 - axis) <= tol * width]
+
+
 def tighten_x(inner, *, rect_x, gap_frac=0.10,
               spine_side=None, gutter_x=None):
     """Horizontal bounds of one page: `(tight_x1, tight_x2)`.
@@ -293,6 +447,19 @@ def tighten_x(inner, *, rect_x, gap_frac=0.10,
     of this one (#86). Single-page captures have no crease and keep the test
     on both sides.
 
+    A title wider than the body column fails the gap test the same way: its
+    ends stand alone past the column edge, so the walk stopped at the body
+    and the title lost its first and last letters (a chapter opening lost
+    21 % of its title ink). Display lines (`tall_lines`) therefore always
+    extend the bounds on the sides the gap test decides, once the walk is
+    done. They stay IN the walk: a title narrower than the long line below
+    it is the step that joins that line to the rest, and walking without it
+    left the line alone past the gap and cut its first letters. A hand is
+    never both that tall and shaped like a line of text. On a title page
+    every line is a display line and none is taller than the median, so
+    the lines centred on the page's axis (`centred_lines`) extend the
+    bounds the same way.
+
     Under 4 boxes there is nothing to call an outlier against, so the page
     rect stands as it is.
     """
@@ -300,6 +467,7 @@ def tighten_x(inner, *, rect_x, gap_frac=0.10,
     if len(inner) < 4:
         return x1, x2
     gap = gap_frac * max(1, x2 - x1)
+    keep = tall_lines(inner) + centred_lines(inner, width=x2 - x1)
     if spine_side == "right" and gutter_x is not None:
         tight_x2 = int(min(x2, gutter_x))
     else:
@@ -307,7 +475,7 @@ def tighten_x(inner, *, rect_x, gap_frac=0.10,
         i = len(xr) - 1
         while i > 0 and xr[i] - xr[i - 1] > gap:
             i -= 1
-        tight_x2 = int(xr[i])
+        tight_x2 = max([int(xr[i])] + [int(b[2]) for b in keep])
     if spine_side == "left" and gutter_x is not None:
         tight_x1 = int(max(x1, gutter_x))
     else:
@@ -315,7 +483,7 @@ def tighten_x(inner, *, rect_x, gap_frac=0.10,
         j = 0
         while j < len(xl) - 1 and xl[j + 1] - xl[j] > gap:
             j += 1
-        tight_x1 = int(xl[j])
+        tight_x1 = min([int(xl[j])] + [int(b[0]) for b in keep])
     return tight_x1, tight_x2
 
 
@@ -575,6 +743,13 @@ class PageDetector(AbstractImageProcessor):
                               "image height. Lower = catches running heads / page numbers the "
                               "page crop would otherwise clip. 0 = Vision's default (~0.03).",
                               advanced=True),
+        "target_size": _i(0, 0, 2400,
+                          "DBnet only: long side (px) of the image the network "
+                          "sees. 0 = auto: the image at processing_dpi, kept "
+                          "between 960 and 1920 — small enough text (corner "
+                          "page numbers) survives. Lower = faster, but folios "
+                          "get lost; above ~2400 OpenCV's dnn crashes.",
+                          advanced=True),
         "min_contrast": _f(0.5, 0.0, 1.0, 0.05,
                            "Drop pages whose (p95−p5) range UNDER THEIR DETECTION BOXES "
                            "is below this fraction of the max across all merged pages in "
@@ -628,6 +803,9 @@ class PageDetector(AbstractImageProcessor):
         # backends that don't expose the attribute.
         if self.detector is not None and hasattr(self.detector, "min_text_height"):
             self.detector.min_text_height = float(getattr(options, "min_text_height", 0.01))
+        # DBnet input size; same pattern, only the dbnet backend has it.
+        if self.detector is not None and hasattr(self.detector, "target_size"):
+            self.detector.target_size = int(getattr(options, "target_size", 0) or 0)
         self.margin_mm = options.margin_mm
         self.roi_margin_mm = options.roi_margin_mm
         self.roi_hull = bool(getattr(options, "roi_hull", True))
@@ -763,6 +941,13 @@ class PageDetector(AbstractImageProcessor):
 
         # Detect
         boxes = self.detector.detect(img_proc)
+        # Kernel (length, thickness) per box, from a backend that reports
+        # them (DBnet); in full-resolution pixels like the boxes.
+        kernel_sizes = getattr(self.detector, "kernel_sizes", None)
+        if kernel_sizes is not None and len(kernel_sizes) == len(boxes or []):
+            kernel_sizes = [(ln / scale, th / scale) for ln, th in kernel_sizes]
+        else:
+            kernel_sizes = None
         
         # Scale back if needed
         if scale != 1.0 and boxes:
@@ -776,6 +961,16 @@ class PageDetector(AbstractImageProcessor):
                     int(by2 * inv_scale)
                 ))
             boxes = scaled_boxes
+
+        # The ink extent of each box, for the page bounds, the band and the
+        # hull: DBnet's kernels unclipped (`unclip_kernels`). Grouping and the
+        # contrast test keep the raw `boxes`. Index-aligned with `boxes`.
+        roi_pad = int((self.roi_margin_mm / 25.4) * dpi)
+        hull_pad = min(float(roi_pad), (self.HULL_PAD_MM / 25.4) * dpi)
+        ink_boxes = unclip_kernels(
+            boxes or [],
+            ratio=float(getattr(self.detector, "unclip_ratio", 0.0) or 0.0),
+            keep=hull_pad, sizes=kernel_sizes, frame_wh=(w_orig, h_orig))
 
         if self.debug_enabled():
             vis = to_rgb(img_cv).copy() if img_cv.ndim == 2 else img_cv.copy()
@@ -983,11 +1178,15 @@ class PageDetector(AbstractImageProcessor):
             hand_poly = (manual_layouts[idx]
                          if manual_layouts is not None
                          and idx < len(manual_layouts) else None)
-            inner = [b for b in boxes
+            inner = [b for b in ink_boxes
                      if lx1 <= (b[0] + b[2]) / 2 <= lx2
                      and ly1 <= (b[1] + b[3]) / 2 <= ly2]
+            # The page rect bounds the raw boxes; an unclipped title may
+            # reach past it, and the crease clamp must not cut it back.
+            ink_x = (min([lx1] + [b[0] for b in inner]),
+                     max([lx2] + [b[2] for b in inner]))
             tight_lx1, tight_lx2 = tighten_x(
-                inner, rect_x=(lx1, lx2),
+                inner, rect_x=ink_x,
                 spine_side=spine_side, gutter_x=spread_gutter)
             # Extend the vertical extent to include a running head above / a
             # page number below the merged body rect: boxes inside the page's
@@ -996,7 +1195,7 @@ class PageDetector(AbstractImageProcessor):
             tight_ly1, tight_ly2 = ly1, ly2
             band_y1 = max(0, ly1 - margin_px)
             band_y2 = min(h_orig, ly2 + margin_px)
-            xcol = [b for b in boxes
+            xcol = [b for b in ink_boxes
                     if lx1 <= (b[0] + b[2]) / 2 <= lx2
                     and band_y1 <= (b[1] + b[3]) / 2 <= band_y2]
             if xcol:
@@ -1008,7 +1207,6 @@ class PageDetector(AbstractImageProcessor):
             # on the EXTENDED ROI, so the ROI is never clamped by the crop:
             # roi_margin_mm directly sets the kept page margin at ANY value,
             # independent of margin_mm.
-            roi_pad = int((self.roi_margin_mm / 25.4) * dpi)
             roi_lx1 = max(0, tight_lx1 - roi_pad)
             roi_ly1 = max(0, tight_ly1 - roi_pad)
             roi_lx2 = min(w_orig, tight_lx2 + roi_pad)
@@ -1039,10 +1237,9 @@ class PageDetector(AbstractImageProcessor):
                              for x, y in hand_poly]
             elif self.roi_hull:
                 hull = self._hull_roi(
-                    boxes,
+                    ink_boxes,
                     rect=(tight_lx1, tight_ly1, tight_lx2, tight_ly2),
-                    pad=min(float(roi_pad),
-                            (self.HULL_PAD_MM / 25.4) * dpi),
+                    pad=hull_pad,
                     crop=(fx1, fy1, fx2, fy2),
                     clamp_to=(roi_x1, roi_y1, roi_x2, roi_y2),
                 )
