@@ -32,6 +32,7 @@ Detailed docs for the Aglaïa project. Start at the project root `CLAUDE.md` for
 | [subcommand-cli.md](./subcommand-cli.md) | The plan behind the subcommand CLI, kept for the reasoning (the reference is [cli.md](./cli.md)) |
 
 > **Advanced / CV-research docs** (the math-heavy algorithm + page-dewarp
-> references, with figures) live in **`../private_docs/`** — dev-only material,
+> references, with figures — `algorithms.md`: the trap + dewarp geometric model)
+> live in the private dev repo, **`aglaia-dev/private_docs/`** — dev-only material,
 > not published to the site and not copied into the public `aglaia` repo.
 
