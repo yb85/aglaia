@@ -122,7 +122,8 @@ def _span_step_points(span, poly, step: int) -> list[tuple[float, float]]:
 
 def _sample_spans_xband(shape: tuple[int, int],
                         spans: list,
-                        baseline_source: str = "bottom") -> list[np.ndarray]:
+                        baseline_source: str = "bottom",
+                        ends: list | None = None) -> list[np.ndarray]:
     """Drop-in replacement for `page_dewarp.spans.sample_spans` feeding
     robust span-level baselines instead of raw per-column ink-mass means.
 
@@ -150,7 +151,10 @@ def _sample_spans_xband(shape: tuple[int, int],
     where the fit locks onto cap-height).
 
     Output: list of `(N, 1, 2)` float32 arrays in [-1, +1] normalised
-    coords, ordered top-to-bottom by mean y.
+    coords, ordered top-to-bottom by mean y. When `ends` is a list it
+    receives, in the same order, each line's two ends ON its fitted curve,
+    in pixels: `(x_left, y_left, x_right, y_right)` — the ink extent, not
+    the outermost step sample, which sits up to half a step inside (#254).
     """
     step = pd_cfg.SPAN_PX_PER_STEP
     entries: list[tuple[float, list[tuple[float, float]]]] = []
@@ -190,7 +194,8 @@ def _sample_spans_xband(shape: tuple[int, int],
         for poly in polys:
             pts = _span_step_points(span, poly, step)
             if pts:
-                entries.append((float(np.mean([p[1] for p in pts])), pts))
+                entries.append((float(np.mean([p[1] for p in pts])), pts,
+                                _span_ends(span, poly, pts)))
     if baseline_source != "bottom":
         print(f"[PageDewarper] toplines kept={n_top}/{len(spans)} "
               f"(fit_fail={n_fit_fail} sep_low={n_sep_low} "
@@ -198,10 +203,66 @@ def _sample_spans_xband(shape: tuple[int, int],
     # page_dewarp's initial-params solve assumes top-to-bottom span order.
     entries.sort(key=lambda e: e[0])
     span_points = []
-    for _, pts in entries:
+    for _, pts, end in entries:
         arr = np.array(pts, dtype=np.float32).reshape((-1, 1, 2))
         span_points.append(pix2norm(shape, arr))
+        if ends is not None:
+            ends.append(end)
     return span_points
+
+
+def _span_ends(span, poly, pts) -> tuple[float, float, float, float]:
+    """The two ends of a text line on its fitted curve, pixels: the ink
+    extent of the span's contours, its y read off `poly` (the outermost
+    step samples when the span had no robust fit)."""
+    x0 = min(float(c.rect[0]) for c in span)
+    x1 = max(float(c.rect[0] + c.rect[2] - 1) for c in span)
+    if poly is not None:
+        return x0, float(poly(x0)), x1, float(poly(x1))
+    return x0, float(pts[0][1]), x1, float(pts[-1][1])
+
+
+def _margin_members(ends, tol: float, min_lines: int, min_full: int,
+                    min_extent: float, min_frac: float = 0.0):
+    """Which line ends sit on a justified margin (#254), as
+    ``[(side, [span indices]), …]`` with side 0 = left, 1 = right.
+
+    Per side, line ends are grouped by x (a gap > 2·tol starts a new
+    group — two columns, or a hanging indent, give two groups), and each
+    group is refined to the ends within `tol` of a straight line fitted
+    through it: a margin is a ruling of the sheet, straight in the image.
+    A group is a margin when it holds ≥ `min_lines` lines, and ≥ `min_frac`
+    of all the page's lines, spanning ≥ `min_extent` px vertically (a few
+    ragged ends that happen to line up, or a paragraph indent, do not). Centred and ragged ends scatter and form
+    none. Then the justified-support test (the trap's full-width rule,
+    #247): a margin is kept only if ≥ `min_full` of its lines also end on a
+    margin of the OTHER side, so a ragged-right block contributes nothing."""
+    if len(ends) < max(min_lines, 2):
+        return []
+    E = np.asarray(ends, dtype=np.float64)
+    need = max(int(min_lines), int(np.ceil(float(min_frac) * len(E))))
+    groups = []
+    for side, (cx, cy) in enumerate(((0, 1), (2, 3))):
+        x, y = E[:, cx], E[:, cy]
+        order = np.argsort(x)
+        cut = np.flatnonzero(np.diff(x[order]) > 2.0 * tol) + 1
+        for g in np.split(order, cut):
+            if g.size < need:
+                continue
+            sel = g
+            for _ in range(3):
+                if sel.size < 2 or np.ptp(y[sel]) <= 0:
+                    break
+                a, b = np.polyfit(y[sel], x[sel], 1)
+                sel = g[np.abs(x[g] - (a * y[g] + b)) <= tol]
+            if sel.size >= need and np.ptp(y[sel]) >= min_extent:
+                groups.append((side, {int(i) for i in sel}))
+    out = []
+    for side, mem in groups:
+        other = set().union(*[m for sd, m in groups if sd != side]) if groups else set()
+        if len(mem & other) >= min_full:
+            out.append((side, sorted(mem)))
+    return out
 
 
 def _text_mask_dpi(small_rgb: np.ndarray, pagemask: np.ndarray,
@@ -447,6 +508,31 @@ class DewarpOption(AbstractProcessorOption):
     # Margin added on each side of the spans' x-range before the tangent
     # continuation starts, as a fraction of the page width.
     support_margin: float = 0.0
+    # Justified-margin constraints (#254, LM only). A text line's end that
+    # sits on a justified margin lies on a vertical line of the PAGE (a
+    # ruling of the sheet); the fit otherwise only knows that each line is an
+    # iso-y curve, which leaves the horizontal foreshortening weakly
+    # observable. Line ends that are collinear to within `margin_tol_char` ×
+    # the char height, on ≥ `margin_min_lines` lines and ≥ `margin_min_frac`
+    # of the page's lines, form a margin — per
+    # column, so a two-column page gets two pairs — and a margin is kept only
+    # if ≥ `margin_min_full` of its lines also end on a margin of the other
+    # side (justified support; centred and ragged text get none). Each kept
+    # line end becomes a residual tying it to the margin's page-x, a new
+    # global unknown. `margin_weight` scales those residuals; 0 disables.
+    # With margins the pitch becomes observable, so its prior `shear_cost`
+    # drops to `margin_shear_cost` on that page.
+    # OFF by default: on the geometry harness margins cut the synthetic error
+    # 0.496 → 0.402 mm (curl_pitch12 1.71 → 0.59), but on the review's real
+    # pages the post-keystone frame gives mixed results (margin verticality
+    # better on G1/G6, worse on D12; x-scale uniformity a little worse on
+    # G1/G6) — see docs/processors.md. Enable with margin_weight: 64.
+    margin_weight: float = 0.0
+    margin_tol_char: float = 0.6
+    margin_min_lines: int = 8
+    margin_min_full: int = 5
+    margin_min_frac: float = 0.3
+    margin_shear_cost: float = 4.0
     # Which page edge carries the binding/gutter. auto = read the
     # PageDetector page_side meta (left page → binding right, and vice
     # versa); explicit left/right for single-page scans. Unresolvable auto
@@ -563,6 +649,10 @@ class _DewarpCtx:
     # The page's focal, crop-normalised (#255): `focal_length`, or the
     # calibrated one under `focal_from_calibration`.
     focal: float = 1.3
+    # Justified-margin anchors (#254): `lm_solver.MarginAnchors`, or None,
+    # and the start value of each margin's page-x.
+    anchors: Any = None
+    anchor_init: Any = None
 
 
 class PageDewarper(AbstractImageProcessor, BatchableTrait):
@@ -679,6 +769,26 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                                 "LM only: decay length s of the spine curl "
                                 "term, as a fraction of the model page width.",
                                 advanced=True),
+        "margin_weight": _f(0.0, 0.0, 1000.0, 4.0,
+                            "LM only: weight of the justified-margin constraints "
+                            "(line ends on a margin share one page-x). 0 = off; "
+                            "64 is the measured setting.", advanced=True),
+        "margin_tol_char": _f(0.6, 0.1, 3.0, 0.1,
+                              "Line ends within this × char height of a straight "
+                              "margin line belong to it.", advanced=True),
+        "margin_min_lines": _i(8, 2, 100,
+                               "Lines a margin needs (also ≥ margin_min_frac of "
+                               "the page's lines).", advanced=True),
+        "margin_min_full": _i(5, 0, 100,
+                              "Lines of a margin that must also end on a margin "
+                              "of the other side (justified support).",
+                              advanced=True),
+        "margin_min_frac": _f(0.3, 0.0, 1.0, 0.05,
+                              "Fraction of the page's lines a margin needs.",
+                              advanced=True),
+        "margin_shear_cost": _f(4.0, 0.0, 1000.0, 1.0,
+                                "Pitch prior on a page with margin constraints "
+                                "(they make pitch observable).", advanced=True),
         "max_oob": _f(500.0, 0.0, 5000.0, 10.0,
                       "Reject the dewarp if remap goes more than this many "
                       "pixels out of bounds.", advanced=True),
@@ -1010,6 +1120,12 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             float(getattr(options, "spine_gamma_scale", 0.15)), 1e-3)
         self.spine_gammas = _parse_gammas(
             getattr(options, "spine_gammas", "0.02, 0.05, 0.10"))
+        self.margin_weight = max(float(getattr(options, "margin_weight", 0.0) or 0.0), 0.0)
+        self.margin_tol_char = float(getattr(options, "margin_tol_char", 0.6))
+        self.margin_min_lines = int(getattr(options, "margin_min_lines", 8))
+        self.margin_min_full = int(getattr(options, "margin_min_full", 5))
+        self.margin_min_frac = float(getattr(options, "margin_min_frac", 0.3))
+        self.margin_shear_cost = float(getattr(options, "margin_shear_cost", 4.0))
         #: Last-resort mode, set only by `_retry_flat` for one page: fit pose
         #: and page dims around a FLAT sheet (curl frozen at 0). Never a user
         #: option — it is the bottom rung of the failure ladder, not a model.
@@ -1092,6 +1208,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         if active != "lm":
             # The #60 camera upgrades live in the LM assembly only — the
             # MLX/JAX/Powell objectives are the plain 8-param pinhole.
+            self.margin_weight = 0.0
             self.principal_point = False
             self.spine_weight_boost = 1.0
             self.spine_gammas = ()
@@ -1711,8 +1828,10 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
 
             # 3. Sampling and Optimization
             # x-height-band sampler avoids ascender/descender bias in samples.
+            span_ends: list = []
             span_points = _sample_spans_xband(small.shape, spans,
-                                              baseline_source=self.baseline_source)
+                                              baseline_source=self.baseline_source,
+                                              ends=span_ends)
             corners, ycoords, xcoords = keypoints_from_samples("dewarp", small, pagemask, page_outline, span_points)
             rough_dims, span_counts, params = get_default_params(corners, ycoords, xcoords)
             span_counts = [len(xc) for xc in xcoords]
@@ -1763,12 +1882,16 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                 n_spans=n_spans, span_cover=cover, weak=weak,
                 slope_emphasis=0.0 if weak else self.slope_emphasis,
                 n_cam=n_cam, binding_side=binding_side, weights=weights,
-                focal=float(focal), img=img, small=small, pad_px=pad_px, is_bw=is_bw,
+                focal=float(focal),
+                img=img, small=small, pad_px=pad_px, is_bw=is_bw,
                 input_dpi=input_dpi, char_h_frac=char_h_frac,
                 orig_buffer=_orig_buffer,
                 corners=corners, rough_dims=rough_dims,
                 span_counts=span_counts, params=params, model_dims=model_dims,
                 dstpoints=dstpoints, spans=spans, span_points=span_points)
+            if self.backend == "lm" and manual_curl is None:
+                ctx.anchors, ctx.anchor_init = self._margin_anchors(
+                    span_ends, h_med, small.shape, params, n_cam, span_counts)
             return ctx, None
 
         if coward_skip:
@@ -1784,6 +1907,52 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         img_buf.meta["success"] = False
         img_buf.meta["status"] = int(Status.ERROR)
         return None, img_buf
+
+    def _margin_anchors(self, span_ends, h_med, shape, params, n_cam,
+                        span_counts):
+        """The justified-margin anchors of a page (#254) and the start value
+        of each margin's page-x — the median initial x of its lines' end
+        keypoints — or (None, None)."""
+        if self.margin_weight <= 0.0 or not span_ends or h_med <= 0:
+            return None, None
+        from aglaia.processors.lm_solver import MarginAnchors
+        E = np.asarray(span_ends, dtype=np.float64)
+        y_rng = float(np.ptp(np.r_[E[:, 1], E[:, 3]]))
+        groups = _margin_members(
+            span_ends, tol=max(self.margin_tol_char * float(h_med), 1.0),
+            min_lines=self.margin_min_lines, min_full=self.margin_min_full,
+            min_extent=0.25 * y_rng, min_frac=self.margin_min_frac)
+        if not groups:
+            return None, None
+        xs = np.asarray(params, dtype=np.float64)[n_cam + len(span_counts):]
+        first = np.concatenate([[0], np.cumsum(span_counts)[:-1]]).astype(int)
+        last = np.cumsum(span_counts).astype(int) - 1
+        span_i, marg_i, dst, init = [], [], [], []
+        for m, (side, members) in enumerate(groups):
+            for i in members:
+                span_i.append(i)
+                marg_i.append(m)
+                dst.append((E[i, 2 * side], E[i, 2 * side + 1]))
+            init.append(float(np.median(xs[(last if side else first)[members]])))
+        dst_n = pix2norm(shape, np.asarray(dst, dtype=np.float32).reshape((-1, 1, 2)))
+        return (MarginAnchors(np.asarray(span_i, dtype=int),
+                              np.asarray(marg_i, dtype=int),
+                              np.asarray(dst_n, dtype=np.float64).reshape((-1, 2)),
+                              n_margin=len(groups), weight=self.margin_weight),
+                np.asarray(init, dtype=np.float64))
+
+    @staticmethod
+    def _with_margins(ctx, x0):
+        """`x0` with the margins' page-x inserted after the camera block
+        (#254); `_strip_margins` takes them out again, so everything past
+        the solve (page dims, remap, the stamp) sees the usual layout."""
+        x0 = np.asarray(x0, dtype=np.float64)
+        return np.concatenate([x0[:ctx.n_cam], ctx.anchor_init, x0[ctx.n_cam:]])
+
+    @staticmethod
+    def _strip_margins(ctx, x):
+        n = ctx.anchors.n_margin
+        return np.concatenate([x[:ctx.n_cam], x[ctx.n_cam + n:]])
 
     def _solve_lm(self, ctx: _DewarpCtx) -> np.ndarray:
         """Levenberg-Marquardt fit of the cylindrical sheet (issue #59), with
@@ -1807,14 +1976,25 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             return lm_solver.Objective(
                 ctx.span_counts, ctx.dstpoints,
                 focal=ctx.focal,
-                shear_cost=float(self.cfg.SHEAR_COST),
+                shear_cost=(self.margin_shear_cost if ctx.anchors is not None
+                            else float(self.cfg.SHEAR_COST)),
                 cubic_cost=self.weak_cubic_cost if weak else self.cubic_cost,
                 yaw_roll_cost=self.weak_pose_cost if weak else 0.0,
                 huber_delta=self.huber_delta,
-                weights=ctx.weights, spine=spine, n_cam=ctx.n_cam)
+                weights=ctx.weights, spine=spine, n_cam=ctx.n_cam,
+                anchors=ctx.anchors)
+
+        def _minimize(obj, x0, **kw):
+            # The margins' page-x (#254) live in the solve only: inserted
+            # into the start vector here, taken out of the result.
+            if ctx.anchors is None:
+                return lm_solver.minimize(obj, x0, **kw)
+            fit = lm_solver.minimize(obj, self._with_margins(ctx, x0), **kw)
+            fit.x = self._strip_margins(ctx, fit.x)
+            return fit
 
         def _fit(spine, x0):
-            return lm_solver.minimize(_objective(spine), x0)
+            return _minimize(_objective(spine), x0)
 
         if ctx.manual_curl is not None:
             # The user set the sheet. Freeze it and re-optimise ONLY the pose
@@ -1838,7 +2018,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                         gamma,
                         self.spine_gamma_scale * w_m,
                         w_m if ctx.binding_side == "right" else 0.0)
-                fit = lm_solver.minimize(_objective(spine), x0,
+                fit = _minimize(_objective(spine), x0,
                                          freeze_curl=True)
                 ctx.spine = spine
                 print(f"[PageDewarper] manual curl a={alpha:+.4f} "
@@ -1853,7 +2033,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             # perspective-corrected instead of grey.
             x0 = np.asarray(ctx.params, dtype=np.float64).copy()
             x0[6] = x0[7] = 0.0
-            flat = lm_solver.minimize(_objective(None), x0, freeze_curl=True)
+            flat = _minimize(_objective(None), x0, freeze_curl=True)
             ctx.spine = None
             print(f"[PageDewarper] flat fallback fit: obj={flat.fun:.6g} "
                   f"(curl frozen at 0).", flush=True)
@@ -1865,7 +2045,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             # solve as the flat rung, so it cannot run away either.
             x0 = np.asarray(ctx.params, dtype=np.float64).copy()
             x0[6] = x0[7] = 0.0
-            fit = lm_solver.minimize(_objective(None), x0, freeze_curl=True)
+            fit = _minimize(_objective(None), x0, freeze_curl=True)
             ctx.spine = None
             ctx.flat = True
             print(f"[PageDewarper] weak page ({ctx.n_spans} spans < "

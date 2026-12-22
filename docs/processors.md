@@ -696,6 +696,48 @@ Every fitted page records its evidence in the meta, for review flags:
 reprojection cost per keypoint, priors excluded (evaluated with the LM
 objective whatever the backend).
 
+### Justified-margin constraints (#254, `margin_weight`, default off)
+
+Every keypoint of the LM fit has a free page-x, so the objective only says
+"each text line is an iso-y curve": the horizontal foreshortening (yaw, pitch,
+the x-scale along the page) is weakly observable, and pitch is pinned by
+`shear_cost`. A justified margin adds the missing evidence: the line ends on
+it lie on one vertical line of the page — a ruling of the sheet, straight in
+the image.
+
+*Detection* (`_margin_members`). Each line's two ends are read on its fitted
+baseline at the ink extent (`_sample_spans_xband(ends=…)`; the outermost step
+sample sits up to half a step inside). Per side, ends are grouped by x (a gap
+over 2·tol starts a group: two columns, or a hanging indent, give two) and
+refined to those within `margin_tol_char` × char height of a straight line. A
+group is a margin with ≥ `margin_min_lines` lines and ≥ `margin_min_frac` of
+the page's lines, spread over ≥ 25 % of the text height. The justified-support
+test of the keystone gate (#247) then applies: a margin is kept only if ≥
+`margin_min_full` of its lines also end on a margin of the other side. Centred
+or ragged ends never form one, and a ragged-right block contributes nothing.
+
+*Solve* (`lm_solver.MarginAnchors`). Each margin gets one global unknown, its
+page-x, placed after the camera block; each member line end is a robust
+residual between the projection of (x_m, y_i, z(x_m)) and the observed end,
+weighted by `margin_weight`. It touches the globals and one span height only,
+so the arrowhead/Schur structure is unchanged. The margins' page-x are taken
+out of the parameter vector after the solve: the stamp, page dims, remap and
+replay see the usual layout, and old stamps replay bit-identically. Margins
+make pitch observable, so on a page that has them `shear_cost` is replaced by
+`margin_shear_cost` (4).
+
+*Measured (Dec 2026).* Geometry harness, synthetic mean RMS 0.496 → 0.402 mm
+with `margin_weight: 64` (curl_pitch12 1.71 → 0.59, curl_default 0.40 → 0.35,
+bow_cylinder 0.25 → 0.18; corner_lift, non-cylindrical, 0.40 → 0.45; centred
+and ragged unchanged). With pitch fully free (`margin_shear_cost: 0`) 0.390,
+but worse margins on real pages. On the review's real pages, run on their
+stored keystone output, the result is mixed: margin verticality better on G1
+(0.53° → 0.42°) and G6, worse on D12 (0.65° → 0.73°); x-scale uniformity a
+little worse on G1/G6 (jx 1.06 → 1.09, 1.14 → 1.19); G2–G4 have no qualifying
+margin; D07's two-column index gets none either. Hence off by default. The
+review's large gain belongs to the camera-frame fit (#257): after the keystone
+homography the camera the dewarp models is not the real one.
+
 ### Failure ladder
 
 A fit is judged by the `max_oob` gate on its remap, not by its objective — the
@@ -773,6 +815,12 @@ options:
   spine_gamma_scale: 0.15       # LM: spine-curl decay length, fraction of page width
   binding_side: auto            # LM spine features: auto | left | right
   bound_extrapolation: true     # tangent continuation outside the lines' x-range (#252)
+  margin_weight: 0.0            # LM: justified-margin constraints (#254); 64 = measured
+  margin_tol_char: 0.6          #   line end within this × char height of the margin
+  margin_min_lines: 8           #   lines per margin (and ≥ margin_min_frac of the page's)
+  margin_min_full: 5            #   of them also on a margin of the other side
+  margin_min_frac: 0.3
+  margin_shear_cost: 4.0        #   pitch prior on a page with margins
   support_margin: 0.0           # widen that range, fraction of page width
   baseline_source: both         # bottom | top | average | both
   use_huber: true               # robust pseudo-Huber reprojection loss
