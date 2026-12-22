@@ -120,6 +120,7 @@ META_SCHEMA: dict[str, MetaKind] = {
     "keystone_convergence_deg": MetaKind.SCALAR,
     "keystone_tb_ratio": MetaKind.SCALAR,
     "keystone_lr_ratio": MetaKind.SCALAR,
+    "text_coverage": MetaKind.SCALAR,     # TrapezoidalCorrection: share of the text the quad holds (#253)
     "stamps_found": MetaKind.SCALAR,
     # opaque payloads
     "replay_params": MetaKind.OPAQUE,    # per-step; the replay engine owns its shape
