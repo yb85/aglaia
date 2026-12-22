@@ -463,3 +463,66 @@ def test_a_placed_spine_enables_gamma_on_a_single_page(viewer):
     viewer._configure_editor(0)
     assert viewer._sliders["gamma"].isEnabled()
     assert [h["name"] for h in viewer.canvas._handles] == ["x0", "s"]
+
+
+# ── traced evidence (#279) ────────────────────────────────────────────
+
+def test_the_canvas_traces_one_line_per_drag():
+    from PySide6.QtCore import QPoint
+    from PySide6.QtGui import QPixmap
+    from PySide6.QtWidgets import QApplication
+
+    from aglaia.gui.DebugEditCanvas import EditCanvas
+    QApplication.instance() or QApplication([])
+    c = EditCanvas()
+    c.resize(400, 300)
+    pix = QPixmap(200, 150)
+    pix.fill()
+    c.set_image(pix)
+    got, deleted = [], []
+    c.traced.connect(lambda k, pts: got.append((k, pts)))
+    c.trace_deleted.connect(deleted.append)
+    a = c._to_view(20, 70).toPoint()
+    c.mousePressEvent(_mouse("MouseButtonPress", a))   # not in trace mode
+    c.mouseReleaseEvent(_mouse("MouseButtonRelease", a))
+    assert got == []
+    c.set_trace_mode("text")
+    c.mousePressEvent(_mouse("MouseButtonPress", a))
+    for t in range(1, 21):
+        c.mouseMoveEvent(_mouse("MouseMove", a + QPoint(8 * t, t // 4)))
+    c.mouseReleaseEvent(_mouse("MouseButtonRelease", a + QPoint(160, 5)))
+    assert len(got) == 1 and got[0][0] == "text"
+    pts = np.asarray(got[0][1])
+    assert len(pts) > 5 and pts[0][0] == pytest.approx(20, abs=1)
+    assert pts[-1][0] > 90                                 # stage coords
+    assert c._trace_kind is None                           # one stroke
+    c.set_traces([{"kind": "text", "pts": got[0][1]}])
+    mid = got[0][1][len(got[0][1]) // 2]
+    c.mousePressEvent(_mouse("MouseButtonPress", c._to_view(*mid).toPoint()))
+    assert deleted == [0]
+
+
+def test_a_traced_line_is_stored_with_its_frame_and_cleared(viewer):
+    from aglaia.storage.db import db_session
+    from aglaia.storage.repo import ManualOverrideRepo
+    viewer.add_row(_single_page_meta())
+    viewer._current_geom = dict(viewer._current_geom or {},
+                                frame_wh=[200, 150])
+    btn = viewer._trace_btns["text"]
+    btn.click()
+    assert viewer.canvas._trace_kind == "text"
+    viewer.canvas.traced.emit("text", [[10.0, 50.0], [100.0, 52.0]])
+    assert not btn.isChecked()
+    sid = viewer._row_keys[0][0]
+    with db_session(viewer.db_path) as c:
+        lines = ManualOverrideRepo(c).get(sid, "A")["lines"]
+    assert lines == [{"kind": "text", "pts": [[10.0, 50.0], [100.0, 52.0]],
+                      "frame_wh": [200, 150]}]
+    assert len(viewer.canvas._traces) == 1
+    viewer.canvas.trace_deleted.emit(0)
+    with db_session(viewer.db_path) as c:
+        assert "lines" not in ManualOverrideRepo(c).get(sid, "A")
+    viewer.canvas.traced.emit("text", [[10.0, 50.0], [100.0, 52.0]])
+    viewer._clear_override()
+    with db_session(viewer.db_path) as c:
+        assert ManualOverrideRepo(c).get(sid, "A") == {}

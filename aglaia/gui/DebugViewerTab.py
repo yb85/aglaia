@@ -606,6 +606,8 @@ class DebugViewerWidget(QWidget):
         self.canvas.edited.connect(self._on_canvas_edited)
         self.canvas.edit_finished.connect(self._on_canvas_edit_finished)
         self.canvas.layout_action.connect(self._on_layout_action)
+        self.canvas.traced.connect(self._on_traced)
+        self.canvas.trace_deleted.connect(self._on_trace_deleted)
         # What the live drag is showing, not yet written. See
         # `_on_canvas_edit_finished`.
         self._pending_canvas: dict = {}
@@ -897,6 +899,23 @@ class DebugViewerWidget(QWidget):
             f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
         bind_row.addWidget(self._binding_note, 1)
         curl_layout.addLayout(bind_row)
+        # Traced evidence (#279): a line the fit should use, drawn by hand.
+        trace_row = QHBoxLayout()
+        trace_row.setContentsMargins(0, 0, 0, 0)
+        self._trace_btns: dict[str, QPushButton] = {}
+        for kind, label, tip in (
+                ("text", self.tr("Trace a text line"), self.tr(
+                    "Drag along a line of text on the source — one the "
+                    "detector missed, or one that comes out bent. The fit "
+                    "then uses it, weighted above a detected line.")),):
+            b = QPushButton(label)
+            b.setCheckable(True)
+            b.setToolTip(tip)
+            b.toggled.connect(lambda on, k=kind: self._on_trace_toggled(k, on))
+            trace_row.addWidget(b)
+            self._trace_btns[kind] = b
+        trace_row.addStretch(1)
+        curl_layout.addLayout(trace_row)
         # "Force dewarp" belongs beside the sliders: a user forcing the fit
         # usually then sets the curl by hand (M9 #101).
         self.force_chk = QCheckBox(self.tr("Force dewarp (bypass the "
@@ -1531,6 +1550,7 @@ class DebugViewerWidget(QWidget):
             self._slider_labels[k].setText(
                 "—" if v is None else self._fmt(k, float(v)))
         self._sync_binding(row, stored)
+        self._sync_traces(row, stored)
         self._sync_spine_handles()
         self._sync_dead_zones()
         self._sync_arch_tooltip(row)
@@ -1995,6 +2015,61 @@ class DebugViewerWidget(QWidget):
         return {"s_x": float(s_x) if s_x is not None
                 else float(DewarpOption.spine_gamma_scale) * w_m,
                 "x0": w_m if side == "right" else 0.0}
+
+    # ── traced evidence (#279) ────────────────────────────────────
+    def _sync_traces(self, row: int, stored: dict) -> None:
+        key = self._row_key(row)
+        on = "lines" in _editable(key[2] if key else "")
+        for b in self._trace_btns.values():
+            b.blockSignals(True)
+            b.setChecked(False)
+            b.blockSignals(False)
+            b.setEnabled(on)
+        self.canvas.set_trace_mode(None)
+        self.canvas.set_traces(stored.get("lines") if on else None)
+
+    def _on_trace_toggled(self, kind: str, on: bool) -> None:
+        for k, b in self._trace_btns.items():
+            if k != kind and b.isChecked():
+                b.blockSignals(True)
+                b.setChecked(False)
+                b.blockSignals(False)
+        self.canvas.set_trace_mode(kind if on else None)
+
+    def _on_traced(self, kind: str, pts) -> None:
+        """A line drawn: add it to the page's `lines`, with the frame it was
+        drawn on, and rerun as any edit does."""
+        for b in self._trace_btns.values():
+            b.blockSignals(True)
+            b.setChecked(False)
+            b.blockSignals(False)
+        row = self.strip.currentRow()
+        frame = (self._current_geom or {}).get("frame_wh")
+        line = {"kind": kind,
+                "pts": [[round(float(x), 1), round(float(y), 1)]
+                        for x, y in pts]}
+        if frame:
+            line["frame_wh"] = [int(frame[0]), int(frame[1])]
+        lines = list(self._stored(row).get("lines") or []) + [line]
+        self._store_lines(row, lines)
+
+    def _store_lines(self, row: int, lines: list) -> None:
+        """Write the page's `lines`. A stored curl is re-solved live once the
+        tuner has been rebuilt on the new evidence; an automatic fit shows
+        the change on the rerun."""
+        self.canvas.set_traces(lines)
+        self._store({"lines": lines or None})
+        curl = self._stored(row).get("curl")
+        if curl and self._live_coming():
+            self._live_pending = dict(curl)
+            self._submit_live()
+
+    def _on_trace_deleted(self, i: int) -> None:
+        row = self.strip.currentRow()
+        lines = list(self._stored(row).get("lines") or [])
+        if 0 <= i < len(lines):
+            del lines[i]
+        self._store_lines(row, lines)
 
     # ── the spine handle (#278) ───────────────────────────────────
     def _current_curl(self) -> dict:

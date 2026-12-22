@@ -165,7 +165,7 @@ slider from).
 | SkewFinder | a rotation handle on the image and a slider, both on the same angle |
 | PageDetector | the ROI polygon — drag a vertex, double-click an edge to add one |
 | TrapezoidalCorrection | the column quad — drag a corner. **Four corners, no more**: a keystone is a projective map from exactly four points, so this polygon refuses insertion. When the step fell back and found no quad, the corners are seeded from the frame — that is precisely the page a user wants to draw one on |
-| PageDewarper | sliders for **arch**, **tilt** and the spine γ, the **spine handle** on the image, a **Binding** selector, **Find a better fit**, plus **Force dewarp**. The grid and the output preview the real result live |
+| PageDewarper | sliders for **arch**, **tilt** and the spine γ, the **spine handle** on the image, **Trace a text line**, a **Binding** selector, **Find a better fit**, plus **Force dewarp**. The grid and the output preview the real result live |
 
 **Arch and tilt are not the fitted parameters.** The solver fits α and β, the
 sheet's slopes at its two fixed points: model x = 0 (the left edge) and
@@ -262,6 +262,15 @@ lines of the current fit, so they bend with the sheet. They appear when γ has
 somewhere to go — a binding side, or an `x0` already placed — and a placed
 `x0` enables γ on a single page without a Binding choice. A slider move
 keeps the placed spine; a "Find a better fit" pick, a plain curl, drops it.
+
+**Trace a text line (#279).** Press the button, then drag along a line of
+text on the source — one the detector missed, or one that comes out bent.
+The release stores it in `manual_overrides.lines` with the frame it was drawn
+on and reruns the page; the fit then uses it, weighted above a detected line
+(see processors.md). Traced lines are drawn in blue, each with a trash
+badge; **Clear override** drops them with the curl. With a stored curl the
+live preview re-solves on the new evidence; an automatic fit shows it on the
+rerun.
 
 **Tune the keystone first.** A stored curl is frozen, but the pose is
 re-fitted around it on every run, from the dewarp's input. A quad edit (or a
