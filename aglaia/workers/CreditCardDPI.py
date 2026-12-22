@@ -29,7 +29,9 @@ In ranking order, a candidate must then show card evidence in the image
 itself, with no contour (Vision's rectangles have none): rounded ID-1
 corners — a book page has nearly the card's aspect, but sharp corners —
 and an outline that runs unbroken round the quad, which a block of text
-lined up like a card does not have (`_card_evidence`).
+lined up like a card does not have (`_card_evidence`). A page's curl can
+pass for rounded corners, so a candidate must also be small: at most
+MAX_AREA_FRAC of the frame, which a whole page in view always exceeds.
 """
 from __future__ import annotations
 
@@ -55,9 +57,14 @@ MAX_SIDE_RATIO = 1.25
 # spot or a finger notch eating into the contour.
 QUAD_HULL_RATIO = (0.97, 1.06)
 MIN_SOLIDITY = 0.75
-# Plausible card area range vs frame area.
+# Plausible card area range vs frame area, for every candidate (Vision's
+# too). The card lies in the capture plane, and the frame must show at least
+# a book page: with a frame ≥ 131 mm tall (16:9) or ≥ 152 mm (4:3) — an A6
+# page is 148 mm — the card covers ≤ 15 %. On real captures of open books
+# it covers 3–6 %; a whole page, whose curl can pass for rounded corners,
+# covers 21–54 % (Apple Vision returns it as a card-shaped rectangle).
 MIN_AREA_FRAC = 0.003
-MAX_AREA_FRAC = 0.6
+MAX_AREA_FRAC = 0.15
 # Contours examined per mask (the largest ones in the area range; nested
 # contours count, hence more than the outer ones alone would need).
 MAX_CONTOURS = 40
@@ -617,7 +624,6 @@ def _vision_candidates(bgr: np.ndarray) -> list[tuple[float, np.ndarray, float]]
     except Exception:
         return []
 
-    img_area = float(H * W)
     out: list[tuple[float, np.ndarray, float]] = []
     for quad, conf in raw:
         # _order_quad re-canonicalises against the edge cases where Vision's
@@ -626,9 +632,7 @@ def _vision_candidates(bgr: np.ndarray) -> list[tuple[float, np.ndarray, float]]
         ev = _evaluate_quad(ordered)
         if ev is None:
             continue
-        long_px, short_px, aspect_err = ev
-        if not (MIN_AREA_FRAC * img_area <= long_px * short_px <= MAX_AREA_FRAC * img_area):
-            continue
+        long_px, _short_px, aspect_err = ev
         out.append((_shape_score(aspect_err, max(conf, 1e-6)), ordered, long_px))
     return out
 
@@ -678,18 +682,24 @@ def _best_card(bgr: np.ndarray) -> tuple[np.ndarray, float, CardSource] | None:
 
     Candidates from Apple Vision (macOS, when available) and from the
     classical OpenCV mask sweep are pooled and ranked by card shape. In that
-    order, the first one with card evidence (`_card_evidence`: rounded
-    corners and a continuous outline) wins, wherever it came from."""
+    order, the first one in the card's area range (MIN/MAX_AREA_FRAC of
+    the frame) with card evidence (`_card_evidence`: rounded corners and a
+    continuous outline) wins, wherever it came from."""
     if bgr is None or bgr.size == 0:
         return None
     cands: list[tuple[float, np.ndarray, float, CardSource]] = (
         [(sc, q, lp, "vision") for sc, q, lp in _vision_candidates(bgr)]
         + [(sc, q, lp, "classical") for sc, q, lp in _classical_candidates(bgr)])
     cands.sort(key=lambda t: -t[0])
+    frame_area = float(bgr.shape[0] * bgr.shape[1])
     tried: list[np.ndarray] = []
     for _sc, quad, long_px, source in cands:
         if len(tried) >= MAX_EVIDENCE_CANDIDATES:
             break
+        # A card is a small part of the frame; a whole page is not.
+        area = cv2.contourArea(quad.astype(np.float32))
+        if not (MIN_AREA_FRAC * frame_area <= area <= MAX_AREA_FRAC * frame_area):
+            continue
         # The masks return the same outline several times: judge it once.
         if any(float(np.max(np.abs(quad - t))) < 0.01 * long_px for t in tried):
             continue

@@ -19,6 +19,7 @@ import pytest
 
 import aglaia.workers.CreditCardDPI as card_dpi
 from aglaia.workers.CreditCardDPI import (
+    MAX_AREA_FRAC,
     MAX_DISAGREEMENT,
     MIN_CONTINUITY,
     MIN_ROUNDNESS,
@@ -83,10 +84,12 @@ def test_without_approxpolyn_the_approxpolydp_fallback_still_finds_the_card(monk
 
 # ── a card lying on a page (inside the page's outline) ─────────────────────
 
-@pytest.mark.parametrize("dpi", [80, 130, 200])
+@pytest.mark.parametrize("dpi", [80, 110, 130])
 def test_card_on_a_text_page_square_on(dpi):
     """The normal use on a book scanner. With RETR_EXTERNAL only the page's
-    outline was examined, never the card inside it."""
+    outline was examined, never the card inside it. (130 dpi on this
+    1280 × 720 frame: the card covers 13 %, near MAX_AREA_FRAC — the frame
+    is 141 mm tall, smaller than most book pages.)"""
     f = render(seed=dpi, bg="page", card="dark", dpi=dpi)
     _dpi, quad = detect_card_dpi(f.bgr)
     assert quad is not None
@@ -116,15 +119,18 @@ def test_coloured_card_found_by_chroma(bg, seed):
 
 # ── rounded corners: a card, not a card-shaped page ────────────────────────
 
-def _vision_returns(monkeypatch, quad):
-    """Stand-in for Apple Vision (macOS): it returns `quad` (or nothing),
+def _vision_returns(monkeypatch, *quads):
+    """Stand-in for Apple Vision (macOS): it returns `quads` (None: nothing),
     with full confidence — so the test runs the same on every platform."""
     def fake(bgr):
-        if quad is None:
-            return []
-        q = _order_quad(np.asarray(quad, np.float32))
-        long_px = max(np.linalg.norm(q[1] - q[0]), np.linalg.norm(q[3] - q[0]))
-        return [(1.0, q, float(long_px))]
+        out = []
+        for quad in quads:
+            if quad is None:
+                continue
+            q = _order_quad(np.asarray(quad, np.float32))
+            long_px = max(np.linalg.norm(q[1] - q[0]), np.linalg.norm(q[3] - q[0]))
+            out.append((1.0, q, float(long_px)))
+        return out
     monkeypatch.setattr(card_dpi, "_vision_candidates", fake)
 
 
@@ -137,6 +143,36 @@ def test_a_lone_paperback_page_is_not_a_card(monkeypatch, seed, vision):
     f = render_empty(seed=seed, bg="paperback", dpi=90)
     _vision_returns(monkeypatch, f.page if vision else None)
     assert detect_card_dpi(f.bgr)[1] is None
+
+
+def _frac(quad: np.ndarray, bgr: np.ndarray) -> float:
+    return cv2.contourArea(np.asarray(quad, np.float32)) / (bgr.shape[0] * bgr.shape[1])
+
+
+@pytest.mark.parametrize("dpi", [95, 110, 123])
+@pytest.mark.parametrize("seed", range(2))
+def test_a_whole_page_with_card_like_corners_is_not_a_card(monkeypatch, seed, dpi):
+    """Apple Vision returns a whole paperback page whose curl passes for
+    rounded corners: it shows full card evidence, but covers 30–50 % of the
+    frame, where a card in the capture plane covers at most MAX_AREA_FRAC."""
+    f = render_empty(seed=seed, bg="paperback_curl", dpi=dpi)
+    assert 0.29 < _frac(f.page, f.bgr) < 0.51
+    roundness, continuity = _card_evidence(f.bgr, f.page)
+    assert roundness >= MIN_ROUNDNESS and continuity >= MIN_CONTINUITY
+    _vision_returns(monkeypatch, f.page)
+    assert detect_card_dpi(f.bgr)[1] is None
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_a_card_next_to_a_whole_page_is_found(monkeypatch, seed):
+    """Vision returns both the page (card-like corners, a third of the
+    frame) and the card: the card, at its real size, is the one kept."""
+    f = render(seed=seed, bg="dark", card="colour", dpi=100, u=0.2, rot=5 * seed,
+               paperback_at=(0.7, 0.5), curl=True)
+    assert _frac(f.page, f.bgr) > 0.3 and _frac(f.quad, f.bgr) < MAX_AREA_FRAC
+    _vision_returns(monkeypatch, f.page, f.quad)
+    res = detect_card(f.bgr)
+    assert res is not None and iou(res.quad, f.quad) > 0.95
 
 
 @pytest.mark.parametrize("seed", range(4))

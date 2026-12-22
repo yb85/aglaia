@@ -79,17 +79,34 @@ def _card_mask() -> np.ndarray:
     return m
 
 
-def _paperback(img: np.ndarray, dpi: float, cx: float, cy: float, rot: float) -> np.ndarray:
+def _paperback(img: np.ndarray, dpi: float, cx: float, cy: float, rot: float,
+               curl: bool = False) -> np.ndarray:
+    """Draw a 110 × 178 mm page (aspect 1.62); return its sharp-corner box.
+    `curl`: corners rounded like an ID-1 card's, scaled to the page (r =
+    3.18 / 53.98 of the short side) — the worst case of a page curl."""
     ppm = dpi / 25.4
-    box = cv2.boxPoints(((cx, cy), (110 * ppm, 178 * ppm), rot))  # aspect 1.62
-    cv2.fillConvexPoly(img, box.astype(np.int32), (225, 235, 240), cv2.LINE_AA)
+    w, h = 110 * ppm, 178 * ppm
+    box = cv2.boxPoints(((cx, cy), (w, h), rot))
+    if not curl:
+        cv2.fillConvexPoly(img, box.astype(np.int32), (225, 235, 240), cv2.LINE_AA)
+        return box
+    r = R_MM / S_MM * w
+    pts = []
+    for (sx, sy), a0 in (((1, 1), 0), ((-1, 1), 90), ((-1, -1), 180), ((1, -1), 270)):
+        t = np.radians(np.linspace(a0, a0 + 90, 16))
+        pts += list(zip(sx * (w / 2 - r) + r * np.cos(t), sy * (h / 2 - r) + r * np.sin(t)))
+    c, s_ = math.cos(math.radians(rot)), math.sin(math.radians(rot))
+    poly = np.array([(cx + c * x - s_ * y, cy + s_ * x + c * y) for x, y in pts])
+    cv2.fillConvexPoly(img, np.round(poly * 16).astype(np.int32), (225, 235, 240),
+                       cv2.LINE_AA, shift=4)
     return box
 
 
 def background(rng: np.random.Generator, kind: str, dpi: float = 120.0
                ) -> tuple[np.ndarray, dict[str, np.ndarray]]:
     """`page` (text page on a desk), `blank` (page, no text), `wood`, `grey`,
-    `dark` (desk), `paperback` (a lone card-shaped page on a dark desk).
+    `dark` (desk), `paperback` (a lone card-shaped page on a dark desk),
+    `paperback_curl` (the same, landscape, its corners rounded like a card's).
     Also returns the outlines a detector could take for a card: `page` (the
     paperback page) and `text` (lines from the first one down, as tall as
     the text width / 1.586)."""
@@ -118,10 +135,11 @@ def background(rng: np.random.Generator, kind: str, dpi: float = 120.0
             info["text"] = np.array([[x0, y_top], [x1, y_top], [x1, y_bot], [x0, y_bot]],
                                     np.float32)
         img = cv2.GaussianBlur(img, (0, 0), 1.2)
-    elif kind == "paperback":
+    elif kind in ("paperback", "paperback_curl"):
         img = np.full((H, W, 3), rng.uniform(35, 60), np.float32)
+        curl = kind == "paperback_curl"   # landscape: up to half the frame fits
         info["page"] = _paperback(img, dpi, rng.uniform(0.4, 0.6) * W, 0.5 * H,
-                                  rng.uniform(-5, 5))
+                                  rng.uniform(-5, 5) + 90 * curl, curl=curl)
     elif kind == "wood":
         base = np.array([40, 85, 140], np.float32) * rng.uniform(0.7, 1.2)
         grain = np.sin(yy / rng.uniform(6, 14) + 3 * np.sin(xx / 200.0)) * 18
@@ -164,16 +182,18 @@ def _finish(rng: np.random.Generator, out: np.ndarray, blur: float, noise: float
 def render(*, seed: int = 0, dpi: float = 120.0, rot: float = 3.0,
            tilt_x: float = 0.0, tilt_y: float = 0.0,
            u: float = 0.5, v: float = 0.5, bg: str = "page", card: str = "dark",
-           paperback_at: tuple[float, float] | None = None,
+           paperback_at: tuple[float, float] | None = None, curl: bool = False,
            blur: float = 0.8, noise: float = 2.5) -> Frame:
     """One card frame. `u`, `v`: card centre as a fraction of the frame.
     `tilt_y` turns the card about its short axis (the long side
     foreshortens). `paperback_at=(x, y)` adds a paperback page (fraction of
-    the frame) next to the card."""
+    the frame) next to the card, with card-like corners if `curl`; its
+    outline is `Frame.page`."""
     rng = np.random.default_rng(seed)
     img, _info = background(rng, bg, dpi)
+    page = None
     if paperback_at is not None:
-        _paperback(img, dpi, paperback_at[0] * W, paperback_at[1] * H, 2.0)
+        page = _paperback(img, dpi, paperback_at[0] * W, paperback_at[1] * H, 2.0, curl)
     Ht, Hm = _homography(dpi, rot, tilt_x, tilt_y, u * W, v * H)
     tex = cv2.warpPerspective(_card_texture(rng, card), Ht, (W, H))
     wm = cv2.warpPerspective(_card_mask().astype(np.float32) / 255.0, Ht, (W, H))[..., None]
@@ -183,7 +203,7 @@ def render(*, seed: int = 0, dpi: float = 120.0, rot: float = 3.0,
     corners = np.array([[[-L_MM / 2, -S_MM / 2], [L_MM / 2, -S_MM / 2],
                          [L_MM / 2, S_MM / 2], [-L_MM / 2, S_MM / 2]]], np.float32)
     quad = cv2.perspectiveTransform(corners, Hm)[0]
-    return Frame(_finish(rng, out, blur, noise), quad, float(dpi), camera_matrix())
+    return Frame(_finish(rng, out, blur, noise), quad, float(dpi), camera_matrix(), page)
 
 
 def render_empty(*, seed: int = 0, bg: str = "page", dpi: float = 120.0) -> Frame:

@@ -112,8 +112,8 @@ Detection (`detect_card_dpi`):
    lay it on the desk at page height.
 2. Contours are listed with `RETR_LIST`, nested ones included: a card lying
    on a page sits inside the page's outline, which `RETR_EXTERNAL` alone
-   would return. The 40 largest per mask in the area range (0.3–60 % of
-   the frame) are examined. Each becomes the quad
+   would return. The 40 largest per mask in the area range (0.3–15 % of
+   the frame, see step 6) are examined. Each becomes the quad
    that **encloses** its convex hull (`cv2.approxPolyN`, OpenCV ≥ 4.11; an
    `approxPolyDP` sweep on older OpenCV). Its corners are the sharp corners
    of the card's rounded ones. It must explain the hull (quad/hull area
@@ -126,7 +126,15 @@ Detection (`detect_card_dpi`):
    pooled with the contours and go through the same filter and ranking,
    with Vision's confidence in place of the hull fit. They no longer return
    early: on a card lying on an A4 sheet, Vision returns the sheet.
-6. **Card evidence**, in ranking order (12 distinct candidates at most): the
+6. **Card size**: every candidate, Vision's included, must cover 0.3–15 %
+   of the frame (`MAX_AREA_FRAC`). The card lies in the capture plane, and
+   the frame must show at least a book page: with a frame ≥ 131 mm tall
+   (16:9) or ≥ 152 mm (4:3) — an A6 page is 148 mm — the card covers at
+   most 15 %. On real captures of open books it covers 3–6 %; a whole page
+   covers 21–54 %. Vision returns such a page as a card-shaped rectangle,
+   and its curl can pass for rounded corners: the evidence below does not
+   stop it, the size does.
+7. **Card evidence**, in ranking order (12 distinct candidates at most): the
    first candidate that shows it wins. It is read from the image around the
    quad, with no contour, so Vision's rectangles get the same check
    (`_card_evidence`). The quad's crop (≤ 320 px on its short side) has its 4
@@ -185,15 +193,18 @@ gate; 20° (−5.5 %) is caught.
 `CardResult.source` says where the quad came from: `"vision"`,
 `"classical"`, or `"manual"` (corners placed by the user).
 
-On the synthetic set (two seeds, 192 card frames each), at 3.5 %, 144 and
-134 frames are accepted with a mean DPI error of 0.45–0.47 % (max 4.7 %),
+On the synthetic set (two seeds, 192 card frames each), at 3.5 %, 132 and
+123 frames are accepted with a mean DPI error of 0.46–0.48 % (max 4.7 %),
 and no negative or wrong quad passes. On 252 real cardless captures of open
-books (classical path), a card is reported on 9 frames (80 before the card
-evidence), and 4 pass the gate (27 before, at the same gate); the survivors
-are open-book pages whose gutter-side corners are rounded by the page curl.
-The evidence costs a few correct detections (161 → 155 and 156 → 148 of
-192, mostly a finger on the card or a light card on the page) and raises the
-live tick from ~20–40 ms to ~50–65 ms.
+books, no card is reported, classical path alone or with whole-page quads
+fed in as Vision rectangles (before the size bound: 4 and 64 frames passed
+the gate, all pages covering 20–34 % of the frame; 80 frames reported a
+card before the card evidence). The card evidence costs a few correct
+detections (161 → 155 and 156 → 148 of 192, mostly a finger on the card or
+a light card on the page) and raises the live tick from ~20–40 ms to
+~50–65 ms. The size bound costs only the synthetic "large card" frames
+(23 → 0 accepted): 220–320 dpi on a 1080p frame, i.e. a frame 86–125 mm
+tall, which cannot show a book page.
 
 Lay the card **on the page**, not beside the book: the card measures the
 plane it lies on (3 cm of book at 40 cm is ~7 %). Don't hold it.
