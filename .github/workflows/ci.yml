@@ -1,6 +1,11 @@
 name: ci
 
-# Fast test gate on every push / PR. No packaging, no secrets.
+# Test gate, run only for a release (#314): `publish.yml` and `release.yml`
+# call it on a version tag and their build jobs wait for it, so a failing
+# suite still blocks PyPI and the release. Start it by hand (Actions tab, or
+# `gh workflow run ci.yml --ref <branch>`) to test a branch. It does not run
+# on push or pull_request, to save Actions minutes: the local checks
+# (pytest / ruff / mypy) are the gate before a push. No packaging, no secrets.
 #
 # macOS is the primary target — the runtime hard-depends on Apple Vision
 # (pyobjc) and that is what the releases are built for. Windows runs the same
@@ -8,16 +13,11 @@ name: ci
 # used to be the first thing that ever ran the suite there: six POSIX
 # assumptions reached a pushed tag that way, one of them three weeks old, and
 # PyPI had already taken the version by the time they were found (#177). A
-# platform we ship has to fail a PR, not a release.
+# platform we ship has to fail before anything is published.
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  workflow_call: {}       # from publish.yml / release.yml, on a version tag
+  workflow_dispatch: {}   # by hand
 
 jobs:
   test:

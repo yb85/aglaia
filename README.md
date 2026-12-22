@@ -342,8 +342,8 @@ See [ABOUT page](./ABOUT.md).
 <!-- MARKDOWN LINKS & IMAGES -->
 [release-shield]: https://img.shields.io/github/v/release/yb85/aglaia?style=for-the-badge
 [release-url]: https://github.com/yb85/aglaia/releases/latest
-[ci-shield]: https://img.shields.io/github/actions/workflow/status/yb85/aglaia/ci.yml?style=for-the-badge&label=CI
-[ci-url]: https://github.com/yb85/aglaia/actions/workflows/ci.yml
+[ci-shield]: https://img.shields.io/github/actions/workflow/status/yb85/aglaia/release.yml?style=for-the-badge&label=CI%20%2B%20release
+[ci-url]: https://github.com/yb85/aglaia/actions/workflows/release.yml
 [issues-shield]: https://img.shields.io/github/issues/yb85/aglaia?style=for-the-badge
 [issues-url]: https://github.com/yb85/aglaia/issues
 [python-shield]: https://img.shields.io/badge/python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white
