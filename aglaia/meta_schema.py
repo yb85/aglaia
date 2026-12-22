@@ -101,6 +101,9 @@ META_SCHEMA: dict[str, MetaKind] = {
     "dewarp_cost": MetaKind.SCALAR,      # PageDewarper: robust reprojection cost / keypoint
     "dewarp_spine_axis": MetaKind.OPAQUE,  # PageDewarper: where a spine γ would sit ({s_x, x0} | None)
     "dewarp_jx": MetaKind.SCALAR,        # PageDewarper: horizontal scale ratio p98/p2 (#249)
+    "rectify_mode": MetaKind.LABEL,      # PageRectifier: "joint" | "pair" (#257)
+    "rectify_focal": MetaKind.SCALAR,    # PageRectifier: fitted focal, crop-normalised
+    "rectify_fallback": MetaKind.LABEL,  # PageRectifier: why the pair ran
     "oob_pct": MetaKind.SCALAR,
     "status": MetaKind.SCALAR,
     "blank_page": MetaKind.SCALAR,       # PageDetector: white page for a textless side (#196)

@@ -135,6 +135,27 @@ class MarginAnchors:
         return len(self.span)
 
 
+@dataclass(frozen=True)
+class FocalFree:
+    """The focal length FITTED (#257), as one more global after the camera
+    block, the margins and a free spine: σ = ln f (f stays positive), under
+    the L2 prior `cost`·(σ − ln f₀)². Without it the focal is a constant of
+    the objective (`Objective.focal`).
+
+    Only meaningful in a true pinhole frame — the page as the camera saw it,
+    up to similarity transforms (PageRectifier). After a keystone homography
+    the camera is general projective and no single f fits it (review W2).
+    With justified margins a curled page pins f to ~1 %, a flat tilted page
+    roughly; the prior carries the rest (a centred page has no margins)."""
+
+    f0: float
+    cost: float = 0.0
+
+    @property
+    def ln_f0(self) -> float:
+        return float(np.log(self.f0))
+
+
 def keypoint_index(span_counts, n_cam: int = 8) -> np.ndarray:
     """`page_dewarp.keypoints.make_keypoint_index` with the camera block size
     made explicit — the library hardcodes 8, which the principal-point layout
@@ -185,8 +206,14 @@ class Objective:
                  spine: SpineCurl | None = None, n_cam: int = 8,
                  yaw_roll_cost: float = 0.0, anchors: MarginAnchors | None = None,
                  spine_free: SpineFree | None = None, cubic_w=None,
-                 soft_clip: bool = False):
+                 soft_clip: bool = False, focal_free: FocalFree | None = None,
+                 fixed_pp: bool = False):
         self.focal = float(focal)
+        # A KNOWN principal point (#257): with n_cam = 10 the caller puts it
+        # in pvec[8:10] and the solver holds it there (its Jacobian columns
+        # zeroed, its step pinned at 0) — the pinhole of a page the keystone
+        # step has not touched, whose optical axis PageDetector stamped.
+        self.fixed_pp = bool(fixed_pp) and int(n_cam) > 8
         # The page-width cubic and the soft clip (#259, see sheet_models).
         self.cubic_w = float(cubic_w) if cubic_w else None
         self.soft_clip = bool(soft_clip)
@@ -212,6 +239,11 @@ class Objective:
             self.spine = None
         self.i_gamma = self.n_cam + self.n_margin
         self.n_glob = self.i_gamma + (2 if spine_free is not None else 0)
+        # Free focal (#257): ln f, the last global.
+        self.focal_free = focal_free
+        self.i_focal = self.n_glob
+        if focal_free is not None:
+            self.n_glob += 1
         self.span_counts = [int(c) for c in span_counts]
         idx = keypoint_index(self.span_counts, self.n_glob)
         self.xi = idx[:, 0].copy()
@@ -246,6 +278,12 @@ class Objective:
         cx = float(p[8]) if self.n_cam > 8 else 0.0
         cy = float(p[9]) if self.n_cam > 9 else 0.0
         return x, y, alpha, beta, cx, cy
+
+    def focal_of(self, pvec) -> float:
+        """The focal at `pvec`: the constant, or the free one's exp(σ)."""
+        if self.focal_free is None:
+            return self.focal
+        return float(np.exp(np.asarray(pvec, dtype=np.float64)[self.i_focal]))
 
     def spine_of(self, pvec) -> SpineCurl | None:
         """The spine term at `pvec`: the fixed one, or the free one's
@@ -287,7 +325,7 @@ class Objective:
         pc1 = R[1, 0] * x + R[1, 1] * y + R[1, 2] * z + t[1]
         pc2 = R[2, 0] * x + R[2, 1] * y + R[2, 2] * z + t[2]
         inv_z = 1.0 / pc2
-        fz = self.focal * inv_z
+        fz = self.focal_of(p) * inv_z
         ex = fz * pc0 + cx - self.dst_x
         ey = fz * pc1 + cy - self.dst_y
         return ex, ey, (x, y, z, zp, alpha, beta, R, pc0, pc1, inv_z, fz)
@@ -308,7 +346,7 @@ class Objective:
         pc1 = R[1, 0] * xm + R[1, 1] * ym + R[1, 2] * z + t[1]
         pc2 = R[2, 0] * xm + R[2, 1] * ym + R[2, 2] * z + t[2]
         inv_z = 1.0 / pc2
-        fz = self.focal * inv_z
+        fz = self.focal_of(p) * inv_z
         ex = fz * pc0 + cx - a.dst[:, 0]
         ey = fz * pc1 + cy - a.dst[:, 1]
         return ex, ey, (xm, ym, z, zp, R, pc0, pc1, inv_z, fz)
@@ -346,6 +384,9 @@ class Objective:
             g = sf.sign * float(p[self.i_gamma])
             err += sf.sign_cost * min(0.0, g) ** 2
             err += sf.s_cost * (float(p[self.i_gamma + 1]) - sf.ln_s0) ** 2
+        ff = self.focal_free
+        if ff is not None:
+            err += ff.cost * (float(p[self.i_focal]) - ff.ln_f0) ** 2
         return err
 
 
@@ -516,6 +557,14 @@ def minimize(objective: Objective, x0, *, max_iterations: int = 60,
               e = np.exp(-dx / sp.s_x)
               JG[ig] = proj((e)[:, None] * rz)
               JG[ig + 1] = proj((sp.gamma * e * dx / sp.s_x)[:, None] * rz)
+          ff = objective.focal_free
+          if ff is not None:
+              # u = f·pc/z + c  →  ∂u/∂ln f = f·pc/z
+              JG[objective.i_focal, 0] = s_w * fz * pc0
+              JG[objective.i_focal, 1] = s_w * fz * pc1
+          if objective.fixed_pp:
+              JG[8] = 0.0
+              JG[9] = 0.0
 
           # local columns: ∂X/∂y_i = R·e₂, ∂X/∂x_ij = R·(1, 0, z′)
           jy_x, jy_y = proj(np.broadcast_to(R[:, 1], (objective.n, 3)))
@@ -560,6 +609,12 @@ def minimize(objective: Objective, x0, *, max_iterations: int = 60,
                   ae = np.exp(-adx / sp.s_x)
                   JA[ig] = aproj(ae[:, None] * rz)
                   JA[ig + 1] = aproj((sp.gamma * ae * adx / sp.s_x)[:, None] * rz)
+              if ff is not None:
+                  JA[objective.i_focal, 0] = a_sw * afz * apc0
+                  JA[objective.i_focal, 1] = a_sw * afz * apc1
+              if objective.fixed_pp:
+                  JA[8] = 0.0
+                  JA[9] = 0.0
               # ∂/∂x_m: R·(1, 0, z′(x_m)) on that anchor's margin column.
               axv = aproj(R[:, 0] + azp[:, None] * R[:, 2])
               cols = n_cam + anc.margin
@@ -584,6 +639,10 @@ def minimize(objective: Objective, x0, *, max_iterations: int = 60,
                   gg[ig] += sf.sign_cost * sf.sign * sf.sign * g
               U[ig + 1, ig + 1] += sf.s_cost
               gg[ig + 1] += sf.s_cost * (float(p[ig + 1]) - sf.ln_s0)
+          if ff is not None:
+              i_f = objective.i_focal
+              U[i_f, i_f] += ff.cost
+              gg[i_f] += ff.cost * (float(p[i_f]) - ff.ln_f0)
           if objective.cubic_cost > 0.0 and not freeze_curl:
               # L2 on the RAW slopes — the clamp does not gate this penalty
               # (it is what pulls a railed coefficient back inside).
@@ -630,9 +689,12 @@ def minimize(objective: Objective, x0, *, max_iterations: int = 60,
               Sc -= (WX / c_d) @ WX.T
               Sc -= (HW / s_i) @ HW.T
               rhs = -gg + WX @ (g_x / c_d) + HW @ (hat_g / s_i)
-              if freeze_curl:
-                  # Zeroed curl columns would leave the system singular.
-                  for f in (6, 7):
+              pinned = ((6, 7) if freeze_curl else ()) + (
+                  (8, 9) if objective.fixed_pp else ())
+              if pinned:
+                  # Zeroed columns (curl, a known principal point) would
+                  # leave the system singular.
+                  for f in pinned:
                       Sc[f, :] = 0.0
                       Sc[:, f] = 0.0
                       Sc[f, f] = 1.0

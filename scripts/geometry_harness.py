@@ -112,7 +112,22 @@ STAMPS_FIXTURE = REPO / "tests" / "fixtures" / "geometry" / "replay_stamps.json"
 #: normalisation (the renderer produces that crop directly). MarginSetter is
 #: left out: it is a crop, and the score is taken on the dewarp output.
 SYNTH_STEPS = ("pages_bw", "pages_deskew", "pages_trap", "pages_dewarp")
-GEOMETRY = ("TrapezoidalCorrection", "PageDewarper")
+#: The geometric steps scored for time — the pair, or the joint step (#257)
+#: that replaces it in `book_curved_joint`.
+GEOMETRY = ("TrapezoidalCorrection", "PageDewarper", "PageRectifier")
+
+
+def synth_step_names(steps: list[dict]) -> tuple[str, ...]:
+    """The steps the synthetic run executes: SYNTH_STEPS when the pipeline
+    has them, else everything from the binarizer up to the output margin (a
+    pipeline whose geometry is another step, e.g. PageRectifier)."""
+    names = [s.get("name") for s in steps]
+    if all(n in names for n in SYNTH_STEPS):
+        return SYNTH_STEPS
+    procs = [s.get("processor") for s in steps]
+    a = procs.index("Binarizer")
+    b = procs.index("MarginSetter") if "MarginSetter" in procs else len(procs)
+    return tuple(names[a:b])
 
 
 # ═════════════════════════════ synthetic pages ═════════════════════════════
@@ -189,6 +204,9 @@ class Rendered:
     text_box_mm: tuple[float, float, float, float]   # u0, v0, u1, v1 of the text block
     gutter_u: tuple[float, float]   # u-range of the gutter third of the text block
     dpi: float
+    #: The optical axis in crop px — what PageDetector stamps as the
+    #: `principal_point` meta on a real capture (#259).
+    pp: tuple[float, float] = (0.0, 0.0)
 
 
 def default_scenes() -> list[Scene]:
@@ -394,7 +412,7 @@ def render(sc: Scene) -> Rendered:
     bu0, bv0, bu1, bv1 = box
     third = (bu1 - bu0) / 3
     gutter = (bu0, bu0 + third) if sc.binding == "left" else (bu1 - third, bu1)
-    return Rendered(img, tu, tv, box, gutter, sc.dpi)
+    return Rendered(img, tu, tv, box, gutter, sc.dpi, (float(-u0), float(-v0)))
 
 
 # ═════════════════════════════ running the steps ═══════════════════════════
@@ -446,12 +464,16 @@ class StepRecord:
 
 
 def run_steps(image: np.ndarray, dpi: float, page_side: str,
-              steps: list[dict], names=SYNTH_STEPS):
+              steps: list[dict], names=None, pp=None):
     """Run the named steps in-process on `image`; return the output buffer and
-    one `StepRecord` per step."""
+    one `StepRecord` per step. `pp`: the optical axis, stamped as the
+    `principal_point` meta PageDetector gives a real page."""
     from aglaia.ImageBuffer import ImageBuffer, ImageType
+    names = names or synth_step_names(steps)
     buf = ImageBuffer(image.copy(), ImageType.GRAY, dpi=dpi)
     buf.meta = {"page_side": page_side}
+    if pp is not None:
+        buf.meta["principal_point"] = [[float(pp[0]), float(pp[1])]]
     recs: list[StepRecord] = []
     by_name = {s.get("name"): s for s in steps}
     for nm in names:
@@ -566,12 +588,18 @@ def run_synthetic(scenes: list[Scene], steps: list[dict], *, save_dir: Path | No
     out: dict[str, Any] = {}
     for sc in scenes:
         rend = render(sc)
-        buf, recs = run_steps(rend.image, rend.dpi, sc.page_side, steps)
+        buf, recs = run_steps(rend.image, rend.dpi, sc.page_side, steps, pp=rend.pp)
         by = {r.processor: r for r in recs}
         res = score_geometry(rend, recs, buf.buffer.shape[:2])
-        trap = by["TrapezoidalCorrection"].meta
-        dew = by["PageDewarper"].meta
-        res.update(trap_mode=trap.get("mode_used") or "fallback",
+        if "PageRectifier" in by:
+            dew = by["PageRectifier"].meta
+            mode = dew.get("rectify_mode")
+            trap_mode = "joint" if mode == "joint" else \
+                f"pair:{dew.get('rectify_fallback')}:{dew.get('mode_used') or 'fallback'}"
+        else:
+            dew = by["PageDewarper"].meta
+            trap_mode = by["TrapezoidalCorrection"].meta.get("mode_used") or "fallback"
+        res.update(trap_mode=trap_mode,
                    dewarp_ok=bool(dew.get("success")),
                    ms={r.processor: round(r.ms, 1) for r in recs if r.processor in GEOMETRY})
         out[sc.name] = res
@@ -690,16 +718,23 @@ def quad_shape(q) -> dict:
 def review_flags(trap: dict, dew: dict, jx_page: float | None) -> list[str]:
     """The #249 signals, from stored meta (thresholds of the review, §9)."""
     f = []
-    ok = bool(trap.get("trapezoid_success"))
-    q = trap.get("column_quad")
+    if dew.get("rectify_mode") == "joint":
+        # The joint step (#257): no keystone quad to judge, and the fit
+        # stamps its own evidence — a weak page never reaches it.
+        ok, weak, q = False, bool(dew.get("dewarp_weak")), None
+    else:
+        ok = bool(trap.get("trapezoid_success"))
+        q = trap.get("column_quad")
+        weak = (not ok) or (trap.get("n_baselines") or 0) < 10
     if ok and trap.get("column_edge_source") != "manual":
         shp = quad_shape(q) if q else None
         if (trap.get("n_full_width") or 0) < 3 or shp is None or abs(shp["shear"]) > 2.5 \
                 or abs(shp["conv"]) > 4.0 or not (0.85 <= shp["tb"] <= 1.18
                                                   and 0.85 <= shp["lr"] <= 1.18):
             f.append("T1")
-    weak = (not ok) or (trap.get("n_baselines") or 0) < 10
     rp = dew.get("replay_params") if dew.get("replay_kind") == "dewarp" else None
+    if dew.get("replay_kind") == "rectify":
+        rp = (dew.get("replay_params") or {}).get("dewarp")
     pr = (rp or {}).get("params") or []
     if pr:
         g = ((rp.get("spine") or {}).get("gamma")) or 0.0
@@ -748,11 +783,19 @@ def project_pages(conn):
             nid = r[1]
         chain.reverse()
         procs = [c["proc"] for c in chain]
+        if "PageRectifier" in procs:
+            # The joint step (#257) is trap and dewarp at once: both roles
+            # are its node, its input is the trap's and the dewarp's.
+            ri = procs.index("PageRectifier")
+            yield dict(scan_id=scan_id, idx=idx, branch=bp, trap_in=chain[ri - 1],
+                       trap=chain[ri], dewarp=chain[ri], dewarp_in=chain[ri - 1])
+            continue
         if "TrapezoidalCorrection" not in procs or "PageDewarper" not in procs:
             continue
         ti = procs.index("TrapezoidalCorrection")
         yield dict(scan_id=scan_id, idx=idx, branch=bp, trap_in=chain[ti - 1],
-                   trap=chain[ti], dewarp=chain[procs.index("PageDewarper")])
+                   trap=chain[ti], dewarp=chain[procs.index("PageDewarper")],
+                   dewarp_in=chain[ti])
 
 
 def score_page(conn, pg: dict) -> dict:
@@ -762,18 +805,23 @@ def score_page(conn, pg: dict) -> dict:
     labels, stats, keep = text_lines(img)
     curv = baseline_curvature(labels, stats, keep)
     jx: dict = {}
-    if dew["meta"].get("replay_kind") == "dewarp" and dew["meta"].get("replay_params"):
+    rp, kind = dew["meta"].get("replay_params"), dew["meta"].get("replay_kind")
+    in_wh = _dims(conn, pg["dewarp_in"]["image_id"]) if rp else None
+    if kind == "rectify" and rp and rp.get("dewarp"):
+        # the joint step's fallback pair: its dewarp ran on the trap output
+        rp, kind, in_wh = rp["dewarp"], "dewarp", tuple(rp["mid_wh"])
+    if kind == "dewarp" and rp:
         mask = np.isin(labels, keep).astype(np.uint8) if keep else None
         try:
-            jx = jacobian_ratios(dew["meta"]["replay_params"],
-                                 _dims(conn, trap["image_id"]), mask)
+            jx = jacobian_ratios(rp, in_wh, mask)
         except Exception as e:          # a retired sheet model raises on replay
             jx = {"error": repr(e)}
     return {"page": f"{pg['idx']}{pg['branch']}", "curv": curv,
             "vert": margin_verticality(stats, keep), "jx": jx.get("jx"),
             "jx_page": jx.get("jx_page"),
             "flags": review_flags(trap["meta"], dew["meta"], jx.get("jx_page")),
-            "trap_ms": trap["ms"], "dewarp_ms": dew["ms"],
+            # the joint step's time is all "dewarp" (one node, both roles)
+            "trap_ms": None if trap is dew else trap["ms"], "dewarp_ms": dew["ms"],
             "dewarp_ok": bool(dew["meta"].get("success"))}
 
 
@@ -837,10 +885,14 @@ def score_project(path: Path, steps: list[dict], *, log=print) -> dict:
 def _project_stamps(conn, pages) -> list[dict]:
     out = []
     for pg in pages:
-        for key, kind, src in (("trap", "perspective", "trap_in"), ("dewarp", "dewarp", "trap")):
+        if pg["trap"] is pg["dewarp"]:          # the joint step: one stamp
+            nodes = (("dewarp", "dewarp_in"),)
+        else:
+            nodes = (("trap", "trap_in"), ("dewarp", "dewarp_in"))
+        for key, src in nodes:
             m = pg[key]["meta"]
-            if m.get("replay_kind") == kind and m.get("replay_params"):
-                out.append({"processor": "TrapezoidalCorrection" if key == "trap" else "PageDewarper",
+            if m.get("replay_kind") and m.get("replay_params"):
+                out.append({"processor": pg[key]["proc"],
                             "in_wh": list(_dims(conn, pg[src]["image_id"])),
                             "params": m["replay_params"]})
     return out
@@ -943,7 +995,10 @@ def summarize_synthetic(syn: dict) -> dict:
             "max_worst": float(np.max([r["all"]["max"] for r in ok])),
             "gutter_rms_mean": float(np.mean(g)) if g else None,
             "trap_p50_ms": _p50([r["ms"].get("TrapezoidalCorrection") for r in ok]),
-            "dewarp_p50_ms": _p50([r["ms"].get("PageDewarper") for r in ok])}
+            "dewarp_p50_ms": _p50([r["ms"].get("PageDewarper") for r in ok]),
+            # trap + dewarp, or the joint step: the per-page geometry time
+            "geometry_p50_ms": _p50([sum(r["ms"].get(k) or 0.0 for k in GEOMETRY)
+                                     for r in ok])}
 
 
 def _f(v, fmt="7.3f"):
@@ -969,7 +1024,8 @@ def print_report(rep: dict) -> None:
         s = rep["summary"]["synthetic"]
         print(f"{'MEAN / WORST':<18}{_f(s['rms_mean'])}{_f(s['max_worst'])}"
               f"    gutter rms mean {_f(s['gutter_rms_mean'], '5.3f')}")
-        print(f"perf p50: trap {s['trap_p50_ms']:.0f} ms + dewarp {s['dewarp_p50_ms']:.0f} ms (in-process)")
+        print(f"perf p50: trap {s['trap_p50_ms']:.0f} ms + dewarp {s['dewarp_p50_ms']:.0f} ms"
+              f" — geometry {s['geometry_p50_ms']:.0f} ms (in-process)")
     for label, block in (("FIXTURE CORPUS", rep.get("fixture")), *(
             (f"REAL {k}", v) for k, v in (rep.get("real") or {}).items())):
         if not block:

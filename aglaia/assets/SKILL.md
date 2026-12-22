@@ -195,6 +195,7 @@ form field), `GET /list`, `/check/{id}`, `/get/{id}` (status + download URLs),
 | Name | Use when | Chain |
 |---|---|---|
 | `book_curved_x2` (default) | Open book, two pages per photo, pages bend toward the spine (most hand-held/webcam book captures) | clamp DPI → deskew capture → split 2 pages → normalise DPI → B&W → deskew → keystone → **dewarp (cubic sheet)** → margins |
+| `book_curved_joint` | Experimental: as `book_curved_x2`, but keystone + dewarp are one camera-and-surface fit on justified pages (falls back to the pair otherwise) | same chain, **joint rectify** in place of keystone → dewarp |
 | `book_flat_x2` | Open book, two pages per photo, pages pressed flat (glass, heavy press) — no dewarp, faster | same, keystone only |
 | `book_flat_x1` | One book page per photo, flat; text from the facing page is discarded | 1-page layout, keystone |
 | `sheet_flat_x1` | Loose sheets, printouts, one page per photo | 1-page layout, keystone |

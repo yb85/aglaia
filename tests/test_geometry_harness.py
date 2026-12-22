@@ -160,7 +160,11 @@ def test_committed_stamps_replay_deterministically():
     stamps = json.loads(gh.STAMPS_FIXTURE.read_text())
     a = gh.stamps_digest(stamps)
     assert a == gh.stamps_digest(stamps)
-    assert a["n"] == len(stamps) and {s["processor"] for s in stamps} == set(gh.GEOMETRY)
+    # PageRectifier (#257) is not in the committed fixture: its stamps are a
+    # PageDewarper stamp (joint) or a trap + dewarp pair, replayed through
+    # those same transforms.
+    assert a["n"] == len(stamps) and \
+        {s["processor"] for s in stamps} == set(gh.GEOMETRY) - {"PageRectifier"}
 
 
 def test_scene_names_unique():

@@ -722,6 +722,9 @@ class _DewarpCtx:
     # x) and the soft clip. Passed to every surface builder via `shape_kw`.
     cubic_w: Any = None
     soft_clip: bool = False
+    # PageRectifier (#257): pvec[8:10] holds the KNOWN principal point and
+    # the solver keeps it there (n_cam 10). False: the #60 free (cx, cy).
+    fixed_pp: bool = False
 
     @property
     def shape_kw(self) -> dict:
@@ -1420,6 +1423,15 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             self._calib_focal_px = float((K[0, 0] + K[1, 1]) / 2.0)
             self._camera_dpi = float(cam_dpi)
 
+    def _page_focal(self, analysis_dpi: float, analysis_hw) -> float:
+        """The page's focal, crop-normalised (#255): the option, or the
+        calibrated focal in this crop's units. PageRectifier (#257) puts its
+        focal prior here, so the solvePnP start already uses it."""
+        if self._calib_focal_px is not None:
+            return self.crop_focal(self._calib_focal_px, self._camera_dpi,
+                                   analysis_dpi, analysis_hw)
+        return self.focal_length
+
     def resize_to_analysis(self, src, current_dpi, is_bw: bool = False):
         # INTER_NEAREST on BW preserves the 0/255 histogram — INTER_AREA would
         # introduce gray values that MORPH_CLOSE bridges into welded lines.
@@ -1967,10 +1979,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             # The page's focal (#255): the option, or the calibrated focal
             # in this crop's units. Set before the stamp below, because the
             # solvePnP initialisation (get_default_params) reads it there.
-            focal = self.focal_length
-            if self._calib_focal_px is not None:
-                focal = self.crop_focal(self._calib_focal_px, self._camera_dpi,
-                                        analysis_dpi, small.shape[:2])
+            focal = self._page_focal(analysis_dpi, small.shape[:2])
             self.cfg.FOCAL_LENGTH = focal
             from page_dewarp.options import cfg as lib_cfg
             for k in self.cfg.__struct_fields__:
@@ -2139,7 +2148,8 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                 yaw_roll_cost=self.weak_pose_cost if weak else 0.0,
                 huber_delta=self.huber_delta,
                 weights=ctx.weights, spine=spine, n_cam=ctx.n_cam,
-                anchors=ctx.anchors, spine_free=spine_free, **ctx.shape_kw)
+                anchors=ctx.anchors, spine_free=spine_free,
+                fixed_pp=ctx.fixed_pp, **ctx.shape_kw)
 
         def _minimize(obj, x0, extra=(), **kw):
             # The margins' page-x (#254) and a free spine's (γ, ln s) (#256)
