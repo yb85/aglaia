@@ -416,6 +416,27 @@ options:
 
 Falls back to passthrough (`Status.REVIEW`) when too few baselines or the quad fails convexity/area/aspect sanity checks.
 
+### Keystone plausibility gate (`keystone_*`, #247)
+
+The side edges of the column quad are where the text lines *end*, and nothing in the fit checks that those ends are aligned. On a centred or ragged layout — title, part-title and copyright pages, poems, tables of contents — it used to find a phantom keystone or a shear and still report success: a part-title page came out squeezed at the top (sides converging −11.5°, top 0.69 × the bottom), a copyright page sheared by 7.8°. The older checks are blind to it: a centred block's baselines stay level, so `max_added_tilt_deg` sees nothing.
+
+The gate judges the **estimated** quad only (a manual quad is the user's call and is never gated). It **refuses** the quad when any of these holds:
+
+| option | default | refuses when |
+|---|---|---|
+| `keystone_min_full_width` | 3 | fewer lines touch **both** side edges |
+| `keystone_min_side_ratio` / `keystone_max_side_ratio` | 0.85 / 1.18 | a top/bottom or left/right side-length ratio falls outside |
+| `keystone_max_shear_deg` + `keystone_weak_support_full_width` | 2.5 / 5 | \|mean side-edge tilt\| exceeds 2.5° **and** fewer than 5 full-width lines carry the quad (weak support) |
+| `keystone_max_convergence_deg` + `keystone_weak_support_full_width` | 4.0 / 5 | \|left tilt − right tilt\| exceeds 4° on weak support. Many justified lines make a strong convergence a real, strong keystone, which is kept. Corpus: 7 of 7,475 fitted quads exceed 4°; 5 have 3–4 full-width lines, the strongest has 7 |
+
+A refused page passes through unchanged (it is already deskewed; the dewarp handles the rest) with `Status.REVIEW` and `fallback_reason: "implausible keystone: …"`.
+
+**On strong support, shear only flags.** After deskew a camera converges the verticals rather than leaning them together, so a shear is suspect; on weak support it refuses (above). With ≥ 5 full-width lines, though, the shear cases are mostly handheld captures not yet validated by eye, so the quad is **kept** and the page only gets a review reason (`keystone_review: ["shear"]`). Issue #249 turns that into a REVIEW status.
+
+`keystone_gate: false` turns the gate off. Whatever the decision, the step meta records it and the measures: `keystone_plausible` (bool), `keystone_refusal` (refusing checks by stable name — `full_width`, `shear`, `convergence`, `side_ratio` — empty when kept), `keystone_review` (flag-only checks — `shear` on strong support), `keystone_shear_deg`, `keystone_convergence_deg`, `keystone_tb_ratio`, `keystone_lr_ratio`, plus `n_full_width`. The keys are absent when the gate did not run (gate off, manual quad, or an earlier fallback).
+
+Measured on the Dec 2026 review set: the six good pages (\|shear\| ≤ 1.7°, \|conv\| ≤ 1.2°, ratios 0.92–1.13, ≥ 3 full-width lines) are bit-for-bit unchanged. Refused: a part title (convergence on 4 full-width lines + side ratio), a copyright page (shear 7.8° on 4 full-width lines), a centred contents page, a letter + poem and two index pages (0–2 full-width lines). Flagged but kept: a short handheld crop (shear 3.1° on 5 full-width lines). On the 7,714-page corpus screen about 147 pages (1.9 %) are refused and 37 more flagged for shear.
+
 ### Spine-aware estimation (`spine_aware`, default off)
 
 Near the binding the page curls out of plane, so the bottom-most ink sits

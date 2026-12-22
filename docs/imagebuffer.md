@@ -48,6 +48,8 @@ and checks this table lists every declared key — neither the code nor this pag
 | `replay_kind` | label — copied | every COORDINATE / PIXEL_VALUE step |
 | `fallback_reason` | label — copied | PageDewarper |
 | `column_edge_source` | label — copied | TrapezoidalCorrection |
+| `keystone_refusal` | label (list) — copied | TrapezoidalCorrection: the plausibility-gate checks that refused the quad (`full_width`, `shear`, `convergence`, `side_ratio`); empty when it was kept |
+| `keystone_review` | label (list) — copied | TrapezoidalCorrection: gate checks that only flag the page for review, quad kept (`shear` on ≥ `keystone_weak_support_full_width` full-width lines) |
 | `line_source` | label — copied | TrapezoidalCorrection |
 | `mode_used` | label — copied | TrapezoidalCorrection |
 | `skew_angle` | scalar — copied | SkewFinder |
@@ -68,6 +70,11 @@ and checks this table lists every declared key — neither the code nor this pag
 | `gpu` | scalar — copied | chain |
 | `n_baselines` | scalar — copied | TrapezoidalCorrection |
 | `n_full_width` | scalar — copied | TrapezoidalCorrection |
+| `keystone_plausible` | scalar — copied | TrapezoidalCorrection: the plausibility gate's decision (absent when the gate did not run) |
+| `keystone_shear_deg` | scalar — copied | TrapezoidalCorrection: mean side-edge tilt of the fitted quad |
+| `keystone_convergence_deg` | scalar — copied | TrapezoidalCorrection: left minus right side-edge tilt |
+| `keystone_tb_ratio` | scalar — copied | TrapezoidalCorrection: top / bottom edge length |
+| `keystone_lr_ratio` | scalar — copied | TrapezoidalCorrection: left / right edge length |
 | `n_vblocks` | scalar — copied | TrapezoidalCorrection |
 | `n_vp_inliers` | scalar — copied | TrapezoidalCorrection |
 | `vp_inlier_frac` | scalar — copied | TrapezoidalCorrection |

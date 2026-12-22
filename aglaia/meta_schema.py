@@ -81,6 +81,8 @@ META_SCHEMA: dict[str, MetaKind] = {
     "replay_kind": MetaKind.LABEL,
     "fallback_reason": MetaKind.LABEL,
     "column_edge_source": MetaKind.LABEL,
+    "keystone_refusal": MetaKind.LABEL,  # TrapezoidalCorrection gate: failed checks (#247)
+    "keystone_review": MetaKind.LABEL,   # … and checks that only flag the page
     # scalars
     "skew_angle": MetaKind.SCALAR,
     "skew": MetaKind.SCALAR,             # SkewFinder writes the GUI's name directly
@@ -106,6 +108,11 @@ META_SCHEMA: dict[str, MetaKind] = {
     "line_source": MetaKind.LABEL,
     "mode_used": MetaKind.LABEL,
     "n_full_width": MetaKind.SCALAR,
+    "keystone_plausible": MetaKind.SCALAR,
+    "keystone_shear_deg": MetaKind.SCALAR,
+    "keystone_convergence_deg": MetaKind.SCALAR,
+    "keystone_tb_ratio": MetaKind.SCALAR,
+    "keystone_lr_ratio": MetaKind.SCALAR,
     "stamps_found": MetaKind.SCALAR,
     # opaque payloads
     "replay_params": MetaKind.OPAQUE,    # per-step; the replay engine owns its shape
