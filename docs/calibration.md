@@ -97,7 +97,10 @@ Detection (`detect_card_dpi`):
 
 1. Several binary masks of the frame, downscaled to 1280 px wide: Otsu
    bright, Otsu dark, Canny, adaptive threshold.
-2. Each contour in the area range (0.3–60 % of the frame) becomes the quad
+2. Contours are listed with `RETR_LIST`, nested ones included: a card lying
+   on a page sits inside the page's outline, which `RETR_EXTERNAL` alone
+   would return. The 40 largest per mask in the area range (0.3–60 % of
+   the frame) are examined. Each becomes the quad
    that **encloses** its convex hull (`cv2.approxPolyN`, OpenCV ≥ 4.11; an
    `approxPolyDP` sweep on older OpenCV). Its corners are the sharp corners
    of the card's rounded ones. It must explain the hull (quad/hull area

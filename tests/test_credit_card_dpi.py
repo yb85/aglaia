@@ -21,7 +21,7 @@ from aglaia.workers.CreditCardDPI import (
     detect_card_dpi,
     refine_and_measure,
 )
-from tests.fixtures.card_synth import iou, render
+from tests.fixtures.card_synth import iou, render, render_empty
 
 
 def _rel(a: float, b: float) -> float:
@@ -72,3 +72,24 @@ def test_without_approxpolyn_the_approxpolydp_fallback_still_finds_the_card(monk
     f = render(seed=4, bg="grey", card="dark", rot=8, dpi=130)
     _dpi, quad = detect_card_dpi(f.bgr)
     assert quad is not None and iou(quad, f.quad) > 0.9
+
+
+# ── a card lying on a page (inside the page's outline) ─────────────────────
+
+@pytest.mark.parametrize("dpi", [80, 130, 200])
+def test_card_on_a_text_page_square_on(dpi):
+    """The normal use on a book scanner. With RETR_EXTERNAL only the page's
+    outline was examined, never the card inside it."""
+    f = render(seed=dpi, bg="page", card="dark", dpi=dpi)
+    _dpi, quad = detect_card_dpi(f.bgr)
+    assert quad is not None
+    assert iou(quad, f.quad) > 0.9
+    rdpi, _rq = refine_and_measure(f.bgr, quad)
+    assert _rel(rdpi, f.dpi) < 0.01
+
+
+def test_negatives_find_at_most_one_card():
+    frames = [render_empty(seed=s, bg=bg) for s, bg in
+              enumerate(("blank", "page", "wood", "blank", "page", "wood"))]
+    found = [detect_card_dpi(f.bgr)[1] is not None for f in frames]
+    assert sum(found) <= 1, found

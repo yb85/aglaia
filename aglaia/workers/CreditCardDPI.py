@@ -49,8 +49,9 @@ MIN_SOLIDITY = 0.75
 # Plausible card area range vs frame area.
 MIN_AREA_FRAC = 0.003
 MAX_AREA_FRAC = 0.6
-# Contours examined per mask (the largest ones in the area range).
-MAX_CONTOURS = 20
+# Contours examined per mask (the largest ones in the area range; nested
+# contours count, hence more than the outer ones alone would need).
+MAX_CONTOURS = 40
 # Candidate search runs on a frame downscaled to this width (the masks'
 # kernels are tuned for it, and it keeps the live tick at ~20 ms on 1080p).
 # The quads are scaled back to full-resolution coordinates.
@@ -186,8 +187,11 @@ def _classical_candidates(bgr: np.ndarray) -> list[tuple[float, np.ndarray, floa
 
     out: list[tuple[float, np.ndarray, float]] = []
     for mask in _candidate_masks(gray):
+        # RETR_LIST, not RETR_EXTERNAL: a card lying ON a page sits inside
+        # the page's outline in every mask, and only the outermost contours
+        # used to be examined — the normal use never reached the ranking.
         contours, _ = cv2.findContours(
-            mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE,
+            mask, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE,
         )
         # Area-filter first, THEN keep the largest: a few huge blobs (the
         # page, the desk) must not use up the budget.
