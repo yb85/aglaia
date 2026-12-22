@@ -11,6 +11,8 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Geometry harness: glyph ruler** (#320). Reports how evenly the letters of
   an output page are scaled, across (`gx`, mm) and down (`gv`, %), on
   synthetic, fixture and real pages. Footnotes and headings do not bias it.
+- **Geometry harness: `--ab`** (#322). Re-runs raw captures of real projects in
+  memory through two pipelines and compares them page by page, read-only.
 - **PageRectifier: letter sizes as evidence** (#321, `glyph_weight`), in the
   opt-in `book_curved_joint` pipeline. The same letter must have the same size
   everywhere on the page, which gives the page's tilt without margins: centred
