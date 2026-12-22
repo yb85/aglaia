@@ -41,6 +41,11 @@ def asset_path(*parts: str) -> Path:
     return assets_root().joinpath(*parts)
 
 
+#: The pipeline a new project gets when nobody chose one (#322). A project
+#: that has one keeps it.
+DEFAULT_PIPELINE = "book_curved_joint"
+
+
 def config_path(*parts: str) -> Path:
     """Path under the package's bundled, read-only ``config/`` (default.yml,
     pipelines/…). Package-relative like :func:`asset_path`, so it resolves from

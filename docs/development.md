@@ -224,6 +224,35 @@ stamp digest per project — run `--real`
 with `--json` before a change and `--compare` after it to check that the
 project's old stamps still replay identically. Count ~0.3 s per page.
 
+**A/B on raw captures (opt-in, #322).** `--real` scores what is stored; `--ab`
+re-runs. It takes `--sample` (10) random raw captures per project, runs them
+in memory from the first step through `--pipeline` (A) and `--ab` (B), and
+compares the metrics page by page. The steps both pipelines share run once, so
+both get the same detected pages. Projects are opened read-only. Needs a
+layout model; ~1 min for 90 captures on 16 processes.
+
+```bash
+uv run python scripts/geometry_harness.py --ab book_curved_joint --real a.agl b.agl
+# the same pipeline, one option changed
+uv run python scripts/geometry_harness.py --ab book_curved_x2 \
+    --ab-set PageDewarper.slope_emphasis=0 --real a.agl
+```
+
+*Measured (2026-12-22): trap + dewarp (A) against the joint step (B)*, 90
+captures of 18 books, 178 pages. 163 pages (92 %) take the joint fit; the rest
+fall back (no margins 5, pose 4, weak 2, focal 2, margins 1, failed 1).
+
+| | A median | B median | A p90 | B p90 | B better | B worse |
+|---|---|---|---|---|---|---|
+| glyph x error, mm | 0.275 | 0.098 | 0.547 | 0.185 | 87 % | 1 % |
+| glyph size change, % | 0.72 | 0.48 | 2.26 | 1.80 | 28 % | 14 % |
+| margin tilt, deg | 0.27 | 0.30 | 0.98 | 1.01 | 13 % | 20 % |
+| baseline deviation, px | 1.11 | 1.09 | 1.31 | 1.35 | 3 % | 5 % |
+| time, ms (16 processes) | 914 | 1430 | 1265 | 2093 | | |
+
+The fitted camera distance is 321 mm at the median (5–95 %: 221–452 mm), so
+the 300 mm prior of `camera_distance_mm` is well centred.
+
 `AGLAIA_GEOMETRY_HARNESS=1 uv run pytest tests/test_geometry_harness.py`
 adds the opt-in synthetic gate (fails if the mean error rises more than 10 %
 above the baseline below); the default suite only runs the harness's fast

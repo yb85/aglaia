@@ -1,6 +1,6 @@
 # Pipeline YAML
 
-Pipelines live in `aglaia/config/pipelines/*.yaml`. Default: `aglaia/config/pipelines/book_curved_x2.yaml`. Override with `-p path/to/pipeline.yaml`.
+Pipelines live in `aglaia/config/pipelines/*.yaml`. Default for a new project: `aglaia/config/pipelines/book_curved_joint.yaml` (`aglaia.assets.DEFAULT_PIPELINE`). An existing project keeps the pipeline stored in it, in the GUI and with `aglaia run`. Override with `-p path/to/pipeline.yaml`.
 
 ## Schema
 
@@ -138,15 +138,15 @@ raw → clamp dpi → deskew page → detect pages (split) →
 
 After `PageDetector` produces children, each child is persisted as its own DB node (the parent node is marked a branch point) and re-injected — as a lightweight DB reference, not a pixel copy — at step 4 (`dpi_normalize_output`).
 
-## Experimental: `book_curved_joint` (#257)
+## The default: `book_curved_joint` (#257, #322)
 
 `aglaia/config/pipelines/book_curved_joint.yaml` is `book_curved_x2` with
 `pages_trap` + `pages_dewarp` replaced by one step, `pages_rectify:
 PageRectifier`: a joint camera + page-surface fit on pages with justified
 margins or enough separate letters (#321), the trap → dewarp pair everywhere else (with the options of
-`book_curved_x2`'s two steps, `fallback_pipeline`). Opt in with
-`-p book_curved_joint`. Model, fallback rules and numbers:
-[processors.md](processors.md#pagerectifier-aglaiaprocessorspagerectifierpy-experimental-257).
+`book_curved_x2`'s two steps, `fallback_pipeline`). The earlier pipeline is
+`-p book_curved_x2`, or "Book — curved pages (classic)" in the GUI. Model, fallback rules and numbers:
+[processors.md](processors.md#pagerectifier-aglaiaprocessorspagerectifierpy-257).
 
 ## Replay pass
 

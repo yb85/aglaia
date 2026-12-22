@@ -43,14 +43,15 @@ Fallback. The joint fit needs evidence a page does not always have. The step
 runs the shipped pair instead — the `pages_trap` + `pages_dewarp` steps of
 `fallback_pipeline`, with their options — when:
 
-- the page has a manual quad (a keystone decision the user made);
+- the page has a manual quad (a keystone decision the user made), or a curl
+  or traced line drawn on the pair's dewarp;
 - it has neither a justified margin nor enough separate letters, or is weak
   (too few / too short lines, #248):
   pose and focal are then unobservable, and the pair's gates and weak-page
   priors are the better answer. Not attempted, so not flagged;
 - the joint fit is implausible: it failed or flagged itself (OOB ladder,
   stretch), its focal left [1/focal_max_ratio, focal_max_ratio] × the prior,
-  the page normal tilts more than `max_tilt_deg` off the optical axis, or the
+  the page's mean plane tilts more than `max_tilt_deg` off the optical axis, or the
   line ends of its margins sit more than `margin_max_rms_char` char heights
   (RMS) off the fitted vertical page lines. Flagged for review as
   `rectify:<check>`: a page where the model and the evidence disagree.
@@ -67,11 +68,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar
 
+import cv2
 import numpy as np
 
 from aglaia import meta_schema as _ms
 from aglaia.meta_schema import MetaKind
-from aglaia.processors.abstraction import AbstractImageProcessor
 from aglaia.processors.manual import manual_value
 from aglaia.processors.option_specs import _b, _f, _s
 from aglaia.processors.PageDewarper import DewarpOption, PageDewarper
@@ -80,7 +81,13 @@ from aglaia.Status import flag_for_review
 
 
 class _NotJoint(Exception):
-    """The page cannot carry a joint fit (no margins, weak): use the pair."""
+    """Leave the joint fit and use the pair: the page cannot carry one (no
+    margins, weak), or — `flag` — the fit under way is already implausible
+    and the rest of it, the remap above all, would be wasted (#322)."""
+
+    def __init__(self, reason: str, flag: bool = False):
+        super().__init__(reason)
+        self.flag = flag
 
 
 @dataclass
@@ -120,11 +127,15 @@ class PageRectifier(PageDewarper):
                                   "rectify_fallback"}))
     OPTIONAL_META = (PageDewarper.OPTIONAL_META
                      | TrapezoidalCorrection.OPTIONAL_META)
-    # The joint fit edits as PageDewarper does (curl, force, binding side).
-    # A manual quad already on the page (drawn on the trap step of another
-    # pipeline: the same frame) is honoured by the pair; this step's debug
-    # view has no quad pane to draw one.
-    EDITABLE: ClassVar[dict[str, MetaKind]] = dict(PageDewarper.EDITABLE)
+    # Two rows in the debug view (#322): the keystone's quad, then the
+    # dewarp's controls. A quad is a keystone decision, so it sends the page
+    # to the pair. A curl or a traced line belongs to the frame it was made
+    # in: `mode: "joint"` for this step's camera, none for the pair's dewarp
+    # (which is also what an edit from a trap + dewarp pipeline carries, and
+    # it keeps its meaning here).
+    EDITABLE: ClassVar[dict[str, MetaKind]] = {
+        **TrapezoidalCorrection.EDITABLE, **PageDewarper.EDITABLE}
+    EDIT_MODE: ClassVar[str | None] = "joint"
     OPTIONS = {
         # backend and principal_point are forced (LM, the held axis).
         **{k: v for k, v in PageDewarper.OPTIONS.items()
@@ -137,7 +148,7 @@ class PageRectifier(PageDewarper):
         "margin_weight": _f(64.0, 0.0, 1000.0, 4.0,
                             "Weight of the justified-margin constraints. They "
                             "are what makes pitch and the focal observable; "
-                            "0 sends every page to the fallback pair.",
+                            "0 leaves the letter sizes alone to hold them.",
                             advanced=True),
         "glyph_weight": _f(1.0, 0.0, 100.0, 0.25,
                            "Weight of the letter sizes: the same letter has "
@@ -206,12 +217,13 @@ class PageRectifier(PageDewarper):
         ctx, early = super()._build_dewarp_problem(img_buf)
         if not self._in_joint or ctx is None:
             return ctx, early
-        if manual_value(img_buf, "curl") is None:
-            if ctx.weak:
-                raise _NotJoint("no_margins" if ctx.anchors is None else "weak")
-            ctx.glyphs = self._glyph_scale(ctx)
-            if ctx.anchors is None and ctx.glyphs is None:
-                raise _NotJoint("no_margins")
+        # The same evidence whether the curl is fitted or hand-set, so an edit
+        # never moves a page to the other model.
+        if self._sparse(ctx):
+            raise _NotJoint("no_margins" if ctx.anchors is None else "weak")
+        ctx.glyphs = self._glyph_scale(ctx)
+        if ctx.anchors is None and ctx.glyphs is None:
+            raise _NotJoint("no_margins")
         # The optical axis in the padded analysis crop, pix2norm'd. Absent
         # (a project processed before PageDetector stamped it, a pipeline
         # without PageDetector): the crop centre.
@@ -235,8 +247,19 @@ class PageRectifier(PageDewarper):
         ctx.fixed_pp = True
         self._diag = {"focal_prior": float(ctx.focal),
                       "calibrated": self._calib_focal_px is not None,
-                      "h_char_px": float(ctx.char_h_frac) * sh}
+                      "h_char_px": float(ctx.char_h_frac) * sh,
+                      # every solve starts here: the live tuner solves again
+                      # and again, and must land where one rerun lands
+                      "start": (ctx.params.copy(), float(ctx.focal))}
         return ctx, None
+
+    def _set_manual_curl(self, ctx, manual_curl) -> None:
+        super()._set_manual_curl(ctx, manual_curl)
+        if manual_curl is not None:
+            # Here the margins are evidence on the CAMERA, whose pitch and
+            # focal nothing else holds: a hand-set curl keeps them.
+            ctx.anchors, ctx.anchor_init = self._merge_anchors(
+                ctx.auto_anchors, ctx.traced_anchors)
 
     @staticmethod
     def _cost_unit(ctx) -> float:
@@ -271,13 +294,18 @@ class PageRectifier(PageDewarper):
     def _solve_lm(self, ctx):
         """Stage 1: the plain cubic + margins with the focal free, from
         both curl seeds; then PageDewarper's own solve at that focal, from
-        stage 1's pose. A manual curl (or a ladder rung) skips stage 1."""
+        stage 1's pose. A hand-set curl is one solve: stage 1 with the sheet
+        frozen. A fit that is already implausible stops here (`_NotJoint`),
+        before the second stage or the remap (#322)."""
         if (not self._in_joint or not ctx.fixed_pp or self._flat_fit
-                or ctx.manual_curl is not None
                 or (ctx.anchors is None and ctx.glyphs is None)):
             return super()._solve_lm(ctx)
         from aglaia.processors import lm_solver
-        f0 = float(ctx.focal)
+        start, f0 = self._diag["start"]
+        ctx.params, ctx.focal = start.copy(), f0
+        sheet = (self._manual_sheet(ctx) if ctx.manual_curl is not None
+                 else None)
+        spine = sheet[3] if sheet else None
         sd = (self.opt.focal_prior_sd_calibrated if self._diag["calibrated"]
               else self.opt.focal_prior_sd)
         unit = self._cost_unit(ctx)
@@ -286,16 +314,19 @@ class PageRectifier(PageDewarper):
             shear_cost=self.margin_shear_cost, huber_delta=self.huber_delta,
             weights=ctx.weights, n_cam=ctx.n_cam, anchors=ctx.anchors,
             fixed_pp=True, focal_free=lm_solver.FocalFree(f0, unit / sd ** 2),
-            glyphs=ctx.glyphs, **ctx.shape_kw)
+            glyphs=ctx.glyphs, spine=spine, **ctx.shape_kw)
         nc = ctx.n_cam
         nm = ctx.anchors.n_margin if ctx.anchors is not None else 0
         head = ctx.anchor_init if nm else np.zeros(0)
         best = None
-        for seed in self._curl_seeds(ctx.params, ctx.binding_side):
-            seed = np.asarray(seed, dtype=np.float64)
+        for seed in ([ctx.params] if sheet
+                     else self._curl_seeds(ctx.params, ctx.binding_side)):
+            seed = np.array(seed, dtype=np.float64)
+            if sheet:
+                seed[6:8] = sheet[:2]
             x0 = np.concatenate([seed[:nc], head, [math.log(f0)],
                                  seed[nc:]])
-            fit = lm_solver.minimize(obj, x0)
+            fit = lm_solver.minimize(obj, x0, freeze_curl=sheet is not None)
             if best is None or fit.fun < best.fun:
                 best = fit
         x = best.x
@@ -303,11 +334,41 @@ class PageRectifier(PageDewarper):
         if nm:
             ctx.anchor_init = x[nc:nc + nm].copy()
         ctx.params = np.concatenate([x[:nc], x[nc + nm + 1:]]).astype(np.float32)
+        if sheet:
+            ctx.spine = spine
+            return ctx.params
+        ratio = ctx.focal / f0
+        if not (1.0 / self.opt.focal_max_ratio <= ratio
+                <= self.opt.focal_max_ratio):
+            raise _NotJoint("focal", flag=True)
         out = super()._solve_lm(ctx)
-        self._diag["fitted"] = True
-        if nm:
-            self._diag["margin_rms_px"] = self._margin_rms_px(ctx, out)
+        h = max(self._diag["h_char_px"], 1.0)
+        if nm and (self._margin_rms_px(ctx, out)
+                   > self.opt.margin_max_rms_char * h):
+            raise _NotJoint("margins", flag=True)
+        if self._tilt_deg(out, spine=ctx.spine,
+                          x_support=self._x_support(out, ctx),
+                          page_w=ctx.rough_dims[0],
+                          **ctx.shape_kw) > self.opt.max_tilt_deg:
+            raise _NotJoint("pose", flag=True)
         return out
+
+    @staticmethod
+    def _tilt_deg(params, *, spine, x_support, page_w, cubic_w=None,
+                  soft_clip=False) -> float:
+        """Angle between the optical axis and the normal of the page's MEAN
+        PLANE over its text (#322). Not of the model's z = 0 plane, which is
+        only a gauge: a slope of the sheet and a turn of the camera cancel,
+        and sound right-hand pages sit at 25-35° of one against the other
+        (the page itself: 3-7°)."""
+        from aglaia.processors import sheet_models
+        p = np.asarray(params, dtype=np.float64)
+        x = np.linspace(*(x_support or (0.0, float(page_w))), 64)
+        z = np.asarray(sheet_models.cylindrical_z(
+            x, p[6], p[7], spine=spine, x_support=x_support, cubic_w=cubic_w,
+            soft_clip=soft_clip), dtype=np.float64)
+        n = _rodrigues(p[:3]) @ np.array([-np.polyfit(x, z, 1)[0], 0.0, 1.0])
+        return math.degrees(math.acos(min(1.0, abs(n[2]) / np.linalg.norm(n))))
 
     @staticmethod
     def _margin_rms_px(ctx, params) -> float:
@@ -346,12 +407,14 @@ class PageRectifier(PageDewarper):
         reason, flag = None, False
         if manual_value(img_buf, "quad") is not None:
             reason = "manual_quad"
+        elif self._pair_edits(img_buf):
+            reason = "manual_pair"
         else:
             self._in_joint, self._diag = True, {}
             try:
                 out = PageDewarper.process(self, img_buf)
             except _NotJoint as e:
-                reason = str(e)
+                reason, flag = str(e), e.flag
             finally:
                 self._in_joint = False
             if reason is None:
@@ -366,28 +429,31 @@ class PageRectifier(PageDewarper):
         img_buf.meta = saved[3]
         return self._pair(img_buf, reason, flag)
 
+    @staticmethod
+    def _pair_edits(img_buf) -> bool:
+        """The page carries a curl or a traced line made on the pair's
+        dewarp: they only mean something there."""
+        made = [manual_value(img_buf, "curl"),
+                *(manual_value(img_buf, "lines") or [])]
+        return any(isinstance(m, dict) and not m.get("mode") for m in made)
+
     def _implausible(self, out) -> str | None:
-        """Why a finished joint fit is not believable, or None."""
+        """Why a finished joint fit is not believable, or None. The checks on
+        the camera ran inside the solve; the rest is here."""
         m = out.meta
         rp = m.get("replay_params") if m.get("replay_kind") == "dewarp" else None
         if not m.get("success") or rp is None:
             return "joint_failed"
+        if self._manual_curl(out) is not None:
+            return None                 # the user's model, not an estimate
         if any(str(r).startswith("dewarp:") for r in m.get("review_reasons") or []):
             return "joint_review"
-        d = self._diag
-        if d.get("fitted"):
-            ratio = float(rp["focal_length"]) / d["focal_prior"]
-            if not (1.0 / self.opt.focal_max_ratio <= ratio
-                    <= self.opt.focal_max_ratio):
-                return "focal"
-            h = max(d["h_char_px"], 1.0)
-            if d.get("margin_rms_px", 0.0) > self.opt.margin_max_rms_char * h:
-                return "margins"
-        R = _rodrigues(rp["params"][0:3])
-        tilt = math.degrees(math.acos(min(1.0, abs(float(R[2, 2])))))
-        if tilt > self.opt.max_tilt_deg:
-            return "pose"
-        return None
+        from aglaia.processors.lm_solver import SpineCurl
+        tilt = self._tilt_deg(
+            rp["params"], spine=SpineCurl.from_dict(rp.get("spine")),
+            x_support=rp.get("x_support"), page_w=rp["page_dims"][0],
+            cubic_w=rp.get("cubic_w"), soft_clip=bool(rp.get("soft_clip")))
+        return "pose" if tilt > self.opt.max_tilt_deg else None
 
     def _pair_processors(self):
         """The fallback steps, built once per worker from the fallback
@@ -513,11 +579,60 @@ class PageRectifier(PageDewarper):
     # ── debug view / op log ───────────────────────────────────────────────
 
     @classmethod
+    def curl_tuner(cls, options, buf, meta):
+        """The joint fit's own solve, or on a pair page the pair's dewarp
+        behind its keystone — whichever a rerun of this node runs."""
+        from aglaia.processors.curl_tuner import CurlTuner
+        step = cls(options)
+        if meta.get("rectify_mode") != "pair":
+            step._in_joint = True
+            return CurlTuner(step, buf)
+        trap, dewarp = step._pair_processors()
+        mid = trap.run(buf)
+        for k in ("replay_kind", "replay_params"):
+            mid.meta.pop(k, None)
+        return CurlTuner(dewarp, mid)
+
+    @classmethod
+    def debug_rows(cls, meta: dict) -> list[dict]:
+        """The debug view's two rows for a node of this step: what each is
+        called, which fields it edits, and the meta it shows — for the pair's
+        dewarp, that dewarp's own stamp."""
+        sheet = dict(meta)
+        rp = meta.get("replay_params") or {}
+        if meta.get("replay_kind") == "rectify":
+            sheet.pop("replay_kind")
+            sheet["replay_params"] = rp.get("dewarp") or {}
+            if rp.get("dewarp"):
+                sheet["replay_kind"] = "dewarp"
+        key = {k: v for k, v in meta.items()
+               if k not in ("replay_kind", "replay_params")}
+        if rp.get("trap"):
+            key["replay_params"] = rp["trap"]
+        return [{"label": "keystone", "meta": key,
+                 "edits": tuple(TrapezoidalCorrection.EDITABLE)},
+                {"label": "sheet", "meta": sheet,
+                 "edits": tuple(PageDewarper.EDITABLE)}]
+
+    @classmethod
     def render_debug(cls, img, parent, meta, siblings=None):
-        if meta.get("replay_kind") == "dewarp":
-            return super().render_debug(img, parent, meta, siblings)
-        return AbstractImageProcessor.render_debug.__func__(
-            cls, img, parent, meta, siblings)
+        """The two panes of `debug_rows`. The pair's dewarp is drawn on the
+        keystone's output, the image it was fitted on."""
+        from aglaia.storage import debug_renderers as _dr
+        src = parent if parent is not None else img
+        key, sheet = (r["meta"] for r in cls.debug_rows(meta))
+        if meta.get("rectify_mode") != "pair":
+            return [*_dr._joint_keystone_renderer(src, sheet),
+                    *_dr._dewarp_renderer(img, parent, sheet)]
+        mid = src
+        if key.get("replay_params"):
+            t = TrapezoidalCorrection.replay_transform(
+                key["replay_params"], src.shape[1::-1])
+            mid = cv2.warpPerspective(
+                src, np.asarray(t.H, np.float64), t.out_wh,
+                borderValue=(255,) * (1 if src.ndim == 2 else 3))
+        return [*_dr._trap_renderer(mid, src, key),
+                *_dr._dewarp_renderer(img, mid, sheet)]
 
     @classmethod
     def summary(cls, meta: dict) -> str:

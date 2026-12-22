@@ -292,7 +292,7 @@ Checklist:
 1. **Dataclass** with sane defaults. All processor options live here.
 2. **`option_specs.py`** entry for every field that should be user-editable.
 3. **Pipeline YAML** entries in each pipeline that uses it.
-4. **Default pipeline**: `aglaia/config/pipelines/book_curved_x2.yaml` should include
+4. **Default pipeline**: `aglaia/config/pipelines/book_curved_x2.yaml` (the default then) should include
    the processor if it's intended to be on by default.
 5. **Status enum** — set `img_buf.meta["status"]` to `Status.OK`,
    `Status.FALLBACK`, or `Status.ERROR`. Used for UI badges.

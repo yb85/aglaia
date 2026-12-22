@@ -623,7 +623,7 @@ class ManualOverrideRepo:
     `branch_path=""` is the pre-split trunk, "A"/"B" one PageDetector layout.
 
     The payload is one JSON object per (scan, branch), every field optional —
-    ``skew_deg``, ``roi``, ``curl`` (``alpha``/``beta``/``gamma``) and
+    ``skew_deg``, ``roi``, ``curl`` (``alpha``/``beta``/``gamma``, ``mode``) and
     ``frame_wh``. It is written whole: a partial write would leave the other
     fields' provenance ambiguous. `set` MERGES into the stored payload, so a
     caller that edits one field does not have to read-modify-write; passing

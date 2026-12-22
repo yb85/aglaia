@@ -39,6 +39,12 @@ with it. This harness measures the geometry itself, three ways:
      keystone is scored against the user's one (their quad is the ground
      truth).
 
+  4. A/B ON RAW CAPTURES (opt-in, `--ab PIPELINE --real a.agl …`) — the raw
+     camera frames stored in the projects, re-run in memory from the first
+     step through two pipelines, and compared page by page. The only mode
+     that judges a change on real pages before anything is re-processed.
+     Same read-only access; `--sample` random captures per project.
+
 Real-page metrics (fixture and real modes), per page:
   * `curv`    legacy baseline deviation from straight, px (ab_pipeline);
   * `vert`    margin verticality: |tilt| of the left / right text margins in
@@ -93,6 +99,7 @@ import dataclasses
 import hashlib
 import json
 import math
+import os
 import platform
 import random
 import sqlite3
@@ -873,6 +880,152 @@ def manual_quad_error(conn, pg: dict, quad: list, steps: list[dict]) -> dict | N
             "rms_mm": st["rms"], "max_mm": st["max"]}
 
 
+# ── A/B of two pipelines on raw captures (#322) ───────────────────────────
+
+#: Up to here a step prepares the page; past it, only the margin is set.
+_AB_LAST = ("PageRectifier", "PageDewarper")
+
+
+def sample_captures(path: Path, n: int, seed: int = 0) -> list[tuple]:
+    """(project, scan idx, image id) of `n` random live captures."""
+    conn = _connect_ro(path)
+    try:
+        rows = conn.execute(
+            """select s.idx, n.image_id from nodes n join scans s on s.id = n.scan_id
+               where n.parent_id is null and n.image_id is not null
+                 and s.deleted_at is null group by s.idx order by s.idx""").fetchall()
+    finally:
+        conn.close()
+    random.Random(f"{path.name}:{seed}").shuffle(rows)
+    return [(str(path), int(i), img) for i, img in rows[:n]]
+
+
+def _ab_page(img: np.ndarray, dpi: float, last: dict, ms: float) -> dict:
+    labels, stats, keep = text_lines(img)
+    r = {"curv": baseline_curvature(labels, stats, keep),
+         "vert": margin_verticality(stats, keep), **glyph_scores(img, dpi),
+         "ms": ms, "ok": bool(last.get("success")),
+         "review": list(last.get("review_reasons") or []),
+         "mode": last.get("rectify_mode"), "fallback": last.get("rectify_fallback"),
+         "focal": last.get("rectify_focal")}
+    return r
+
+
+def ab_capture(job: tuple) -> list[dict]:
+    """Re-run one stored raw capture, in memory, through the geometry of each
+    pipeline of `arms` ({label: steps}). The steps the arms share run once, so
+    every arm gets the same detected pages. Never writes to the project."""
+    (path, idx, image_id), arms = job
+    from aglaia.ImageBuffer import ImageBuffer, ImageType
+    conn = _connect_ro(Path(path))
+    try:
+        img, dpi = _decode(conn, image_id, cv2.IMREAD_COLOR)
+    finally:
+        conn.close()
+    cut = {k: st[:max(i for i, x in enumerate(st) if x["processor"] in _AB_LAST) + 1]
+           for k, st in arms.items()}
+    lists = list(cut.values())
+    shared = 0
+    while all(len(st) > shared + 1 for st in lists) and all(
+            st[shared] == lists[0][shared] for st in lists):
+        shared += 1
+
+    def run(bufs, steps):
+        for st in steps:
+            proc, out = build_processor(st), []
+            for b in bufs:
+                for k in ("replay_kind", "replay_params"):
+                    b.meta.pop(k, None)
+                got = proc.run(b)
+                out += got if isinstance(got, list) else [] if got is None else [got]
+            bufs = out
+        return bufs
+
+    rows = []
+    for k, page in enumerate(run([ImageBuffer(img, ImageType.COLOR, dpi=dpi)],
+                                 lists[0][:shared])):
+        if page.meta.get("blank_page"):
+            continue
+        row: dict[str, Any] = {"project": Path(path).name, "page": f"{idx}.{k}",
+                               "raw_dpi": dpi, "in_wh": list(page.buffer.shape[1::-1]),
+                               "in_dpi": page.dpi, "arms": {}}
+        for label, st in cut.items():
+            b = ImageBuffer(page.buffer.copy(), page.type, dpi=page.dpi)
+            b.meta = json.loads(json.dumps(page.meta))
+            t0 = time.perf_counter()
+            out = run([b], st[shared:])[0]
+            row["arms"][label] = _ab_page(out.buffer, out.dpi, out.meta,
+                                          (time.perf_counter() - t0) * 1000)
+        rows.append(row)
+    return rows
+
+
+def _ab_job(job):
+    import contextlib
+    import io
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            return ab_capture(job)
+    except Exception as e:              # one bad capture must not stop the run
+        return [{"project": Path(job[0][0]).name, "page": str(job[0][1]),
+                 "error": repr(e)}]
+
+
+def run_ab(projects: list[Path], arms: dict[str, list[dict]], n: int,
+           jobs: int, seed: int = 0) -> dict:
+    import multiprocessing as mp
+    work = [(c, arms) for p in projects for c in sample_captures(p, n, seed)]
+    # One thread per worker process; spawned children read these at import.
+    one = dict.fromkeys(("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS",
+                         "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"), "1")
+    before = {k: os.environ.get(k) for k in one}
+    os.environ.update(one)
+    try:
+        with mp.get_context("spawn").Pool(jobs) as pool:
+            rows = [r for rs in pool.imap_unordered(_ab_job, work) for r in rs]
+    finally:
+        for k, v in before.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    rows.sort(key=lambda r: (r["project"], r["page"]))
+    return {"captures": len(work), "labels": list(arms),
+            "pages": [r for r in rows if "arms" in r],
+            "errors": [r for r in rows if "error" in r]}
+
+
+def print_ab(ab: dict) -> None:
+    a, b = ab["labels"]
+    pages = ab["pages"]
+    print(f"\nA/B on raw captures, in memory: A = {a}, B = {b}")
+    print(f"  captures {ab['captures']}  pages {len(pages)}  errors {len(ab['errors'])}")
+    for e in ab["errors"][:5]:
+        print(f"    {e['project']} {e['page']}: {e['error'][:120]}")
+    if not pages:
+        return
+    for lab in (a, b):
+        modes: dict[str, int] = {}
+        for p in pages:
+            m = p["arms"][lab]
+            k = m["fallback"] or m["mode"] or ("ok" if m["ok"] else "failed")
+            modes[k] = modes.get(k, 0) + 1
+        print(f"  {lab}: " + ", ".join(
+            f"{k} {v}" for k, v in sorted(modes.items(), key=lambda t: -t[1])))
+    print(f"  {'':<22}{'A median':>9}{'B':>9}{'A p90':>9}{'B':>9}{'B better':>10}{'worse':>7}")
+    for key, name, tie in (("gx", "glyph x error mm", 0.02), ("gv", "glyph |size| v %", 0.5),
+                           ("vert", "margin tilt deg", 0.1), ("curv", "baseline dev px", 0.1),
+                           ("ms", "time ms", 0.0)):
+        v = np.abs(np.array([[_nan(p["arms"][x][key]) for x in (a, b)] for p in pages]))
+        v = v[np.isfinite(v).all(1)]
+        if not len(v):
+            continue
+        d = v[:, 1] - v[:, 0]
+        m, q = np.median(v, 0), np.percentile(v, 90, axis=0)
+        print(f"  {name:<22}{m[0]:9.3f}{m[1]:9.3f}{q[0]:9.3f}{q[1]:9.3f}"
+              f"{(d < -tie).mean():10.0%}{(d > tie).mean():7.0%}   n={len(v)}")
+
+
 def score_project(path: Path, steps: list[dict], *, log=print) -> dict:
     conn = _connect_ro(path)
     try:
@@ -1130,16 +1283,38 @@ def main(argv: list[str] | None = None) -> int:
                     help="only synthetic scenes whose name contains this")
     ap.add_argument("--real", nargs="+", type=Path, default=[], metavar="PROJECT.agl",
                     help="opt-in: score these projects too (opened read-only)")
+    ap.add_argument("--ab", metavar="PIPELINE",
+                    help="with --real: re-run raw captures in memory through --pipeline "
+                         "(A) and this one (B), and compare page by page")
+    ap.add_argument("--ab-set", action="append", default=[], metavar="Processor.option=value",
+                    help="override an option of the --ab pipeline only (repeatable)")
+    ap.add_argument("--sample", type=int, default=10, help="--ab: captures per project")
+    ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2),
+                    help="--ab: worker processes")
     ap.add_argument("--json", type=Path, help="write the full report here")
     ap.add_argument("--compare", type=Path, help="a report saved with --json to diff against")
     ap.add_argument("--save-images", type=Path, help="write synthetic inputs/outputs here")
     ap.add_argument("--work", type=Path, help="work dir for the fixture run (default: temp)")
     args = ap.parse_args(argv)
 
-    overrides = {}
-    for pair in args.set:
-        k, _, v = pair.partition("=")
-        overrides[k.strip()] = _coerce(v)
+    def options(pairs):
+        kv = (pair.partition("=") for pair in pairs)
+        return {k.strip(): _coerce(v) for k, _, v in kv}
+
+    overrides = options(args.set)
+    if args.ab:
+        if not args.real:
+            ap.error("--ab needs --real PROJECT.agl …")
+        label = args.ab if args.ab != args.pipeline else f"{args.ab} (B)"
+        ab = run_ab([p.expanduser() for p in args.real],
+                    {args.pipeline: pipeline_steps(args.pipeline, overrides),
+                     label: pipeline_steps(args.ab, options(args.ab_set))},
+                    args.sample, args.jobs)
+        print_ab(ab)
+        if args.json:
+            args.json.write_text(json.dumps(ab, indent=1, default=float))
+            print(f"\nreport: {args.json}")
+        return 1 if ab["errors"] else 0
     parts = set(args.only or ("synthetic", "fixture", "stamps"))
     if args.real and not args.only:
         parts = set()                   # --real alone: just the projects

@@ -88,9 +88,12 @@ def _render_one(conn: sqlite3.Connection, node: dict) -> list[dict]:
             meta = _json.loads(raw) or {}
         except Exception:
             meta = {}
-    return [{
-        "url": url,
-        "label": label,
-        "meta": meta,
-        "processor": node.get("processor_name") or "",
-    }]
+    proc = str(node.get("processor_name") or "")
+    row = {"url": url, "label": label, "meta": meta, "processor": proc}
+    # A step may show as several rows (PageRectifier: keystone, sheet), in the
+    # order of its `render_debug` panes.
+    from aglaia.processors.registry import get_processor
+    info = get_processor(proc) if proc else None
+    rows = info.processor_cls.debug_rows(meta) if info is not None else []
+    return [{**row, **r, "label": f"{label} | {r['label']}"}
+            for r in rows] or [row]

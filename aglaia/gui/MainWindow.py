@@ -269,8 +269,8 @@ class MainWindow(QMainWindow):
                  stop_pipeline_callback=None):
         super().__init__()
         # Calculate pipeline length for progress indication
-        from aglaia.assets import config_path
-        pipeline_path = args.pipeline if args.pipeline else config_path("pipelines", "book_curved_x2.yaml")
+        from aglaia.assets import DEFAULT_PIPELINE, config_path
+        pipeline_path = args.pipeline if args.pipeline else config_path("pipelines", f"{DEFAULT_PIPELINE}.yaml")
         pdef = load_pipeline_def(pipeline_path)
         self.pipeline_steps = []
         # Sidebar timing view keys off the bare processor class name

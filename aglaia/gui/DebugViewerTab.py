@@ -465,26 +465,28 @@ _FIXED_VERTEX_FIELDS = frozenset({"quad"})
 _TRUNK_FIELD = "layouts"
 
 
-def _editable(processor: str) -> dict:
-    """The stage's `EDITABLE` declaration (field → MetaKind), from its class."""
-    return dict(getattr(_processor_cls(processor), "EDITABLE", None) or {})
+def _editable(processor: str, edits=None) -> dict:
+    """The stage's `EDITABLE` declaration (field → MetaKind), from its class.
+    `edits`: the fields of this ROW, for a step shown as several."""
+    ed = getattr(_processor_cls(processor), "EDITABLE", None) or {}
+    return {f: k for f, k in ed.items() if edits is None or f in edits}
 
 
-def _stage_editable(processor: str, geom: dict) -> dict:
+def _stage_editable(processor: str, geom: dict, edits=None) -> dict:
     """`EDITABLE`, plus `erase` when the stage's pane offers it: a plugin
     renderer that hands `debug_pane(erase=…)` owns the erase set even if its
     class predates `EDITABLE`."""
-    ed = _editable(processor)
+    ed = _editable(processor, edits)
     if (geom or {}).get("erase") is not None:
         ed.setdefault("erase", MetaKind.POLYGONS)
     return ed
 
 
-def _owned_fields(processor: str, geom: dict) -> tuple:
+def _owned_fields(processor: str, geom: dict, edits=None) -> tuple:
     """The override fields this stage owns — what "Clear override" drops: its
     editable fields, plus the frame each spatial one was drawn on."""
     fields: list[str] = []
-    for f, kind in _stage_editable(processor, geom).items():
+    for f, kind in _stage_editable(processor, geom, edits).items():
         fields.append(f)
         if kind is MetaKind.POLYGON:
             fields.append("frame_wh")
@@ -493,7 +495,7 @@ def _owned_fields(processor: str, geom: dict) -> tuple:
     return tuple(dict.fromkeys(fields))
 
 
-def _editor_plan(processor: str, geom: dict) -> dict:
+def _editor_plan(processor: str, geom: dict, edits=None) -> dict:
     """What the handle layer edits on this stage, from its class.
 
     ``field``: the override field the handles write (None: no shape);
@@ -502,7 +504,7 @@ def _editor_plan(processor: str, geom: dict) -> dict:
     ``rotation``: whether the stage edits an angle (`skew_deg`). A field gets
     handles only when the stage's pane put its geometry under that name."""
     geom = geom or {}
-    ed = _stage_editable(processor, geom)
+    ed = _stage_editable(processor, geom, edits)
     for f, kind in ed.items():
         if kind is MetaKind.POLYGONS and f != _TRUNK_FIELD and geom.get(f) is not None:
             return {"field": f, "kind": kind, "insert": True, "rotation": False}
@@ -1050,6 +1052,7 @@ class DebugViewerWidget(QWidget):
             self._row_keys = keys
             self._row_steps = steps
             self._row_nodes = nodes
+            self._row_edits = [im.get("edits") for im in images]
         finally:
             conn.close()
 
@@ -1099,7 +1102,7 @@ class DebugViewerWidget(QWidget):
 
     #: Thumb box in the strip. Small on purpose: a ten-step chain at the old
     #: 200-px portrait thumb needed ~3700 px of strip, so the whole view was a
-    #: scroll with no landmarks. At this size the default `book_curved_x2`
+    #: scroll with no landmarks. At this size the default
     #: chain fits a normal window without scrolling at all (M9 #98).
     THUMB_BOX = 56
 
@@ -1456,7 +1459,37 @@ class DebugViewerWidget(QWidget):
         return [[float(x1), float(y1)], [float(x2), float(y1)],
                 [float(x2), float(y2)], [float(x1), float(y2)]]
 
+    def _edits(self, row: int):
+        """The fields this row edits, or None for all its step declares."""
+        rows = getattr(self, "_row_edits", None) or []
+        return rows[row] if 0 <= row < len(rows) else None
+
+    def _row_editable(self, row: int) -> dict:
+        key = self._row_key(row)
+        return _editable(key[2] if key else "", self._edits(row))
+
+    def _edit_mode(self, row: int):
+        """The camera frame a curl or a trace made on this row belongs to
+        (`PageDewarper.EDIT_MODE`)."""
+        return ("joint" if self._row_meta(row).get("rectify_mode") == "joint"
+                else None)
+
     def _stored(self, row: int) -> dict:
+        """The page's stored edits, without the curl and traces made in the
+        other camera frame: a rerun drops them on this row too."""
+        out = dict(self._stored_all(row))
+        if "curl" not in self._row_editable(row):
+            return out
+        mode = self._edit_mode(row)
+        if (out.get("curl") or {}).get("mode") != mode:
+            out.pop("curl", None)
+        if out.get("lines"):
+            out["lines"] = [ln for ln in out["lines"] if ln.get("mode") == mode]
+            if not out["lines"]:
+                del out["lines"]
+        return out
+
+    def _stored_all(self, row: int) -> dict:
         key = self._row_key(row)
         if key is None:
             return {}
@@ -1477,8 +1510,8 @@ class DebugViewerWidget(QWidget):
         geom = (self._overlay_geom[row]
                 if 0 <= row < len(self._overlay_geom) else {}) or {}
         stored = self._stored(row)
-        editable = _editable(processor)
-        plan = _editor_plan(processor, geom)
+        editable = self._row_editable(row)
+        plan = _editor_plan(processor, geom, self._edits(row))
         field, kind = plan["field"], plan["kind"]
         page = next((self._field_pages[f] for f in editable
                      if f in self._field_pages), None)
@@ -1642,9 +1675,8 @@ class DebugViewerWidget(QWidget):
         gate applied it (`dewarp_residual`)."""
         meta = self._row_meta(row)
         rp = meta.get("replay_params") or {}
-        key = self._row_key(row)
-        able = bool(rp.get("params")) and "residual" in _editable(
-            key[2] if key else "")
+        able = (bool(rp.get("params"))
+                and "residual" in self._row_editable(row))
         mine = stored.get("residual") if able else None
         mine = mine if isinstance(mine, dict) else {}
         rec = meta.get("dewarp_residual") or {}
@@ -1779,7 +1811,7 @@ class DebugViewerWidget(QWidget):
     def _keep_curl_extras(base: dict, curl: dict) -> dict:
         """Carry what the sliders do not set from `base` into `curl`: which
         cubic (#259) and the spine handle's `x0` / `s` (#278)."""
-        for k in ("cubic_w", "x0", "s"):
+        for k in ("cubic_w", "x0", "s", "mode"):
             if base.get(k) is not None:
                 curl[k] = base[k]
         return curl
@@ -1804,8 +1836,7 @@ class DebugViewerWidget(QWidget):
         the page's overrides other than the curl (`force` and `binding_side`
         change the problem). The dewarp node itself is NOT in it: a curl
         commit reruns the step and leaves its input — and the tuner — as is."""
-        if "curl" not in _editable(self._row_key(row)[2] if self._row_key(row)
-                                   else ""):
+        if "curl" not in self._row_editable(row):
             return None
         nodes = getattr(self, "_row_nodes", None) or []
         if not 0 <= row < len(nodes):
@@ -1817,7 +1848,8 @@ class DebugViewerWidget(QWidget):
             return None
         rest = {k: v for k, v in self._stored(row).items() if k != "curl"}
         return (int(parent), str(step or ""),
-                json.dumps(rest, sort_keys=True, default=str), int(nid))
+                json.dumps(rest, sort_keys=True, default=str), int(nid),
+                meta.get("rectify_mode"))
 
     def _ensure_tuner(self, row: int) -> None:
         key = self._live_key(row)
@@ -1825,7 +1857,8 @@ class DebugViewerWidget(QWidget):
             self._tuner, self._tuner_key, self._tuner_failed = None, None, None
             self._live_note.setText("")
             return
-        if self._tuner_key is not None and key[:3] == self._tuner_key[:3]:
+        if self._tuner_key is not None and (
+                key[:3] + key[4:] == self._tuner_key[:3] + self._tuner_key[4:]):
             return                      # built, building, or known to fail
         self._tuner, self._tuner_key, self._tuner_failed = None, key, None
         options = None
@@ -2122,8 +2155,7 @@ class DebugViewerWidget(QWidget):
 
     # ── traced evidence (#279) ────────────────────────────────────
     def _sync_traces(self, row: int, stored: dict) -> None:
-        key = self._row_key(row)
-        on = "lines" in _editable(key[2] if key else "")
+        on = "lines" in self._row_editable(row)
         for b in self._trace_btns.values():
             b.blockSignals(True)
             b.setChecked(False)
@@ -2154,6 +2186,8 @@ class DebugViewerWidget(QWidget):
                         for x, y in pts]}
         if frame:
             line["frame_wh"] = [int(frame[0]), int(frame[1])]
+        if self._edit_mode(row):
+            line["mode"] = self._edit_mode(row)
         lines = list(self._stored(row).get("lines") or []) + [line]
         self._store_lines(row, lines)
 
@@ -2201,8 +2235,7 @@ class DebugViewerWidget(QWidget):
             curl = self._current_curl()
         axis = (self._spine_axis_of(meta, getattr(self, "_binding_override",
                                                   None), curl)
-                if "curl" in _editable(self._row_key(row)[2]
-                                       if self._row_key(row) else "")
+                if "curl" in self._row_editable(row)
                 and rp.get("params") and rp.get("page_dims") else None)
         if axis is None:
             self._handle_rp = None
@@ -2357,7 +2390,17 @@ class DebugViewerWidget(QWidget):
         if key is None:
             return
         frame = (self._current_geom or {}).get("frame_wh")
-        spatial = [f for f, k in _editable(key[2]).items() if k is MetaKind.POLYGON]
+        mode = self._edit_mode(row)
+        if fields.get("curl"):
+            curl = {k: v for k, v in fields["curl"].items() if k != "mode"}
+            fields = dict(fields, curl={**curl, "mode": mode} if mode else curl)
+        if "lines" in fields:
+            # The traces of the other camera frame are not on screen: keep them.
+            other = [ln for ln in self._stored_all(row).get("lines") or []
+                     if ln.get("mode") != mode]
+            fields = dict(fields, lines=(other + (fields["lines"] or [])) or None)
+        spatial = [f for f, k in self._row_editable(row).items()
+                   if k is MetaKind.POLYGON]
         if frame and any(f in fields for f in spatial):
             fields = dict(fields, frame_wh=list(frame))
         try:
@@ -2394,7 +2437,7 @@ class DebugViewerWidget(QWidget):
         key = self._row_key(row)
         geom = (self._overlay_geom[row]
                 if 0 <= row < len(self._overlay_geom) else {}) or {}
-        fields = _owned_fields(key[2] if key else "", geom)
+        fields = _owned_fields(key[2] if key else "", geom, self._edits(row))
         stored = dict(self._stored(row))
         if _TRUNK_FIELD in fields and self._trunk_stored(row).get(_TRUNK_FIELD):
             stored[_TRUNK_FIELD] = True
@@ -2408,7 +2451,7 @@ class DebugViewerWidget(QWidget):
             return
         _g = (self._overlay_geom[row]
               if 0 <= row < len(self._overlay_geom) else {}) or {}
-        fields = _owned_fields(key[2], _g)
+        fields = _owned_fields(key[2], _g, self._edits(row))
         if not fields:
             return
         # The layout set is scan-level; clearing it restores DETECTION, so it

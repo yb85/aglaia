@@ -24,10 +24,14 @@ event loop and live-edit affordances.
 
 from __future__ import annotations
 
+import atexit
 import io
 import multiprocessing
+import os
 import queue as _q
+import sqlite3
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -1122,6 +1126,34 @@ def run_ocr_only(cfg: CliConfig) -> int:
     return ocr_rc
 
 
+def _project_pipeline(project_file: Path, slug: str) -> Optional[Path]:
+    """The pipeline an existing project runs, as a temporary YAML file, or
+    None (a new project, or one with no pipeline: `aglaia ocr` stores an empty
+    one). Without this a rerun of an old project took the global default, and
+    a new default would have changed its pages (#322)."""
+    if not Path(project_file).is_file():
+        return None
+    try:
+        conn = sqlite3.connect(f"{Path(project_file).resolve().as_uri()}?mode=ro",
+                               uri=True)
+        try:
+            row = conn.execute(
+                "SELECT yaml_text, step_count FROM pipeline_versions "
+                "ORDER BY is_active DESC, id DESC LIMIT 1").fetchone()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return None
+    if row is None or not row[1]:
+        return None
+    fd, name = tempfile.mkstemp(prefix=f"{slug}-", suffix=".pipeline.yaml")
+    os.close(fd)
+    path = Path(name)
+    path.write_text(row[0], encoding="utf-8")
+    atexit.register(lambda: path.unlink(missing_ok=True))
+    return path
+
+
 def run(cfg: CliConfig) -> int:
     """Top-level headless entry. Returns process exit code."""
     if not cfg.has_inputs():
@@ -1162,9 +1194,12 @@ def run(cfg: CliConfig) -> int:
 
     pipeline_path = resolve_pipeline_path(cfg.pipeline)
     if pipeline_path is None:
-        from aglaia.assets import config_path
+        pipeline_path = _project_pipeline(project_file, slug)
+    if pipeline_path is None:
+        from aglaia.assets import DEFAULT_PIPELINE, config_path
 
-        pipeline_path = config_path("pipelines", "book_curved_x2.yaml").resolve()
+        pipeline_path = config_path(
+            "pipelines", f"{DEFAULT_PIPELINE}.yaml").resolve()
     args.pipeline = pipeline_path
     args.project_slug = slug
 

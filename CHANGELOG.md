@@ -11,6 +11,24 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Geometry harness: glyph ruler** (#320). Reports how evenly the letters of
   an output page are scaled, across (`gx`, mm) and down (`gv`, %), on
   synthetic, fixture and real pages. Footnotes and headings do not bias it.
+- **New default pipeline: `book_curved_joint`** (#322). New projects fit the
+  camera and the page surface together (`PageRectifier`) and fall back to
+  keystone + dewarp on pages that cannot carry it. On 178 real pages the median
+  horizontal error goes from 0.28 to 0.10 mm, for about 0.5 s more per page.
+  The earlier pipeline is still there: `-p book_curved_x2`, or "Book — curved
+  pages (classic)".
+- **`aglaia run project.agl` keeps the project's own pipeline** (#322) when
+  `-p` is not given. It used to apply the global default.
+- **PageRectifier: hand edits on both models** (#322). The debug view shows a
+  keystone row and a sheet row; a hand-set curl keeps the fitted camera; the
+  live preview matches the rerun on joint and fallback pages.
+- **PageRectifier: fewer refused pages, and cheaper** (#322). The tilt check
+  measures the page, not the model's reference plane, and an implausible fit
+  stops before the remap.
+- Two dewarp solves at the same time (two debug tabs) no longer close the
+  process's output stream.
+- **Geometry harness: `--ab`** (#322). Re-runs raw captures of real projects in
+  memory through two pipelines and compares them page by page, read-only.
 - **PageRectifier: letter sizes as evidence** (#321, `glyph_weight`), in the
   opt-in `book_curved_joint` pipeline. The same letter must have the same size
   everywhere on the page, which gives the page's tilt without margins: centred

@@ -197,3 +197,44 @@ def test_baseline_curvature_matches_the_legacy_metric():
     legacy, n = ab_pipeline.baseline_curvature(img)
     assert n > 5
     assert gh.baseline_curvature(*gh.text_lines(img)) == pytest.approx(legacy, rel=1e-12)
+
+
+def test_ab_reruns_raw_captures_read_only(tmp_path):
+    """`--ab`: a stored raw capture through two pipelines, in memory. The
+    shared steps run once, the project file is not touched."""
+    import sqlite3
+
+    import cv2
+
+    sc = gh.Scene("ab", lift_mm=8, pitch_deg=4, page_w=100.0, page_h=150.0,
+                  dpi=200.0, font_pt=10.0, offset_mm=(55.0, 0.0), distance_mm=300.0)
+    rend = gh.render(sc)
+    path = tmp_path / "p.agl"
+    con = sqlite3.connect(path)
+    con.executescript("""
+        create table scans (id text, idx integer, deleted_at text);
+        create table images (id text, width int, height int, dpi real, blob blob);
+        create table nodes (id text, scan_id text, parent_id text, image_id text);
+        insert into scans values ('s1', 1, null), ('s2', 2, '2026-01-01');
+        insert into nodes values ('n1', 's1', null, 'i1'), ('n2', 's1', 'n1', 'i1'),
+                                 ('n3', 's2', null, 'i1');""")
+    h, w = rend.image.shape
+    con.execute("insert into images values ('i1', ?, ?, ?, ?)",
+                (w, h, sc.dpi, cv2.imencode(".png", rend.image)[1].tobytes()))
+    con.commit()
+    con.close()
+    before = path.read_bytes()
+
+    jobs = gh.sample_captures(path, 5)
+    assert [(i, img) for _, i, img in jobs] == [(1, "i1")]      # live roots only
+    names = ("pages_bw", "pages_trap", "pages_dewarp", "output_margin")
+    a = [s for s in gh.pipeline_steps("book_curved_x2") if s["name"] in names]
+    b = [s for s in gh.pipeline_steps("book_curved_x2", {"PageDewarper.slope_emphasis": 0.0})
+         if s["name"] in names]
+    (row,) = gh.ab_capture((jobs[0], {"A": a, "B": b}))
+    assert row["page"] == "1.0"
+    assert set(row["arms"]) == {"A", "B"}
+    assert all(m["ok"] and m["curv"] == m["curv"] for m in row["arms"].values())
+    assert path.read_bytes() == before
+
+    gh.print_ab({"labels": ["A", "B"], "captures": 1, "pages": [row], "errors": []})
