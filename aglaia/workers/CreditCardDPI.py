@@ -78,7 +78,7 @@ def _order_quad(pts: np.ndarray) -> np.ndarray:
     return np.roll(pts, -int(np.argmin(pts.sum(axis=1))), axis=0)
 
 
-def _candidate_masks(gray: np.ndarray) -> list[np.ndarray]:
+def _candidate_masks(bgr: np.ndarray, gray: np.ndarray) -> list[np.ndarray]:
     """Build several binary masks; each is a plausible foreground guess."""
     masks: list[np.ndarray] = []
     # Smooth without losing card edges.
@@ -115,6 +115,19 @@ def _candidate_masks(gray: np.ndarray) -> list[np.ndarray]:
     k = cv2.getStructuringElement(cv2.MORPH_RECT, (9, 9))
     adp_closed = cv2.morphologyEx(adp, cv2.MORPH_CLOSE, k, iterations=2)
     masks.append(adp_closed)
+
+    # 5. Otsu on chroma (Lab distance from grey). A coloured card on a
+    # neutral page or desk stands out, and the page's black text — which
+    # merges with the card in every grey-level mask — is not in it at all.
+    # Skipped on a frame with no colour to speak of.
+    if bgr.ndim == 3:
+        lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.int16)
+        chroma = np.clip(np.abs(lab[..., 1] - 128) + np.abs(lab[..., 2] - 128),
+                         0, 255).astype(np.uint8)
+        chroma = cv2.GaussianBlur(chroma, (5, 5), 0)
+        if int(chroma.max()) - int(chroma.min()) > 20:
+            _, cm = cv2.threshold(chroma, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+            masks.append(cm)
     return masks
 
 
@@ -186,7 +199,7 @@ def _classical_candidates(bgr: np.ndarray) -> list[tuple[float, np.ndarray, floa
     max_area = MAX_AREA_FRAC * img_area
 
     out: list[tuple[float, np.ndarray, float]] = []
-    for mask in _candidate_masks(gray):
+    for mask in _candidate_masks(small, gray):
         # RETR_LIST, not RETR_EXTERNAL: a card lying ON a page sits inside
         # the page's outline in every mask, and only the outermost contours
         # used to be examined — the normal use never reached the ranking.

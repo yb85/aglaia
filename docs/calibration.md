@@ -96,7 +96,12 @@ frozen frame, and the user confirms the value.
 Detection (`detect_card_dpi`):
 
 1. Several binary masks of the frame, downscaled to 1280 px wide: Otsu
-   bright, Otsu dark, Canny, adaptive threshold.
+   bright, Otsu dark, Canny, adaptive threshold, and Otsu on **chroma**
+   (Lab |a−128| + |b−128|). The chroma mask makes a coloured card stand out
+   on a neutral page or desk, where the page's black text merges with the
+   card in every grey-level mask. Known limit: a white card on white paper
+   (only its shadow and thin edge show) — use a coloured or dark card, or
+   lay it on the desk at page height.
 2. Contours are listed with `RETR_LIST`, nested ones included: a card lying
    on a page sits inside the page's outline, which `RETR_EXTERNAL` alone
    would return. The 40 largest per mask in the area range (0.3–60 % of

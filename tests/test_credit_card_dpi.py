@@ -93,3 +93,15 @@ def test_negatives_find_at_most_one_card():
               enumerate(("blank", "page", "wood", "blank", "page", "wood"))]
     found = [detect_card_dpi(f.bgr)[1] is not None for f in frames]
     assert sum(found) <= 1, found
+
+
+# ── a coloured card: chroma mask ───────────────────────────────────────────
+
+@pytest.mark.parametrize("bg,seed", [("grey", 25), ("page", 7), ("page", 8)])
+def test_coloured_card_found_by_chroma(bg, seed):
+    """A coloured card at the grey level of the desk, or on a page whose
+    text merges with it in every grey-level mask."""
+    f = render(seed=seed, bg=bg, card="colour", rot=15, dpi=120)
+    _dpi, quad = detect_card_dpi(f.bgr)
+    assert quad is not None
+    assert iou(quad, f.quad) > 0.9
