@@ -61,7 +61,7 @@ def test_grid_and_points_agree_and_extrapolation_is_constant():
     xs, ys = np.linspace(-0.2, 1.2, 9), np.linspace(-0.3, 1.8, 11)
     gx, gy = np.meshgrid(xs, ys)
     assert np.allclose(mesh.grid(xs, ys), mesh(gx, gy).reshape(gx.shape))
-    x0, x1, y0, y1 = mesh.box
+    _x0, x1, _y0, y1 = mesh.box
     # Outside the lines' box the field holds its edge value.
     assert mesh(np.array([x1 + 0.5]), np.array([y1 + 0.5]))[0] == \
         pytest.approx(mesh(np.array([x1]), np.array([y1]))[0])
@@ -194,7 +194,7 @@ def test_replay_rebuilds_the_meshed_output(lifted):
     rp = on.meta["replay_params"]
     src_h, src_w = rp["src_shape"]
     pad = rp["pad_px"]
-    im_x, im_y, pad = PageDewarper._replay_sample_map(
+    im_x, _im_y, pad = PageDewarper._replay_sample_map(
         (src_h - 2 * pad, src_w - 2 * pad), rp)
     assert im_x.shape == on.buffer.shape[:2]
 

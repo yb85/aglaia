@@ -606,6 +606,7 @@ class DebugViewerWidget(QWidget):
         self.canvas.edited.connect(self._on_canvas_edited)
         self.canvas.edit_finished.connect(self._on_canvas_edit_finished)
         self.canvas.layout_action.connect(self._on_layout_action)
+        self.canvas.pin_dragged.connect(self._on_pin_dragged)
         self.canvas.traced.connect(self._on_traced)
         self.canvas.trace_deleted.connect(self._on_trace_deleted)
         # What the live drag is showing, not yet written. See
@@ -935,6 +936,28 @@ class DebugViewerWidget(QWidget):
             "the node records that you asked for it."))
         self.force_chk.toggled.connect(self._on_force_toggled)
         curl_layout.addWidget(self.force_chk)
+        # The residual mesh (#276/#277): what the sheet leaves bent, fitted
+        # away. Ticked = applied; the automatic gate decides until the user
+        # does. Pins: drag a bent line on the output onto where it belongs.
+        res_row = QHBoxLayout()
+        res_row.setContentsMargins(0, 0, 0, 0)
+        self.residual_chk = QCheckBox(self.tr("Straighten remaining bends"))
+        self.residual_chk.setToolTip(self.tr(
+            "A smooth vertical correction after the fit, for what the sheet "
+            "cannot follow (a lifted corner, the curl at the gutter tip). "
+            "Automatic: applied only where it also straightens lines it was "
+            "not fitted to. Drag a point of a bent line on the output onto "
+            "where it belongs to pin it."))
+        self.residual_chk.toggled.connect(self._on_residual_toggled)
+        res_row.addWidget(self.residual_chk)
+        self.clear_pins_btn = QPushButton(self.tr("Clear pins"))
+        self.clear_pins_btn.clicked.connect(self._clear_pins)
+        res_row.addWidget(self.clear_pins_btn)
+        self._residual_note = QLabel("")
+        self._residual_note.setStyleSheet(
+            f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
+        res_row.addWidget(self._residual_note, 1)
+        curl_layout.addLayout(res_row)
         self._field_pages["curl"] = self._editor_stack.addWidget(curl_page)
         v.addWidget(self._editor_stack)
 
@@ -1557,6 +1580,7 @@ class DebugViewerWidget(QWidget):
             self._slider_labels[k].setText(
                 "—" if v is None else self._fmt(k, float(v)))
         self._sync_binding(row, stored)
+        self._sync_residual(row, stored, geom)
         self._sync_traces(row, stored)
         self._sync_spine_handles()
         self._sync_dead_zones()
@@ -1610,6 +1634,79 @@ class DebugViewerWidget(QWidget):
             if on:
                 self._slider_labels["gamma"].setText(
                     self._fmt("gamma", self._value_of("gamma", sl.value())))
+
+    # ── residual mesh: toggle + pins (#277) ───────────────────────
+    def _sync_residual(self, row: int, stored: dict, geom: dict) -> None:
+        """The toggle, the note and the pin area for this row. Ticked when
+        the user turned the mesh on, or — no override — when the automatic
+        gate applied it (`dewarp_residual`)."""
+        meta = self._row_meta(row)
+        rp = meta.get("replay_params") or {}
+        key = self._row_key(row)
+        able = bool(rp.get("params")) and "residual" in _editable(
+            key[2] if key else "")
+        mine = stored.get("residual") if able else None
+        mine = mine if isinstance(mine, dict) else {}
+        rec = meta.get("dewarp_residual") or {}
+        on = (bool(mine["on"]) if mine.get("on") is not None
+              else bool(rec.get("applied")))
+        self.residual_chk.blockSignals(True)
+        self.residual_chk.setEnabled(able)
+        self.residual_chk.setChecked(on and able)
+        self.residual_chk.blockSignals(False)
+        pins = mine.get("pins") or []
+        self.clear_pins_btn.setEnabled(bool(pins))
+        if not able:
+            note = ""
+        elif mine.get("on") is None:
+            ho = rec.get("heldout_mm")
+            note = (self.tr("auto: {b:.2f} → {a:.2f} mm").format(
+                b=ho[0], a=ho[1]) if ho else self.tr("auto"))
+        else:
+            note = self.tr("{n} pin(s)").format(n=len(pins)) if pins else ""
+        self._residual_note.setText(note)
+        rect = (geom or {}).get("output_rect")
+        # Pins are drawn where they were dropped: at their target row.
+        self.canvas.set_pin_area(
+            rect if able and rect else None,
+            [[p[0], p[2]] for p in pins])
+
+    def _stored_residual(self) -> dict:
+        cur = self._stored(self.strip.currentRow()).get("residual")
+        return dict(cur) if isinstance(cur, dict) else {}
+
+    def _on_residual_toggled(self, on: bool) -> None:
+        self._store({"residual": {**self._stored_residual(), "on": bool(on)}})
+
+    def _clear_pins(self) -> None:
+        cur = self._stored_residual()
+        cur.pop("pins", None)
+        cur.pop("out_wh", None)
+        self._store({"residual": cur or None})
+
+    def _on_pin_dragged(self, u: float, v_from: float, v_to: float) -> None:
+        """A drag on the output: the content under (u, v_from) belongs on
+        row v_to. Stored in the frame of the mesh-free output, which the
+        mesh does not resize — so a pin survives the refit it causes."""
+        from aglaia.processors.residual_mesh import mesh_free_row, output_axes
+        row = self.strip.currentRow()
+        rp = self._row_meta(row).get("replay_params") or {}
+        if not rp.get("params"):
+            return
+        try:
+            page_x, page_y = output_axes(rp)
+            base = mesh_free_row(rp, u, v_from)
+        except Exception:  # noqa: BLE001 — a stamp the helper cannot read
+            return
+        cur = self._stored_residual()
+        out_wh = [len(page_x), len(page_y)]
+        pins = (list(cur.get("pins") or [])
+                if list(cur.get("out_wh") or []) == out_wh else [])
+        pins.append([round(float(u), 1), round(base, 2),
+                     round(float(v_to), 2)])
+        self._store({"residual": {**cur, "on": True, "pins": pins,
+                                  "out_wh": out_wh}})
+        self._sync_residual(row, self._stored(row), self._current_geom or {})
 
     def _on_binding_changed(self, _index: int) -> None:
         side = self.binding_combo.currentData()

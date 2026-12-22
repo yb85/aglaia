@@ -796,7 +796,9 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
     # nothing upstream resolved it (#272) — a γ needs one.
     EDITABLE: ClassVar[dict[str, MetaKind]] = {
         "curl": MetaKind.OPAQUE, "force": MetaKind.SCALAR,
-        "binding_side": MetaKind.LABEL, "lines": MetaKind.OPAQUE}
+        "binding_side": MetaKind.LABEL, "lines": MetaKind.OPAQUE,
+        # "Straighten remaining bends" (#277): {on, lam, pins, out_wh}.
+        "residual": MetaKind.OPAQUE}
 
     @classmethod
     def render_debug(cls, img, parent, meta, siblings=None):
@@ -2740,6 +2742,11 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
     _RESIDUAL_MIN_GAIN_MM = 0.02
     _RESIDUAL_MIN_SLOPE = 0.5
 
+    #: Weight of one pin (#277) against one keypoint's 1 — a pin is the
+    #: user's decision, and a line carries some thirty keypoints: 50 moved
+    #: a 12 px drag 8 px against the roughness penalty, 200 lands it.
+    _RESIDUAL_PIN_WEIGHT = 200.0
+
     def _residual_mesh(self, img_buf, params, ctx, page_dims, zoom,
                        x_support):
         """The straightening mesh for this fit (#276), or None.
@@ -2747,12 +2754,32 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         Traces every keypoint back onto the fitted page, fits D to the
         page-y offsets and keeps it only if the two-fold held-out test of
         `residual_mesh.gate` passes. The test's numbers, in mm, go to
-        `meta["dewarp_residual"]` whatever the outcome."""
+        `meta["dewarp_residual"]` whatever the outcome.
+
+        The page's `manual_overrides.residual` (#277) decides instead of the
+        gate: `{"on": false}` never applies it, `{"on": true, "lam", "pins",
+        "out_wh"}` always does (hand-set curl included), with the pins as
+        heavily weighted targets. Pins are output pixels of the mesh-free
+        dewarp (`residual_mesh.pins_on_page`), dropped when this fit's output
+        is not `out_wh`."""
         img_buf.meta.pop("dewarp_residual", None)   # a retried rung's
-        if (not self.residual_mesh or self.backend != "lm"
-                or ctx.manual_curl is not None or ctx.flat or self._flat_fit):
+        manual = manual_value(img_buf, "residual")
+        if not isinstance(manual, dict) or manual.get("on") is None:
+            manual = None
+        if manual is not None:
+            stamp_manual(img_buf, "residual")
+        if (self.backend != "lm" or ctx.flat or self._flat_fit
+                or (manual is not None and not manual["on"])
+                or (manual is None and (not self.residual_mesh
+                                        or ctx.manual_curl is not None))):
             return None
         from aglaia.processors import residual_mesh as rm
+        lam = self.residual_lambda
+        if manual is not None:
+            try:
+                lam = max(float(manual.get("lam") or lam), 1e-6)
+            except (TypeError, ValueError):
+                pass
         try:
             x, y, sid = rm.keypoints_on_page(
                 params, ctx.dstpoints, ctx.span_counts, n_cam=ctx.n_cam,
@@ -2760,22 +2787,38 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                 **ctx.shape_kw)
             if not (np.all(np.isfinite(x)) and np.all(np.isfinite(y))):
                 return None
-            g = rm.gate(x, y, sid, lam=self.residual_lambda,
-                        min_spans=self._RESIDUAL_MIN_SPANS)
-            if g is None:
-                return None
             # mm per page unit: output px per unit (`_sample_grid`'s
             # 0.5·zoom·max(h, w)) at the input DPI.
             mm = (0.5 * float(zoom) * max(ctx.img.shape[:2]) * 25.4
                   / float(ctx.input_dpi or 300.0))
-            before, after = g[0] * mm, g[1] * mm
-            record = {"heldout_mm": [round(before, 4), round(after, 4)],
+            g = rm.gate(x, y, sid, lam=lam,
+                        min_spans=self._RESIDUAL_MIN_SPANS)
+            record = {"heldout_mm": (None if g is None else
+                                     [round(g[0] * mm, 4), round(g[1] * mm, 4)]),
                       "applied": False}
-            img_buf.meta["dewarp_residual"] = record
-            if not (after <= (1.0 - self.residual_min_gain) * before
-                    and before - after >= self._RESIDUAL_MIN_GAIN_MM):
+            if g is not None or manual is not None:
+                img_buf.meta["dewarp_residual"] = record
+            if manual is None and (g is None or not (
+                    g[1] * mm <= (1.0 - self.residual_min_gain) * g[0] * mm
+                    and (g[0] - g[1]) * mm >= self._RESIDUAL_MIN_GAIN_MM)):
                 return None
-            mesh = rm.fit_residual(x, y, sid, lam=self.residual_lambda)
+            pins = None
+            if manual is not None and manual.get("pins"):
+                rp = {"params": params, "page_dims": page_dims,
+                      "src_shape": ctx.img.shape[:2], "zoom": zoom,
+                      "decimate": self.cfg.REMAP_DECIMATE,
+                      "spine": ctx.spine.as_dict() if ctx.spine else None,
+                      "x_support": x_support,
+                      "slope_emphasis": ctx.slope_emphasis, **ctx.shape_kw}
+                pins = rm.pins_on_page(rp, manual["pins"],
+                                       manual.get("out_wh") or (0, 0))
+                if pins is None:
+                    img_buf.meta.setdefault("manual_dropped", []).append(
+                        "residual.pins")
+                else:
+                    record["pins"] = len(pins[0])
+            mesh = rm.fit_residual(x, y, sid, lam=lam, pins=pins,
+                                   w_pins=self._RESIDUAL_PIN_WEIGHT)
             if mesh is None:
                 return None
             gx = np.linspace(0.0, float(page_dims[0]), 64)
@@ -2800,8 +2843,10 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         `_finish_dewarp` and the live curl tuner, so the preview sizes the
         page as the rerun does. ``img_buf`` is the page whose mesh is
         decided (its meta records the held-out test); None = no mesh — the
-        tuner's case: the mesh is never applied over a hand-set curl, so the
-        rerun of any curl it previews has none either."""
+        tuner's case: the gate never applies the mesh over a hand-set curl,
+        so the rerun of a previewed curl has none either, unless the page's
+        `residual` override turns it on (#277); then only the rerun shows
+        it (docs/gui.md)."""
         from aglaia.processors import sheet_models
 
         rough_dims = ctx.rough_dims

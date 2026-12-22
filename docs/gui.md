@@ -165,7 +165,7 @@ slider from).
 | SkewFinder | a rotation handle on the image and a slider, both on the same angle |
 | PageDetector | the ROI polygon — drag a vertex, double-click an edge to add one |
 | TrapezoidalCorrection | the column quad — drag a corner. **Four corners, no more**: a keystone is a projective map from exactly four points, so this polygon refuses insertion. When the step fell back and found no quad, the corners are seeded from the frame — that is precisely the page a user wants to draw one on |
-| PageDewarper | sliders for **arch**, **tilt** and the spine γ, the **spine handle** on the image, **Trace a text line** / **Trace an edge**, a **Binding** selector, **Find a better fit**, plus **Force dewarp**. The grid and the output preview the real result live |
+| PageDewarper | sliders for **arch**, **tilt** and the spine γ, the **spine handle** on the image, **Trace a text line** / **Trace an edge**, a **Binding** selector, **Find a better fit**, **Force dewarp**, plus **Straighten remaining bends** and drag-to-pin on the output (#277). The grid and the output preview the real result live |
 
 **Arch and tilt are not the fitted parameters.** The solver fits α and β, the
 sheet's slopes at its two fixed points: model x = 0 (the left edge) and
@@ -292,6 +292,21 @@ gate. Both are right by default and both are sometimes wrong — a sparse page
 whose few spans are perfectly good, a wide fit the gate reads as runaway. The
 result may be worse; the node records `manual: force` (and `oob_forced` when
 the gate was the thing overridden), so a bad page stays explainable.
+
+**Straighten remaining bends (#277).** The residual mesh of the dewarp (#276,
+see [processors.md](processors.md)) corrects what the sheet cannot follow — a
+lifted corner, the curl at the gutter tip. The box is ticked when the mesh is
+applied: by the automatic gate (the note shows its held-out test, `auto:
+before → after mm`) or because the user ticked it; unticking turns it off for
+the page. **Drag-to-pin:** press on a point of a bent line in the *output*
+picture and drag it vertically onto where it belongs (the guide grid); on
+release the pin is stored, the mesh turned on and refitted with the pin as a
+heavily weighted target. A pin is stored in the frame of the mesh-free output
+(the mesh does not change the output size), so it survives the refit it
+causes; a pin is dropped when the fit's output size changes (an upstream edit).
+**Clear pins** keeps the toggle, **Clear override** returns to the gate. Pins
+are off while a live curl preview covers the output, and the live curl
+preview itself does not show the mesh — the rerun does.
 
 Handles are vector, painted by `DebugEditCanvas.EditCanvas` over the raster.
 The renderers hand them the geometry as numbers (`geom`), in the coordinates

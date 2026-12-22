@@ -130,6 +130,7 @@ estimated. Same keying, so the worker loads both alike.
 | `binding_side` | PageDewarper | `"left"` / `"right"`: the page edge at the spine, over the `binding_side` option and the layout's `page_side`. A spine γ needs one; a single-page capture has none (#272) |
 | `force` | PageDewarper | Run the fit past the span-count guard and the OOB gate |
 | `lines` | PageDewarper | Traced evidence (#279): `[{kind, pts, frame_wh}, …]`, `pts` a polyline in the dewarp's input pixels and `frame_wh` the frame it was drawn on (checked per line). `kind: "text"` = a text line, added to the fit as a weighted span; `kind: "vertical"` = a margin / column rule / page edge, a margin anchor on the lines that end on it (#280) |
+| `residual` | PageDewarper | `{on, lam?, pins?, out_wh?}` — the residual straightening mesh (#277): `on` false never applies it, true always does (over the held-out gate, and over a hand-set curl). `pins` = `[[u, v_from, v_to], …]` in output px of the mesh-free dewarp (the content at (u, v_from) belongs on row v_to), valid only while the output is `out_wh`; otherwise dropped (`manual_dropped: residual.pins`) |
 | `frame_wh` | validation | `[w, h]` of the stage frame the spatial edits were drawn on |
 
 A "Find a better fit" pick (#274) is stored as a plain `curl`: the search
