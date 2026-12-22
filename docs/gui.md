@@ -165,7 +165,7 @@ slider from).
 | SkewFinder | a rotation handle on the image and a slider, both on the same angle |
 | PageDetector | the ROI polygon — drag a vertex, double-click an edge to add one |
 | TrapezoidalCorrection | the column quad — drag a corner. **Four corners, no more**: a keystone is a projective map from exactly four points, so this polygon refuses insertion. When the step fell back and found no quad, the corners are seeded from the frame — that is precisely the page a user wants to draw one on |
-| PageDewarper | sliders for **arch**, **tilt** and the spine γ, plus **Force dewarp**. The grid previews the sheet live |
+| PageDewarper | sliders for **arch**, **tilt** and the spine γ, a **Binding** selector, plus **Force dewarp**. The grid previews the sheet live |
 
 **Arch and tilt are not the fitted parameters.** The solver fits α and β,
 which are the sheet's slopes at the LEFT and RIGHT page edges (`z'(0) = α`,
@@ -192,6 +192,14 @@ so it is the surface, not an approximation of it. The pose is the last fit's:
 a rerun re-optimises it around the frozen shape, so the final page shifts a
 little. Magenta deliberately, not the renderer's green: green is what was
 fitted, magenta is what the sliders are asking for.
+
+**γ needs a binding side.** The spine γ is a lift *at the binding*, so it acts
+only where the page knows which edge is bound: a page of a spread gets it from
+the layout (`page_side`), a single-page capture has none. There the γ slider is
+disabled and says why, and **Binding** (auto / left edge / right edge) sets the
+side for the page (`manual_overrides.binding_side`). The note beside it shows
+what auto found. Setting a side changes the automatic fit too (spine weights,
+curl seeds, γ grid), exactly as the step's `binding_side` option would (#272).
 
 **Force dewarp** runs the fit past the `min_spans` guard and the `max_oob`
 gate. Both are right by default and both are sometimes wrong — a sparse page

@@ -30,7 +30,8 @@ from PySide6.QtCore import (QCoreApplication, QPointF, Qt, QThread,
                             QTimer, Signal)
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+    QCheckBox, QComboBox, QDialog, QHBoxLayout, QLabel, QListWidget,
+    QListWidgetItem,
     QPlainTextEdit, QPushButton, QSlider, QStackedWidget, QVBoxLayout, QWidget,
 )
 
@@ -383,6 +384,7 @@ class DebugViewerWidget(QWidget):
         self._poly_field = "roi"
         self._poly_kind = None
         self._busy = False
+        self._binding_override: Optional[str] = None
         self._pending_slider: dict = {}
         self._slider_timer = QTimer(self)
         self._slider_timer.setSingleShot(True)
@@ -577,6 +579,32 @@ class DebugViewerWidget(QWidget):
             self.tr("Arch is the mid-page rise, tilt slides its crest. "
                     "The grid previews the sheet live; the pose is re-fitted "
                     "on reprocess, so the final page shifts a little."))
+        # Which edge is bound (#272). γ is a lift AT the binding, so a page
+        # whose binding side nothing upstream resolved — every single-page
+        # capture — has nowhere to put it: the slider moved and the output
+        # never did. The γ slider is disabled there with the reason, and this
+        # sets the side for the page.
+        bind_row = QHBoxLayout()
+        bind_row.setContentsMargins(0, 0, 0, 0)
+        bind_name = QLabel(self.tr("Binding"))
+        bind_name.setFixedWidth(64)
+        bind_name.setStyleSheet(f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
+        bind_row.addWidget(bind_name)
+        self.binding_combo = QComboBox()
+        self.binding_combo.addItem(self.tr("auto"), None)
+        self.binding_combo.addItem(self.tr("left edge"), "left")
+        self.binding_combo.addItem(self.tr("right edge"), "right")
+        self.binding_combo.setToolTip(self.tr(
+            "The page edge at the book's spine. auto takes it from the page "
+            "layout of a two-page spread; a single page has none, and the "
+            "spine γ needs one."))
+        self.binding_combo.currentIndexChanged.connect(self._on_binding_changed)
+        bind_row.addWidget(self.binding_combo)
+        self._binding_note = QLabel("")
+        self._binding_note.setStyleSheet(
+            f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
+        bind_row.addWidget(self._binding_note, 1)
+        curl_layout.addLayout(bind_row)
         # "Force dewarp" belongs beside the sliders: a user forcing the fit
         # usually then sets the curl by hand (M9 #101).
         self.force_chk = QCheckBox(self.tr("Force dewarp (bypass the "
@@ -1196,11 +1224,60 @@ class DebugViewerWidget(QWidget):
             sl.blockSignals(False)
             self._slider_labels[k].setText(
                 "—" if v is None else self._fmt(k, float(v)))
+        self._sync_binding(row, stored)
         mine = self._stage_stored(row)
         self._manual_note.setText(
             self.tr("manual: {fields}").format(fields=", ".join(mine))
             if mine else "")
         self._sync_run_controls()
+
+    def _row_meta(self, row: int) -> dict:
+        item = self.strip.item(row) if row >= 0 else None
+        meta = item.data(Qt.ItemDataRole.UserRole + 1) if item else None
+        return meta if isinstance(meta, dict) else {}
+
+    def _sync_binding(self, row: int, stored: dict) -> None:
+        """The binding selector and whether γ can act on this page (#272)."""
+        side = stored.get("binding_side")
+        self._binding_override = side
+        self.binding_combo.blockSignals(True)
+        self.binding_combo.setCurrentIndex(
+            max(0, self.binding_combo.findData(side)))
+        self.binding_combo.blockSignals(False)
+        meta = self._row_meta(row)
+        axis = self._spine_axis_of(meta, side)
+        if side:
+            self._binding_note.setText("")
+        elif axis is not None:
+            self._binding_note.setText(
+                self.tr("found: left edge") if axis["x0"] == 0.0
+                else self.tr("found: right edge"))
+        else:
+            self._binding_note.setText(self.tr("not found"))
+        sl = self._sliders["gamma"]
+        has_fit = bool((meta.get("replay_params") or {}).get("params"))
+        if has_fit and axis is None:
+            sl.setEnabled(False)
+            self._slider_labels["gamma"].setText("—")
+            sl.setToolTip(self.tr(
+                "The spine γ lifts the sheet at the binding, and this page's "
+                "binding side is unknown (a single page). Set Binding below "
+                "to use it."))
+        else:
+            # γ is known exactly when the curl is: arch says which.
+            on = self._sliders["arch"].isEnabled()
+            sl.setEnabled(on)
+            sl.setToolTip("")
+            if on:
+                lo, _hi, step = self._RANGES["gamma"]
+                self._slider_labels["gamma"].setText(
+                    self._fmt("gamma", lo + sl.value() * step))
+
+    def _on_binding_changed(self, _index: int) -> None:
+        side = self.binding_combo.currentData()
+        self._store({"binding_side": side or None})
+        row = self.strip.currentRow()
+        self._sync_binding(row, self._stored(row))
 
     @staticmethod
     def _fmt(key: str, value: float) -> str:
@@ -1271,7 +1348,9 @@ class DebugViewerWidget(QWidget):
         params[7] = float(curl.get("beta", 0.0) or 0.0)
         rp["params"] = params
         gamma = float(curl.get("gamma", 0.0) or 0.0)
-        axis = self._spine_axis_of(meta or {}) if gamma else None
+        axis = (self._spine_axis_of(meta or {},
+                                    getattr(self, "_binding_override", None))
+                if gamma else None)
         rp["spine"] = (dict(axis, gamma=gamma) if axis is not None else None)
         try:
             from aglaia.storage.debug_renderers import dewarp_grid_lattice
@@ -1285,7 +1364,7 @@ class DebugViewerWidget(QWidget):
         self.canvas.set_preview(lines)
 
     @staticmethod
-    def _spine_axis_of(meta: dict) -> Optional[dict]:
+    def _spine_axis_of(meta: dict, side: Optional[str] = None) -> Optional[dict]:
         """`{s_x, x0}` of the spine term a γ applies to on this dewarp node,
         or None when the binding side is unresolved — the rerun then ignores
         γ as well (#272), so the preview must not show it either.
@@ -1294,23 +1373,30 @@ class DebugViewerWidget(QWidget):
         stamped (`dewarp_spine_axis`): the plain cubic winning left the stamp
         with `spine = None`, and the γ slider moved nothing (#271). A node
         older than that stamp derives it as `PageDewarper._spine_axis` does,
-        from `page_side` and the default decay length."""
-        rp = meta.get("replay_params") or {}
-        spine = rp.get("spine")
-        if spine:
-            return {"s_x": float(spine["s_x"]), "x0": float(spine["x0"])}
-        if "dewarp_spine_axis" in meta:
-            axis = meta.get("dewarp_spine_axis")
-            return ({"s_x": float(axis["s_x"]), "x0": float(axis["x0"])}
-                    if axis else None)
-        side = {"left": "right", "right": "left"}.get(
-            str(meta.get("page_side") or "").lower())
-        dims = rp.get("model_dims")
-        if side is None or not dims:
-            return None
+        from `page_side` and the default decay length. `side` is the binding
+        side the user set for the page, which wins over all three."""
         from aglaia.processors.PageDewarper import DewarpOption
+        rp = meta.get("replay_params") or {}
+        dims = rp.get("model_dims")
+        spine = rp.get("spine") or meta.get("dewarp_spine_axis")
+        s_x = float(spine["s_x"]) if spine else None
+        if side in ("left", "right"):
+            # A binding side the user just set, not yet rerun: the node's own
+            # axis may be absent (unresolved) or on the other edge.
+            if not dims:
+                return None
+        elif spine:
+            return {"s_x": float(spine["s_x"]), "x0": float(spine["x0"])}
+        elif "dewarp_spine_axis" in meta:
+            return None
+        else:
+            side = {"left": "right", "right": "left"}.get(
+                str(meta.get("page_side") or "").lower())
+            if side is None or not dims:
+                return None
         w_m = float(dims[0])
-        return {"s_x": float(DewarpOption.spine_gamma_scale) * w_m,
+        return {"s_x": float(s_x) if s_x is not None
+                else float(DewarpOption.spine_gamma_scale) * w_m,
                 "x0": w_m if side == "right" else 0.0}
 
     def _on_canvas_edited(self, kind: str, value) -> None:

@@ -127,6 +127,7 @@ estimated. Same keying, so the worker loads both alike.
 | `roi` | PageDetector | ROI polygon `[[x, y], …]` in the branch's own coords |
 | `quad` | TrapezoidalCorrection | Column quad, 4 points TL TR BR BL, in the step's input coords; the whole detection is skipped |
 | `curl` | PageDewarper | `{alpha, beta, gamma}` — the sheet is frozen there and only the pose is re-optimised |
+| `binding_side` | PageDewarper | `"left"` / `"right"`: the page edge at the spine, over the `binding_side` option and the layout's `page_side`. A spine γ needs one; a single-page capture has none (#272) |
 | `force` | PageDewarper | Run the fit past the span-count guard and the OOB gate |
 | `frame_wh` | validation | `[w, h]` of the stage frame the spatial edits were drawn on |
 

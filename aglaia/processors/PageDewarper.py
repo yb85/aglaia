@@ -559,9 +559,12 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
     # page_side resolves binding_side=auto (unresolved → spine features off);
     # char_h_frac is a cache — recomputed when absent (#143).
     OPTIONAL_META = frozenset({"page_side", "char_h_frac"})
-    # The sheet's curl (alpha/beta/gamma, edited as arch/tilt/γ) and the
-    # force flag that bypasses the guards.
-    EDITABLE: ClassVar[dict[str, MetaKind]] = {"curl": MetaKind.OPAQUE, "force": MetaKind.SCALAR}
+    # The sheet's curl (alpha/beta/gamma, edited as arch/tilt/γ), the
+    # force flag that bypasses the guards, and the page's binding side when
+    # nothing upstream resolved it (#272) — a γ needs one.
+    EDITABLE: ClassVar[dict[str, MetaKind]] = {
+        "curl": MetaKind.OPAQUE, "force": MetaKind.SCALAR,
+        "binding_side": MetaKind.LABEL}
 
     @classmethod
     def render_debug(cls, img, parent, meta, siblings=None):
@@ -1205,6 +1208,14 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         option set explicitly. The meta has to survive the intervening steps:
         TrapezoidalCorrection returns a fresh buffer and dropped it until
         2026-08, which silently disabled every feature gated on this."""
+        # A per-page binding side the user set (#272) wins over the option
+        # and the meta: on a single-page capture `page_side` is absent, and a
+        # hand-set γ had nowhere to go. It moves the spine weights, the curl
+        # seeds and the γ grid exactly as `binding_side=left|right` would.
+        manual = str(manual_value(img_buf, "binding_side") or "").lower()
+        if manual in ("left", "right"):
+            stamp_manual(img_buf, "binding_side")
+            return manual
         side = self.binding_side
         if side in ("left", "right"):
             return side

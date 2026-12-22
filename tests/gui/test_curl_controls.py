@@ -124,3 +124,86 @@ def test_the_axis_follows_the_dewarper(monkeypatch):
         assert DebugViewerWidget._spine_axis_of(meta) == pdw._spine_axis(ctx)
     assert pdw._spine_axis(SimpleNamespace(binding_side=None,
                                            model_dims=(1.3, 1.9))) is None
+
+
+# ── the binding side (#272) ───────────────────────────────────────────
+
+@pytest.fixture()
+def viewer(tmp_path):
+    """A real viewer on an empty project, with one dewarp row added by hand:
+    the editor, the sliders and the store are the real ones."""
+    from PySide6.QtWidgets import QApplication, QListWidgetItem
+
+    from aglaia.storage.db import open_db
+    from aglaia.storage.repo import PipelineRepo, ProjectRepo, ScanRepo
+    QApplication.instance() or QApplication([])
+    path = str(tmp_path / "p.agl")
+    conn = open_db(path)
+    ProjectRepo(conn).init("T", "t")
+    pid = PipelineRepo(conn).upsert("name: s\npipeline: []\n", "s", step_count=0)
+    sid = ScanRepo(conn).create("import", pid)
+    conn.commit()
+    conn.close()
+    v = DebugViewerWidget(path, 10 ** 9)
+    v._overlay_job.wait(5000)
+    v.auto_chk.setChecked(False)          # store, never rerun
+
+    def add_row(meta):
+        item = QListWidgetItem()
+        item.setData(Qt.ItemDataRole.UserRole + 1, meta)
+        item.setData(Qt.ItemDataRole.UserRole + 2, "PageDewarper")
+        v._row_keys.append((sid, "A", "PageDewarper"))
+        v._row_steps.append(4)
+        prm = meta["replay_params"]["params"]
+        v._overlay_geom.append({"curl": {"alpha": prm[6], "beta": prm[7],
+                                         "gamma": 0.0}})
+        v.strip.addItem(item)
+        v.strip.setCurrentRow(v.strip.count() - 1)
+        v._on_row_changed(v.strip.currentRow())
+    v.add_row = add_row
+    return v
+
+
+def _single_page_meta():
+    return {"replay_params": _plain_cubic_stamp(), "dewarp_spine_axis": None}
+
+
+def test_gamma_is_disabled_with_a_reason_on_a_single_page(viewer):
+    viewer.add_row(_single_page_meta())
+    sl = viewer._sliders["gamma"]
+    assert not sl.isEnabled()
+    assert "binding" in sl.toolTip().lower()
+    assert viewer._binding_note.text() == "not found"
+    assert viewer._sliders["arch"].isEnabled()      # the cubic stays tunable
+
+
+def test_setting_the_binding_side_stores_it_and_enables_gamma(viewer):
+    from aglaia.storage.db import db_session
+    from aglaia.storage.repo import ManualOverrideRepo
+    viewer.add_row(_single_page_meta())
+    viewer.binding_combo.setCurrentIndex(viewer.binding_combo.findData("left"))
+    sid = viewer._row_keys[0][0]
+    with db_session(viewer.db_path) as c:
+        assert ManualOverrideRepo(c).get(sid, "A") == {"binding_side": "left"}
+    assert viewer._sliders["gamma"].isEnabled()
+    # ... and the preview now puts γ on the left edge.
+    rp = _plain_cubic_stamp()
+    lines = []
+    viewer.canvas.set_preview = lines.append
+    viewer._preview_curl(_curl(rp, 0.0))
+    viewer._preview_curl(_curl(rp, 0.08))
+    a, b = (np.asarray([p for ln in L for p in ln]) for L in lines)
+    assert np.abs(a - b).max() > 5.0
+    # "auto" removes the override again.
+    viewer.binding_combo.setCurrentIndex(0)
+    with db_session(viewer.db_path) as c:
+        assert ManualOverrideRepo(c).get(sid, "A") == {}
+    assert not viewer._sliders["gamma"].isEnabled()
+
+
+def test_a_spread_page_reports_the_side_it_found(viewer):
+    rp = _plain_cubic_stamp()
+    viewer.add_row({"replay_params": rp,
+                    "dewarp_spine_axis": {"s_x": 0.2, "x0": 0.0}})
+    assert viewer._sliders["gamma"].isEnabled()
+    assert viewer._binding_note.text() == "found: left edge"
