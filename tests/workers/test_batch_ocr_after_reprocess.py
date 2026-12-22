@@ -7,7 +7,7 @@
 
 """A batch OCR that lands after its branch was reprocessed (#159).
 
-Real case, `delbrel - eucharistie vecue.agl`: a Mistral batch was submitted,
+Real case, on a project: a Mistral batch was submitted,
 then branch A of scans 149 and 153 was replayed, which deleted the nodes the
 runs pointed at. "Check result" then imported the pages with a 0 × 0 frame
 (`_dims_for_run` found no node), `finish()` cleared the stale flag the replay

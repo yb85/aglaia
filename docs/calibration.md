@@ -85,12 +85,137 @@ dpi = (avg_px_per_square / square_size_mm) * 25.4
 
 `finalize_calibration` uses **only the last sample's DPI** (the last sample is captured at scanning distance).
 
+## DPI from an ID-1 card
+
+**Calibrate DPI** → *Card* (`aglaia/gui/CalibrationDialogs.py`,
+`aglaia/workers/CreditCardDPI.py`) measures the scale from any ISO/IEC 7810
+ID-1 card (85.60 × 53.98 mm: bank, ID, loyalty cards). The live preview runs
+`detect_card` every 400 ms; a capture runs `refine_and_measure` on the
+frozen frame, and the user confirms the value.
+
+**Measured in the capture geometry.** Once `camera_params.json` exists,
+every capture is undistorted with `getOptimalNewCameraMatrix(alpha=1)`,
+which also rescales the image (f_new ≈ 0.93·f for k1 = −0.1). The dialog
+therefore undistorts every frame it shows and measures with the same
+`CaptureUndistorter` (`aglaia/workers/Calibrator.py`) as `capture()`: on
+the raw frame the DPI came out 3–20 % too high. The ruler method measures
+on the same undistorted frame.
+
+Detection (`detect_card_dpi`):
+
+1. Several binary masks of the frame, downscaled to 1280 px wide: Otsu
+   bright, Otsu dark, Canny, adaptive threshold, and Otsu on **chroma**
+   (Lab |a−128| + |b−128|). The chroma mask makes a coloured card stand out
+   on a neutral page or desk, where the page's black text merges with the
+   card in every grey-level mask. Known limit: a white card on white paper
+   (only its shadow and thin edge show) — use a coloured or dark card, or
+   lay it on the desk at page height.
+2. Contours are listed with `RETR_LIST`, nested ones included: a card lying
+   on a page sits inside the page's outline, which `RETR_EXTERNAL` alone
+   would return. The 40 largest per mask in the area range (0.3–18 % of
+   the frame, see step 6) are examined. Each becomes the quad
+   that **encloses** its convex hull (`cv2.approxPolyN`, OpenCV ≥ 4.11; an
+   `approxPolyDP` sweep on older OpenCV). Its corners are the sharp corners
+   of the card's rounded ones. It must explain the hull (quad/hull area
+   0.97–1.06, solidity ≥ 0.75).
+3. Card shape: aspect within ±12 % of 1.586, opposite sides within 1.25×.
+4. **Ranked by shape, not size**: score = (1 − aspect error / 0.12) ×
+   quad/hull fit. A paperback page (aspect 1.62) or an A4 sheet in view is
+   bigger than the card, and used to win when the area weighed in.
+5. On macOS, Apple Vision's rectangles (aspect window 0.631 ± 0.08) are
+   pooled with the contours and go through the same filter and ranking,
+   with Vision's confidence in place of the hull fit. They no longer return
+   early: on a card lying on an A4 sheet, Vision returns the sheet.
+6. **Card size**: every candidate, Vision's included, must cover 0.3–18 %
+   of the frame (`MAX_AREA_FRAC`). The card lies in the capture plane, and
+   the frame must show at least a book page. On real captures of open books
+   it covers 3–6 %, and 13.3 % at 1920×1080 and 196 dpi; a whole page covers
+   20–54 %. Above ~228 dpi at 1080p the card is too large: raise the camera. Vision returns such a page as a card-shaped rectangle,
+   and its curl can pass for rounded corners: the evidence below does not
+   stop it, the size does.
+7. **Card evidence**, in ranking order (12 distinct candidates at most): the
+   first candidate that shows it wins. It is read from the image around the
+   quad, with no contour, so Vision's rectangles get the same check
+   (`_card_evidence`). The quad's crop (≤ 320 px on its short side) has its 4
+   sides re-fitted and intersected into sharp corners; r = the ID-1 corner
+   radius (3.18 mm) at that scale.
+   - **Rounded corners** (≥ 0.5): at each corner, the edge response normal to
+     the ID-1 arc against the one along the two side lines over the last
+     0.35 r before the corner, A / (A + S), mean of the 4 corners. A card
+     puts its edge on the arc; a page's sharp corner puts it on the side
+     lines, and the arc lies on plain paper.
+   - **Continuous outline** (≥ 0.5): per side, the fraction of 64
+     cross-sections (corner arcs left out) with a strong edge within ±2 px,
+     oriented along the side; the weakest side counts. A block of text lined
+     up like a card has an "edge" broken between lines and words.
+
+   On synthetic frames, cards give roundness 0.50–0.95 and continuity
+   0.59–1.00 (text abutting a card edge eats into it); paperback pages
+   roundness 0.20–0.29; card-shaped text blocks continuity 0.00–0.31. The
+   former check, on the contour, measured the gap between each
+   enclosing-quad corner and the contour: it could not run on Vision's
+   rectangles (whole book pages passed as cards at a plausible ~300 dpi on
+   macOS), nor on OpenCV < 4.11, and it did not stop text blocks.
+
+The detected DPI is the quad's long side × 25.4 / 85.6.
+
+Measurement (`refine_and_measure`, on capture and on a manual trace only —
+it costs ~30 ms, too much for the live tick): each edge is re-fitted from 48
+cross-sections of ±18 px, skipping 18 % at each end (the rounded corners).
+The gradient is taken once, on the colour channel with the strongest edge.
+Each cross-section keeps its 3 strongest maxima; a RANSAC line (nearly
+parallel to the seed edge, ≤ 3.6°) picks the maxima that line up, and among
+the well-supported lines the one nearest the seed wins — on a text page a
+text line is as straight as the card edge, but farther away. The 4 lines
+are intersected into sharp corners; DPI = mean long side × 25.4 / 85.6.
+
+**Confidence.** `detect_card` / `measure_quad` return a `CardResult` with
+`dpi_long`, `dpi_short` (short side × 25.4 / 53.98) and their
+`disagreement`. The long side stays THE estimate — on a text page the short
+edges are the weak ones — and the short side is the check: a tilt, a finger
+on an edge or a wrong outline makes them disagree. In the dialog:
+
+- live: a frame whose sides disagree by more than 3.5 % (`MAX_DISAGREEMENT`)
+  is not a DPI sample and does not count towards auto-capture; nor is one
+  whose opposite sides differ by more than 5 % (`MAX_PERSP_RATIO = 1.05`;
+  the old 1.25 never fired — a 20° tilt measured 1.03–1.17);
+- captured frame: above 3.5 % the value cannot be confirmed; the dialog asks
+  to lay the card flat and recapture. After a manual trace it can still be
+  confirmed, with the warning.
+
+The gate was 2 %. Real two-tone cards whose refined DPI is right within
+0.5 % measure 2.2–3.2 % apart (their short edges are the weak ones), so 2 %
+rejected them all; it held only while it was what stopped most false cards.
+At 3.5 % a tilt of 15° about the short axis (long side ~3 % low) sits at the
+gate; 20° (−5.5 %) is caught.
+
+`CardResult.source` says where the quad came from: `"vision"`,
+`"classical"`, or `"manual"` (corners placed by the user).
+
+On the synthetic set (two seeds, 192 card frames each), at 3.5 %, 132 and
+123 frames are accepted with a mean DPI error of 0.46–0.48 % (max 4.7 %),
+and no negative or wrong quad passes. On 252 real cardless captures of open
+books, no card is reported, classical path alone or with whole-page quads
+fed in as Vision rectangles (before the size bound: 4 and 64 frames passed
+the gate, all pages covering 20–34 % of the frame; 80 frames reported a
+card before the card evidence). The card evidence costs a few correct
+detections (161 → 155 and 156 → 148 of 192, mostly a finger on the card or
+a light card on the page) and raises the live tick from ~20–40 ms to
+~50–65 ms. The size bound costs only the synthetic "large card" frames
+(23 → 0 accepted): 220–320 dpi on a 1080p frame, i.e. a frame 86–125 mm
+tall, which cannot show a book page.
+
+Lay the card **on the page**, not beside the book: the card measures the
+plane it lies on (3 cm of book at 40 cm is ~7 %). Don't hold it.
+
 ## At capture time
 
-If `<APP_DATA>/camera_params.json` exists, `MainWindow.capture()`:
+If `<APP_DATA>/camera_params.json` exists, `MainWindow.capture()`
+undistorts the frame with `CaptureUndistorter` (`aglaia/workers/Calibrator.py`,
+shared with the DPI dialog):
 
 1. `cv2.getOptimalNewCameraMatrix(mtx, dist, (w, h), 1, (w, h))`.
-2. `cv2.undistort(frame, mtx, dist, None, newcameramtx)`.
+2. The same remap as `cv2.undistort(frame, mtx, dist, None, newcameramtx)`.
 3. Writes the raw frame as `.jpg`.
 4. Stamps DPI EXIF via PIL `.save(dpi=(dpi, dpi))`.
 5. Builds `ImageBuffer(rgb_frame, dpi=current_dpi or args.input_dpi or 100.0, ...)`.

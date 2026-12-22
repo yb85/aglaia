@@ -1,0 +1,79 @@
+name: book_curved_joint
+pipeline:
+- name: dpi_clamp_input
+  processor: DPIfixer
+  options:
+    min_dpi: 100
+    max_dpi: 300
+- name: capture_deskew
+  processor: SkewFinder
+  options:
+    max_angle: 30
+    min_angle: 0.5
+    accuracy: 0.1
+    apply_rotation: true
+    k_cluster: 0
+- name: pages_2ppf
+  processor: PageDetector
+  options:
+    margin_mm: 2
+    max_pages: 2
+    rescale_threshold: 0.01
+    processing_dpi: 100.0
+    backend: auto
+    min_contrast: 0.5
+- name: dpi_normalize_output
+  processor: DPIfixer
+  options:
+    min_dpi: 300
+    max_dpi: 300
+- name: pages_bw
+  processor: Binarizer
+  options:
+    method: wolf++
+    window_mm_wolf: 5
+    k_wolf: 0.25
+    roi_shrink: 2
+    morpho_close: 2
+- name: pages_deskew
+  processor: SkewFinder
+  options:
+    max_angle: 5
+    min_angle: 0.1
+    accuracy: 0.1
+    apply_rotation: true
+    k_cluster: 2
+- name: pages_rectify
+  processor: PageRectifier
+  options:
+    # Joint camera + page-surface fit (#257), in place of pages_trap →
+    # pages_dewarp: one pinhole (principal point from PageDetector, focal
+    # fitted around the calibration or `camera_distance_mm`), the cylinder +
+    # spine sheet, straight baselines AND vertical justified margins. Pages
+    # without justified margins, weak pages, a manual quad and an implausible
+    # joint fit run the pages_trap + pages_dewarp pair of book_curved_x2.
+    binding_side: auto
+    camera_distance_mm: 300
+    margin_weight: 64.0
+    margin_shear_cost: 0.0
+    slope_emphasis: 0.0
+    spine_weight_boost: 4.0
+    spine_weight_zone: 0.25
+    spine_gamma_scale: 0.15
+    max_oob: 400
+    min_spans: 3
+    min_span_width_ratio: 0.2
+    kernel_char_mult: 1.5
+    thickness_char_mult: 3.0
+    edge_max_length_char_mult: 3.0
+    page_margin_mm: 5
+    dewarp_margin: 5.0
+    remap_decimate: 4
+    processing_dpi: 150
+    baseline_source: bottom
+    fallback_pipeline: book_curved_x2
+- name: output_margin
+  processor: MarginSetter
+  options:
+    margin_mm: 2
+replay: true

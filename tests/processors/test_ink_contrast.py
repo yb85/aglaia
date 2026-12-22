@@ -12,7 +12,7 @@ side of the leaf, pale wherever its ink is. It measured `p95 - p5` over the
 page's whole BBOX, which made it a density proxy instead — a sparse page is
 mostly paper, so p5 lands on paper too and the range collapses however black
 the ink. It deleted a title page, two chapter openings and two chronology
-date columns on `delbrel-oc9`.
+date columns on a 276-page reference book.
 
 Measuring the same range under the page's DETECTION BOXES separates the two:
 the ghost stays low, the sparse page reads like any other.

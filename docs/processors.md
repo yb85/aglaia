@@ -95,7 +95,7 @@ Estimates the skew, then rotates. Two estimators, chosen by `method`.
 ### `method: lines` (default, #184)
 
 Built for a camera capture where the book is a small, low-contrast part of a
-cluttered frame (a table, hands, a remote, a sun patch). On `delbrel oc 14`,
+cluttered frame (a table, hands, a remote, a sun patch). On book B,
 five scans needed a hand-set angle before `PageDetector` split them; the Postl
 estimate returned +0.2°/+0.3° on four of them whatever the page did. With
 `lines`, every spread of the seven test scans splits into its two pages
@@ -175,14 +175,14 @@ Apple Vision text detection → merge overlapping x-spans → optional reduce-to
 ![PageDetector splitting a two-page spread into its left (A) and right (B) pages, each with its ROI.](figures/layout_example.jpg)
 
 1. Optionally downscale to `processing_dpi` for detection (defaults to no downscale).
-2. The configured `LayoutBackend` (`auto` → `apple_vision` on macOS) `.detect(img)` returns bounding boxes.
-3. `xy_cut(boxes)` groups the boxes into columns at vertical whitespace gutters wider than `gutter_min_frac`.
+2. The configured `LayoutBackend` (`auto` → `apple_vision` on macOS) `.detect(img)` returns bounding boxes. **DBnet resizes once more**, to `target_size` on the long side. `0` (auto, default) keeps the `processing_dpi` image as it is, clamped into [960, 1920] px. The old fixed 960 halved a 1920 px frame at 100 dpi to about 50 dpi, where a corner page number's text kernel measures 2–15 px² and falls under the backend's `min_area_px` (16): 1 folio in 13 survived on the test pages, 13 in 13 at the frame's own size, with no new noise (specks stay under 16 px²). The network is not monotonic in scale, though: at the higher size it stops firing on some short, sparse lines it sees at 960 (a centred "- 5 -" folio scores ~1e-9 at 1600 px against 1.0 at 960). So when the input is above 960 a second pass runs at 960 and adds each of its boxes that touches none of the high-resolution ones. The cost is CPU time: per spread on a Linux CPU (cv2.dnn, 24 threads), about 0.57 s in auto (1920 + 960) against 0.11 s at the old 960; `1280` is a middle ground (0.35 s, the folios found, a few glyphs still cut by the hull). The 960 pass runs on a second instance of the network: cv2.dnn reallocates a net at every change of input shape, and one net alternating between the two sizes paid that twice per frame (−17 % per frame on a repeated frame, p90 −20 to −35 % over mixed pages, same boxes). Above ~2400 OpenCV's dnn crashes.
+3. `xy_cut(boxes)` groups the boxes into columns at vertical whitespace gutters wider than `gutter_min_frac`. The gutter tolerates a stray: on a page with at least `GUTTER_BRIDGE_MIN_BOXES` (20) boxes, a column covered by at most `GUTTER_BRIDGE_FRAC` (2 %) of them, and at least one, still counts as whitespace, so one line end crossing the crease no longer fuses the two pages of a spread into one child. A display line (≥ `TALL_BOX_RATIO` × the median height) always occupies its columns, so a title over two columns of one page keeps it whole; a sparse page gets no tolerance; and a box over no covered column at all (a lone heading on the facing page, a folio past the margin) keeps its own run. A tolerated box joins the run holding its centre.
 4. Contrast filter (`min_contrast`): drop a group whose ink range — `p95 − p5` of the pixels **under its detection boxes**, relative to the strongest group — falls below the threshold. That is what a bleed-through ghost looks like: pale where its ink is. Measured over the group's whole **bbox** instead, as it was until 2026-09, the metric is a density proxy — a sparse layout is mostly paper, so `p5` lands on paper too and the range collapses however black the ink. It deleted a title page, two chapter openings and two chronology date columns over the 141 spreads of one book, at 0.12–0.35, where the ink measure puts the worst page of that book at 0.68.
 5. `smart_merge` folds over-split groups back together, scored by the `merge_*` weights. If `max_pages > 0` and the count still exceeds it, the `over_cap` strategy reduces the surplus: `"merge"` folds the best-scoring pair together (default), while `"discard"` drops the smallest page. Single-page modes (`sheet`, `book_flat_x1`) use `over_cap: discard` so marginal text bleeding in from a facing page is thrown away rather than merged into the kept page. Genuine over-splits scoring ≥ `merge_threshold` always merge regardless of strategy.
-6. Tighten each page horizontally (`tighten_x`): walk in from each extreme and stop at the first step below 10% of the page width, so a cable, a hand or the edge of a cup is dropped. **On a two-page spread the spine side stands down** — it is bounded by the crease instead, taken as the midpoint of the gutter between the two page rects. The gap test cannot tell an intruder from a legitimate element that stands alone, and it was eating text: a lone date in a chronology column, and the two longest lines of a short ragged block (#86). An intruder comes from outside the book, never from the gutter, so the side is the discriminator. Single-page captures have no crease and keep the test on both sides.
+6. Tighten each page horizontally (`tighten_x`): walk in from each extreme and stop at the first step below 10% of the page width, so a cable, a hand or the edge of a cup is dropped. **On a two-page spread the spine side stands down** — it is bounded by the crease instead, taken as the midpoint of the gutter between the two page rects. The gap test cannot tell an intruder from a legitimate element that stands alone, and it was eating text: a lone date in a chronology column, and the two longest lines of a short ragged block (#86). An intruder comes from outside the book, never from the gutter, so the side is the discriminator. Single-page captures have no crease and keep the test on both sides. **Display lines always extend the bounds** (`tall_lines`: a box at least `TALL_BOX_RATIO` = 1.4 × the median box height *and* at least twice as wide as tall). A title wider than the body column stands a large step out on both sides, exactly like an intruder, and the walk cut its first and last letters (21 % of a chapter title's ink on one test page). Such a line widens the bounds the gap test decides, after the walk; a finger is as tall but never line-shaped, so it is still trimmed. Display lines stay *in* the walk: a title narrower than the long line below it is the step that joins that line to the rest, and taking it out of the walk left the line alone past the gap and cut its first letters. **On a title page** (at most `CENTRED_MAX_BOXES` = 20 boxes) every line is a display line and none is taller than the median, so the lines centred on the page's axis — the median box centre, within `CENTRED_TOL` = 3 % of the page width — widen the bounds the same way (`centred_lines`); an intruder comes from the side, off the axis. On 306 random pages this kept two more title lines whole and added nothing else.
 7. Extend each page vertically into a `margin_mm` band to pick up a running head above or a page number below the body rect.
 8. For each page, crop the original image with `margin_mm` margin, build a child `ImageBuffer`. Intersect the parent's `meta["roi"]` polygon with the child ROI via `cv2.intersectConvexConvex` and propagate the result.
-9. The child ROI — the region the downstream `Binarizer` KEEPS, everything outside it is erased — is the page's text boxes dilated by `roi_margin_mm`. With `roi_hull` (default) that's their **convex hull**; with it off, their axis-aligned bounding rect. Prefer the hull on any capture that isn't shot square-on: a text block photographed at an angle has its corners well outside the printed area, and that is exactly where the fingers holding the book, or the facing page, appear. Dilation is exact — every box is grown by the pad and the corners re-hulled, which is `hull(boxes) ⊕ square(pad)` — so no vertex is under-padded and a sharp corner can't blow up the way a miter offset would. The hull is always a subset of the padded bbox, so turning it on can only tighten the ROI.
+9. The child ROI — the region the downstream `Binarizer` KEEPS, everything outside it is erased — is the page's text boxes dilated by `roi_margin_mm`. With `roi_hull` (default) that's their **convex hull**; with it off, their axis-aligned bounding rect. Prefer the hull on any capture that isn't shot square-on: a text block photographed at an angle has its corners well outside the printed area, and that is exactly where the fingers holding the book, or the facing page, appear. Dilation is exact — every box is grown by the pad and the corners re-hulled, which is `hull(boxes) ⊕ square(pad)` — so no vertex is under-padded and a sharp corner can't blow up the way a miter offset would. The hull is always a subset of the padded bbox, so turning it on can only tighten the ROI. **DBnet boxes are unclipped first.** A DBnet box is the network's shrunk text *kernel*, short of the glyphs by a margin that grows with their height (a title kernel was 45 px tall for 71 px glyphs), so the constant 2 mm pad clipped the first and last letters of titles. A backend declares `unclip_ratio` (DBnet 1.5, the others 0), and each box grows until its margin is `max(2 mm, D)`, with PaddleOCR's offset `D = area × ratio / perimeter` computed on the kernel's rotated rect (`unclip_kernels`; DBnet reports the rect sizes as `kernel_sizes`). Body text, whose D is under 2 mm, does not move; titles, display lines and large print do. The rotated rect matters: a body line slanted by the page curl has a tall axis-aligned box but a body-thick kernel, and growing those boxes took in the fingers holding the book. These ink boxes feed `tighten_x`, the running-head band and the hull; `xy_cut` and the contrast test keep the raw kernels, because widened boxes bridge narrow gutters and fused two pages. On the test pages, title lines fully kept went 18/24 → 24/24 (worst 0.997 of the title ink inside the ROI) at +0.5 % ROI area on the controls; on 306 random pages the only change was one more title kept whole.
 10. Returns `input_buf.children` (list of buffers). The chain re-injects each child into the pipeline starting at the next step and prunes the parent file from output.
 
 ```yaml
@@ -194,6 +194,7 @@ options:
   blank_page: delete       # delete | 1px | match (textless spread page)
   over_cap: merge          # over-cap reduction: merge | discard (drop smallest)
   processing_dpi: 150.0    # null = no downscale
+  target_size: 0           # dbnet input long side, px; 0 = auto (processing_dpi image, 960-1920)
   rescale_threshold: 0.01
   merge_threshold: 0.60    # column-merge score cutoff
   merge_gap_weight: 0.4    # gap term weight in the merge score
@@ -625,6 +626,27 @@ pinhole, so these options are forced off on those backends:
   and 17/20 pages give the exact cold-start output, the rest move by < 1 % of
   the objective (G2 α −0.561 → −0.624, the value of the stored warm run);
   dewarp time +1 LM solve (in-process p50 359 → 376 ms, ≈ +5 %).
+- **Grid multi-start (#275, `multistart_grid`, default on).** The two seeds
+  leave some pages in a basin whose objective is 15–30× a point the manual
+  sliders reach (D12; a second page of the same book). After them, the sheet
+  is solved with the curl **frozen** at each (α, β) of the candidate
+  gallery's grid (`CurlTuner.CANDIDATE_SLOPES`², {−0.1, 0, 0.1}², pose
+  re-fitted, ≤ 15 LM iterations each — a screen), the cheapest frozen fit is
+  released (one free solve), and it replaces the seeds' fit only if it
+  **halves** the objective and the page it implies stays within 0.5–2× the
+  keystone's rough page on each side with its **aspect** within 1.25× — the
+  output aspect, since the remap height is pinned to the rough page. The
+  factor 2 is what keeps good pages as they are: the objective is flat along
+  the x-scale, so grid starts end at the seeds' cost with another page width
+  (G1: up to 1.9× wider). The spine search then starts from the winning
+  start, as for a seed. Weak pages skip it; a hand-set curl never runs it.
+
+  *Measured (Dec 2026).* D12 objective 1.08e-2 → 3.65e-4 (keypoint
+  straightness rms 0.335 → 0.048 mm), the second stuck page 8.18e-3 →
+  4.63e-4 (0.250 → 0.053 mm), output aspect within 0.3 % / 2 %. G1–G6:
+  bit-identical. Over 400 distinct pages of eight books (every 3rd page of two, every 25th of six), re-solved in-process: only those
+  two change. Solve p50 +~50 ms; geometry harness dewarp p50 340 → ~430 ms (noisy box),
+  synthetic scores and replay stamps identical.
 
 `binding_side: auto` reads the `page_side` meta the PageDetector stamps on
 two-page spreads; single-page scans need it set explicitly or the spine
@@ -770,11 +792,73 @@ only the pose, principal point and page size around it (`_solve_lm`, LM backend
 only). γ is placed with `_spine_axis`, so it needs a binding side: the
 `binding_side` option, the layout's `page_side`, or the per-page
 `manual_overrides.binding_side` (#272). Without one γ is ignored.
+
+**The spine handle (#278).** The curl may also carry `x0` and `s`, the fold's
+position and decay length in units of the model page width (`model_dims[0]`:
+`x0` 0 = left edge, 1 = right edge; `s` 0.15 = the default
+`spine_gamma_scale`). `_spine_axis` places a hand-set γ there instead of at
+the binding edge with the default width. A placed `x0` needs no binding side;
+`s` alone moves only the width of the binding's spine. They are clamped to
+`x0` ∈ [−0.25, 1.25] (a crop that cut the gutter off puts the fold outside
+it) and `s` ∈ [0.02, 1.0]. The stamp's `spine` already carries `{gamma, s_x,
+x0}` in model units, so replay needs nothing new; a curl without the keys
+fits and stamps exactly as before.
 `processors/curl_tuner.py` is the same solve for the debug view's live preview
-(#273). `CurlTuner` builds the problem once and answers each curl with
-`_solve_lm`, the page dims and zoom of `_finish_dewarp`, and a low-resolution
-remap. A test holds its `replay_params` equal to a real run's: a change to
-how `_finish_dewarp` sizes the page has to be mirrored there.
+(#273). `CurlTuner` builds the problem once and answers each curl with the
+step's own code: `_set_manual_curl` (the priors, cubic and margin anchors a
+rerun with that curl poses), `_solve_lm`, `_page_geometry` (page dims, zoom,
+residual mesh, sampling grid) and `_replay_stamp`, then a low-resolution
+remap. A test holds its `replay_params` equal to a real run's. The tuner asks
+`_page_geometry` for no mesh: the mesh (#276) is never applied over a hand-set
+curl, so the rerun of a previewed curl has none either.
+
+### Traced evidence (#279)
+
+Which text lines the fit uses is automatic, and the fit has no vertical
+evidence at all. On a sparse or busy page the user can add a line: `manual_overrides.lines` is a list of `{kind, pts, frame_wh}`,
+`pts` a polyline in the step's **input** pixels, `frame_wh` the frame it was
+drawn on (a line drawn on a frame of another size is dropped and named in
+`manual_dropped`, like any spatial override). A `kind: "text"` line is
+resampled along its length every `SPAN_PX_PER_STEP` analysis pixels, as the
+detected spans are, and joins the fit as one more span after them (the
+detected spans keep their indices, which the margin anchors refer to). Its
+keypoint residuals are weighted `trace_weight` (8) on the LM backend: the
+user looked, so a traced line counts for more than a detected one. Traced
+lines count toward the `min_spans` guard. Honoured lines are stamped
+`manual: lines`; they change only the fit, so replay is the stamp as ever,
+and a page without them fits exactly as before.
+
+It works with the automatic fit and with a hand-set curl (the pose is then
+re-fitted with the traced line in the evidence; the live tuner is rebuilt on
+it). Measured on D12, the page whose automatic fit sits in a basin 20× too
+costly: one five-click trace along the bent second footnote moves the fit to
+the good basin — keypoint row deviation 0.335 → 0.061 mm, bottom third
+0.531 → 0.070 mm, the traced footnote 0.66 → 0.06 mm — the result the best
+slider point gives, without the slider search. A trace along a short line
+the detector missed, in a region the fit already explains, changes nothing
+measurable, as it should.
+
+A `kind: "vertical"` line (#280) is a straight vertical edge of the page — a
+text margin, a column rule, the paper's edge — and becomes a margin of the
+justified-margin term below, whatever `margin_weight` says
+(`_edge_anchors`). Each detected text line is extended along the straight
+line through its two ends to where it meets the edge; that point is an
+anchor of the edge's margin, weighted `trace_edge_weight` (64). A line is
+anchored when the meeting point lies within the traced length, its nearer
+end within 0.2 of the page width (the edge of THIS column, not the next one),
+and the edge does not cut the line; an edge needs two anchored lines. Unlike
+the detected margins, which steer only the automatic fit, a traced edge
+steers every fit, a hand-set curl's included; and as with them, a page with
+anchors has its pitch prior lowered to `margin_shear_cost`, so pitch and
+shear become reachable — nothing else the user sets reaches them. Detected
+and traced margins are fitted together (one unknown page-x each, a weight
+per anchor).
+
+Measured on D06 (a two-column index page whose right column leans): one
+three-click trace of that column's left margin turns its slope on the output
+from −1.12° to −0.08° (headword residual about the fitted margin 7.6 →
+1.8 px); the left column moves from −0.18° to +0.39°. Tracing the left
+margin too gives −0.04° and −0.28°.
 
 ### Justified-margin constraints (#254, `margin_weight`, default off)
 
@@ -845,8 +929,8 @@ carries the mesh only when it is applied, so a refused page stamps exactly
 what it stamped before, and a stamp without the key (every pre-#276 one)
 replays unchanged. `dewarp_grid_lattice` adds the same D to the overlay grid.
 
-Measured on the Dec 2026 review set (in-process re-runs, forced), held-out
-RMS in mm: D12 0.335 → 0.114 (applied, max shift 2.7 mm), a second curled
+Measured on the Dec 2026 review set before the grid multi-start (#275)
+(in-process re-runs, forced), held-out RMS in mm: D12 0.335 → 0.114 (applied, max shift 2.7 mm), a second curled
 page of the same book 0.250 → 0.064, G2 0.062 → 0.037 and G3 0.118 → 0.055
 (applied, max shift 0.65 / 0.56 mm, no visible change but straighter line
 ends), D13 0.104 → 0.059, D14 0.069 → 0.047 (0.2 mm). Refused: G1
@@ -856,6 +940,11 @@ multi-column index (D05, D06, D07, another two-column page: held-out
 have too few lines. Geometry harness: synthetic scenes all refuse it (their
 held-out residual is 0.02–0.04 mm, the sheet fits them), so every score and
 the replay-stamp digest are unchanged.
+
+With #275 the sheet itself fits D12 (held-out 0.049 mm before the mesh), so
+the gate now refuses it there (0.049 → 0.051); G2 / G3 still take it
+(0.062 → 0.037, 0.118 → 0.055; max shift 0.65 / 0.56 mm), G1, G4–G6 and the
+multi-column indexes still refuse it.
 
 ### Review flags (`review_*`, #249)
 
@@ -979,6 +1068,7 @@ options:
   spine_gamma_max: 0.1          #   refuse a larger fitted |γ|
   spine_gamma_scale: 0.15       # LM: spine-curl decay length, fraction of page width
   binding_side: auto            # LM spine features: auto | left | right
+  multistart_grid: true         # LM: frozen-curl grid starts, kept if 2× better (#275)
   bound_extrapolation: true     # tangent continuation outside the lines' x-range (#252)
   margin_weight: 0.0            # LM: justified-margin constraints (#254); 64 = measured
   margin_tol_char: 0.6          #   line end within this × char height of the margin
@@ -986,6 +1076,8 @@ options:
   margin_min_full: 5            #   of them also on a margin of the other side
   margin_min_frac: 0.3
   margin_shear_cost: 4.0        #   pitch prior on a page with margins
+  trace_weight: 8.0             # LM: weight of a hand-traced text line (#279)
+  trace_edge_weight: 64.0       # LM: anchor weight of a hand-traced edge (#280)
   cubic_normalised: false       # LM: cubic on x / page width (#259)
   soft_clip: true               # LM: tanh bound on α, β instead of a hard clip
   support_margin: 0.0           # widen that range, fraction of page width
@@ -1021,6 +1113,78 @@ When `debug: true` or `--debug`, writes intermediate visualizations to `<workspa
 - `<stem>_2_optimized.jpg` — initial vs. optimized keypoint projection.
 
 JAX cache lives at `./.jax_cache/` (auto-created). Persisting compilation across runs saves ~5s startup.
+
+## PageRectifier (`aglaia/processors/PageRectifier.py`, experimental, #257)
+
+One step in place of TrapezoidalCorrection → PageDewarper: the keystone and
+the curl are fitted together, as **one pinhole camera looking at one curled
+sheet**. Shipped in the opt-in pipeline `book_curved_joint`; the default
+pipeline does not use it.
+
+*Why.* Everything upstream of it (DPI resample, deskew rotation, page crop) is
+a similarity, so the deskewed page crop is still a true pinhole image: square
+pixels, a known optical axis, a focal that scales with the DPI. The pair
+breaks that: the keystone homography H turns the camera into a 5-DOF one
+(f_x ≠ f_y, skew) the dewarp cannot represent, and the dewarp then has to
+hold pitch by `shear_cost`. Fitted before H, the camera is a real one.
+
+*Model.* PageDewarper's LM objective (cubic sheet, free spine term, margin
+anchors) with three changes:
+
+- the **principal point is held** at the optical axis PageDetector stamps as
+  `principal_point` (carried by every COORDINATE step since); without it, the
+  crop centre. It is the 10-parameter camera with columns 8–9 pinned
+  (`lm_solver.Objective(fixed_pp=True)`);
+- the **focal is free** (`lm_solver.FocalFree`: one extra global, ln f, under
+  an L2 prior). The prior: the calibration through `crop_focal` when there is
+  one (`focal_prior_sd_calibrated`, 0.05), else a camera at
+  `camera_distance_mm` (300) from the page, f_px = D · dpi / 25.4
+  (`focal_prior_sd`, 0.3 in ln f);
+- **justified margins are required** (`margin_weight` 64, `margin_shear_cost`
+  0: pitch free). Margins are what make pitch and the focal observable.
+
+It runs in two stages: the plain cubic + margins with the focal free, from
+both curl seeds; then PageDewarper's own solve (spine term, BIC, failure
+ladder) at that focal, from that pose.
+
+*Fallback: the pair.* The page goes to TrapezoidalCorrection → PageDewarper,
+with the options of `fallback_pipeline`'s `pages_trap` / `pages_dewarp` steps
+(default `book_curved_x2`), when:
+
+| `rectify_fallback` | when | flagged |
+|---|---|---|
+| `no_margins` | no justified margin (centred, ragged, sparse text) | no |
+| `weak` | a sparse page (#248) | no |
+| `manual_quad` | the page carries a manual quad | no |
+| `joint_failed` / `joint_review` | the joint dewarp failed, or raised its own review reason | yes |
+| `focal` | fitted f outside [1/`focal_max_ratio`, `focal_max_ratio`] × prior (1.6) | yes |
+| `margins` | margin line ends off the fitted vertical page lines by more than `margin_max_rms_char` (0.5) char heights, RMS | yes |
+| `pose` | page tilt from the optical axis over `max_tilt_deg` (25°) | yes |
+
+"Flagged" = `review_reasons` gets `rectify:<reason>` and the status is
+REVIEW (#249): the joint model was tried and judged implausible.
+
+*Replay.* A joint page stamps `replay_kind: dewarp` with a PageDewarper stamp
+(the 10-parameter camera, its fitted focal): it replays exactly as a dewarp.
+A pair page stamps `replay_kind: rectify`, `replay_params: {mode: pair, trap,
+dewarp, mid_wh}`, and `replay_transform` returns the composite backward map
+(dewarp map, then H⁻¹) — the fold the engine would make of the two steps, so
+replay still resamples once. The page's coordinate meta (roi, erase, …) is
+carried through that same composite. Meta: `rectify_mode` (`joint` | `pair`),
+`rectify_focal`, `rectify_fallback`. Manual edits are PageDewarper's (curl,
+force, binding side); a manual curl skips stage 1.
+
+*Measured (Dec 2026, `scripts/geometry_harness.py`).* Synthetic scenes, mean
+RMS after best similarity 0.496 → 0.158 mm, worst 4.92 → 2.27 mm; every
+justified scene goes joint (curl_pitch12 1.71 → 0.03, curl_default 0.40 →
+0.04); centred and ragged fall back and are unchanged; curl_strong is worse
+at its max (1.59 → 2.27 mm). Geometry p50 404 ms vs 524 ms for the pair.
+Fixture corpus (12 real pages): mixed — margin verticality worst 1.52° →
+0.71°, median baseline curvature 0.97 → 1.02 px, x-scale worst 1.24 → 1.39;
+one page falls back on `pose`. Hence opt-in. Its limits: an old project
+without `principal_point` mostly falls back (a wrong axis makes the joint
+fit implausible); a page that tries the joint fit and falls back costs both
+solves; the pipeline preview panel does not draw a `rectify` stamp.
 
 ## MarginSetter (`aglaia/processors/MarginSetter.py`)
 

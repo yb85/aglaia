@@ -5,39 +5,25 @@
 # Source-available under the PolyForm Shield License 1.0.0; any use except
 # building a competing product. See LICENSE or https://polyformproject.org/licenses/shield/1.0.0/
 
-"""
-DPI calibration tab.
-
-Single-frame credit-card-based DPI estimation, hosted in the right-side
-tab strip of `MainWindow`. Two buttons:
-
-  * **Capture and detect** — grab one webcam frame, run Apple Vision's
-    rectangle detector, drop a 4-corner overlay on the captured frame.
-    If Vision rejects the scene the corners are seeded at the centre of
-    the frame so the user can drag them into place.
-  * **Calibrate DPI** — runs `refine_and_measure` against the current
-    corner positions and emits `calibration_committed(dpi, base_dpi,
-    zoom, frame)`. Disabled until corners exist.
+"""Draggable 4-corner canvas used by the DPI calibration dialog's
+"Trace manually" step (`aglaia/gui/CalibrationDialogs.py`).
 
 The corner overlay is fully draggable: hover near a handle → cursor
 turns into a size-all glyph, hold + move to reposition. Clicks outside
 the existing handles seed new corners until 4 exist; thereafter only
 drags work, so the user can't accidentally add a fifth.
+
+(The tab that used to live here, `DpiCalibrationTab`, was replaced by
+`DpiCalibrationDialog` and removed.)
 """
 
 from __future__ import annotations
 
 from typing import Callable, Optional
 
-import cv2
-import numpy as np
-from PySide6.QtCore import QPoint, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import (
-    QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget,
-)
-
-from aglaia.gui.colors import COLOR_FONT_MUTED
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
+from PySide6.QtWidgets import QLabel, QSizePolicy
 
 
 class _PickLabel(QLabel):
@@ -207,137 +193,3 @@ class _PickLabel(QLabel):
                        int(cy) - self.HANDLE_R - 2, str(i + 1))
         p.end()
 
-
-class DpiCalibrationTab(QWidget):
-    """Tab-hosted DPI calibration with Apple Vision auto-detect.
-
-    Emits `calibration_committed(dpi, base_dpi, zoom, frame_bgr,
-    corners_quad)` when the user clicks "Calibrate DPI" with a valid
-    set of corners. The host (MainWindow) is responsible for saving the
-    calibration to disk + signalling worker reload.
-    """
-
-    calibration_committed = Signal(float, float, float, object, object)
-    closed = Signal()
-
-    def __init__(self, webcam_thread, *,
-                 id1_long_mm: float, id1_short_mm: float,
-                 parent: Optional[QWidget] = None):
-        super().__init__(parent)
-        self._webcam = webcam_thread
-        self._id1_long_mm = float(id1_long_mm)
-        self._id1_short_mm = float(id1_short_mm)
-        self._frame_bgr: Optional[np.ndarray] = None
-
-        v = QVBoxLayout(self)
-        v.setContentsMargins(12, 12, 12, 12)
-        v.setSpacing(8)
-
-        caption = QLabel(self.tr(
-            "Place a credit-card-sized object (ISO ID-1, "
-            "{long} × {short} mm) flat in the "
-            "frame and click <b>Capture and detect</b>. Apple Vision tries "
-            "to find the corners automatically; drag any handle to nudge "
-            "a wrong one. Then click <b>Calibrate DPI</b>."
-        ).format(long=self._id1_long_mm, short=self._id1_short_mm))
-        caption.setWordWrap(True)
-        v.addWidget(caption)
-
-        self._pick = _PickLabel()
-        self._pick.setMinimumHeight(420)
-        self._pick._on_change = self._on_corners_changed
-        v.addWidget(self._pick, 1)
-
-        self._status = QLabel(self.tr("Click <b>Capture and detect</b> to start."))
-        self._status.setStyleSheet(f"color: {COLOR_FONT_MUTED}; font-style: italic;")
-        v.addWidget(self._status)
-
-        row = QHBoxLayout()
-        self._btn_capture = QPushButton(self.tr("Capture and detect"))
-        self._btn_capture.clicked.connect(self._on_capture)
-        row.addWidget(self._btn_capture)
-
-        self._btn_reset = QPushButton(self.tr("Reset corners"))
-        self._btn_reset.clicked.connect(self._on_reset)
-        self._btn_reset.setEnabled(False)
-        row.addWidget(self._btn_reset)
-
-        row.addStretch(1)
-
-        self._btn_calibrate = QPushButton(self.tr("Calibrate DPI"))
-        self._btn_calibrate.setEnabled(False)
-        self._btn_calibrate.clicked.connect(self._on_calibrate)
-        row.addWidget(self._btn_calibrate)
-        v.addLayout(row)
-
-    # ── handlers ──────────────────────────────────────────────────
-    def _on_capture(self) -> None:
-        if self._webcam is None:
-            self._status.setText(self.tr("No webcam available."))
-            return
-        frame = self._webcam.get_frame()
-        if frame is None:
-            self._status.setText(self.tr("No frame from camera."))
-            return
-        self._frame_bgr = frame.copy()
-        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        h, w, _ = rgb.shape
-        qimg = QImage(rgb.data, w, h, w * 3, QImage.Format.Format_RGB888).copy()
-        pix = QPixmap.fromImage(qimg)
-        self._pick.set_image(pix, (w, h))
-
-        from aglaia.workers.CreditCardDPI import detect_card_dpi
-        _dpi, quad = detect_card_dpi(self._frame_bgr)
-        if quad is not None and len(quad) == 4:
-            self._pick.set_corners([(float(p[0]), float(p[1])) for p in quad])
-            self._status.setText(self.tr(
-                "Auto-detected card. Drag any wrong corner, then click "
-                "<b>Calibrate DPI</b>."
-            ))
-        else:
-            # Seed a centred rectangle at the canonical ID-1 aspect so
-            # the user can drag the 4 handles into place instead of
-            # starting from scratch.
-            self._pick.set_corners(self._seed_centre_quad(w, h))
-            self._status.setText(self.tr(
-                "Auto-detect failed. Drag the 4 corners onto the card, "
-                "then click <b>Calibrate DPI</b>."
-            ))
-
-    def _seed_centre_quad(self, w: int, h: int) -> list[tuple[float, float]]:
-        long_px = 0.35 * w
-        short_px = long_px * self._id1_short_mm / self._id1_long_mm
-        cx, cy = w / 2.0, h / 2.0
-        hx, hy = long_px / 2.0, short_px / 2.0
-        return [(cx - hx, cy - hy), (cx + hx, cy - hy),
-                (cx + hx, cy + hy), (cx - hx, cy + hy)]
-
-    def _on_corners_changed(self, corners: list[tuple[float, float]]) -> None:
-        ready = (self._frame_bgr is not None and len(corners) == 4)
-        self._btn_calibrate.setEnabled(ready)
-        self._btn_reset.setEnabled(len(corners) > 0)
-
-    def _on_reset(self) -> None:
-        self._pick.clear_clicks()
-        if self._frame_bgr is not None:
-            self._status.setText(self.tr("Corners cleared. Click 4 points or recapture."))
-
-    def _on_calibrate(self) -> None:
-        from aglaia.workers.CreditCardDPI import refine_and_measure
-        if self._frame_bgr is None:
-            return
-        corners = self._pick.corners()
-        if len(corners) != 4:
-            return
-        quad = np.array(corners, dtype=np.float32)
-        dpi, quad_ordered = refine_and_measure(self._frame_bgr, quad)
-        zoom = float(getattr(self._webcam, "current_zoom", 1.0))
-        base_dpi = dpi / max(zoom, 1e-6)
-        self._status.setText(self.tr(
-            "Measured {dpi:.1f} dpi at zoom {zoom:.2f}x → "
-            "base {base_dpi:.1f} dpi @1.0x"
-        ).format(dpi=dpi, zoom=zoom, base_dpi=base_dpi))
-        self.calibration_committed.emit(
-            float(dpi), float(base_dpi), float(zoom),
-            self._frame_bgr, quad_ordered,
-        )

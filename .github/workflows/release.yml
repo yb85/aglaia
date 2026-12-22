@@ -37,7 +37,11 @@ permissions:
   contents: write   # create the GitHub Release + upload assets
 
 jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml   # the test gate (#314): no release on a red suite
+
   build:
+    needs: ci
     runs-on: macos-15   # Apple Silicon (arm64) — tier-1 target. macos-14 was retired by GitHub (2026-11).
     env:
       AGLAIA_NOTARY_PROFILE: aglaia-notary
@@ -149,6 +153,7 @@ jobs:
             dist/SHA256SUMS.txt
 
   build-windows:
+    needs: ci
     runs-on: windows-latest
     # Authenticode signing is OPTIONAL: set WINDOWS_CERT_PFX_BASE64 +
     # WINDOWS_CERT_PASSWORD to ship a signed exe (SmartScreen-friendly).
@@ -176,7 +181,7 @@ jobs:
 
       - name: Sync deps (no macos/cuda — Apple + Linux-GPU extras are off-target)
         # `gui` (PySide6) is mandatory or the frozen app can't import Qt. The
-        # local VLM OCR engines (glm / unlimited / Surya) ride the `macos` (MLX)
+        # local VLM OCR engines (glm / Surya) ride the `macos` (MLX)
         # and `cuda` (vLLM) backends, so they're not built here — Windows OCR
         # uses cloud (Mistral) + the EAST/heuristic layout fallback (apple_vision
         # is macOS-only). `jbig2` (Rust/maturin) is omitted too; PDF output falls
@@ -253,6 +258,7 @@ jobs:
             dist/SHA256SUMS-windows.txt
 
   build-linux:
+    needs: ci
     # ubuntu-22.04 (glibc 2.35) for AppImage portability — building on a newer
     # glibc would exclude older distros from running the result.
     runs-on: ubuntu-22.04

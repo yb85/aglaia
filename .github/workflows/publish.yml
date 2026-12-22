@@ -18,7 +18,11 @@ on:
   workflow_dispatch: {}   # manual trigger (e.g. TestPyPI dry run)
 
 jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml   # the test gate (#314): no publish on a red suite
+
   build:
+    needs: ci
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

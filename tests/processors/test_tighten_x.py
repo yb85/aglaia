@@ -11,7 +11,7 @@ The gap test drops a box sitting a large gap past the dense text cluster — a
 cable, a hand, the edge of a cup. It cannot tell such an intruder from a
 legitimate element that simply stands alone, and it was silently eating text:
 a lone date in a chronology column, and the two longest lines of a short
-ragged block (both observed on `delbrel-oc9`, #86).
+ragged block (both observed on a 276-page reference book, #86).
 
 The discriminator is the SIDE. An intruder comes from outside the book, never
 from the gutter, so on a two-page spread the spine side is bounded by the
@@ -75,3 +75,61 @@ def test_outer_side_keeps_the_gap_test_on_a_spread():
 def test_too_few_boxes_leaves_the_rect_alone():
     boxes = [(100, 100, 500, 124), (100, 140, 480, 164), (700, 100, 760, 124)]
     assert tighten_x(boxes, rect_x=(100, 760)) == (100, 760)
+
+
+def test_a_title_wider_than_the_body_is_kept():
+    """A display line wider than the body column stands a large step out on
+    both sides, exactly like an intruder, and the walk trimmed its first and
+    last letters. Tall AND line-shaped, it is exempt from the walk."""
+    title = (40, 20, 560, 70)          # 2× the body line height, 520 px wide
+    boxes = [title] + _body(100, 500)
+    assert tighten_x(boxes, rect_x=(40, 560)) == (40, 560)
+
+
+def test_a_tall_upright_intruder_is_still_trimmed():
+    """A finger is as tall as a title but upright: the exemption is for
+    line-shaped boxes only, so the gap test still drops it."""
+    boxes = _body(100, 500) + [(700, 100, 760, 300)]
+    assert tighten_x(boxes, rect_x=(100, 760)) == (100, 500)
+
+
+def test_a_title_does_not_cross_the_crease():
+    """The spine side stays bounded by the gutter, title or not."""
+    title = (380, 20, 950, 70)
+    boxes = [title] + _body(400, 900)
+    got = tighten_x(boxes, rect_x=(380, 950),
+                    spine_side="right", gutter_x=920)
+    assert got == (380, 920)
+
+
+
+def test_a_long_line_beside_a_narrower_title_is_kept():
+    """A tall title, then a long ordinary line a little wider than it, then
+    short lines. The title is the step that joins the long line to the
+    rest; walking without it left the line alone past the gap and cut its
+    first letters. Display lines stay in the walk."""
+    title = (940, 100, 1300, 150)       # 2× the line height, line-shaped
+    long_line = (905, 180, 1407, 204)   # off the page's axis: not centred
+    short = [(1000, 240 + 60 * i, x2, 264 + 60 * i)
+             for i, x2 in enumerate((1150, 1180, 1200, 1220))]
+    boxes = [title, long_line] + short
+    assert tighten_x(boxes, rect_x=(905, 1407))[0] == 905
+
+
+def test_the_widest_line_of_a_title_page_is_kept():
+    """A title page: every line centred and about as tall as the others, so
+    none counts as tall. The widest stands alone past the gap on both
+    sides; centred on the page's axis, it is kept."""
+    lines = [(1100, 100, 1300, 124), (905, 180, 1495, 206),
+             (1050, 260, 1350, 284), (1080, 340, 1320, 364),
+             (1120, 420, 1280, 444)]
+    assert tighten_x(lines, rect_x=(905, 1495)) == (905, 1495)
+
+
+def test_an_off_axis_strip_on_a_title_page_is_trimmed():
+    """The centred-line rule keeps the page's axis only: a line-shaped box
+    off it (the edge of a ruler, a cable) is still dropped by the gap."""
+    lines = [(1100, 100, 1300, 124), (1050, 260, 1350, 284),
+             (1080, 340, 1320, 364), (1120, 420, 1280, 444)]
+    strip = (1500, 500, 1700, 520)
+    assert tighten_x(lines + [strip], rect_x=(1050, 1700)) == (1050, 1350)

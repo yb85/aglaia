@@ -18,7 +18,7 @@ from aglaia.workers.ocr.engine import direct_block_engines
 def test_direct_block_membership():
     dbe = set(direct_block_engines())
     # The local recognisers (VLMs + Surya) qualify…
-    assert {"surya", "glm", "unlimited"} <= dbe
+    assert {"surya", "glm"} <= dbe
     # …the Vision engines (what apple_docs complements) and cloud do not.
     assert "apple_docs" not in dbe
     assert "apple_vision" not in dbe
@@ -27,13 +27,14 @@ def test_direct_block_membership():
 
 def test_resolve_complement_accepts_any_direct_block():
     assert resolve_complement("glm") == "glm"          # not just surya/paddle now
-    assert resolve_complement("unlimited") == "unlimited"
     assert resolve_complement("surya") == "surya"
     assert resolve_complement("none") == "none"
 
 
 def test_resolve_complement_default_and_invalid():
     assert resolve_complement("bogus") == "surya"      # invalid → default
+    # A setting saved before the engine's removal (#261) falls back too.
+    assert resolve_complement("unlimited") == "surya"
     assert resolve_complement(None) == "surya"
 
 

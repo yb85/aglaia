@@ -5,7 +5,7 @@
 # Source-available under the PolyForm Shield License 1.0.0; any use except
 # building a competing product. See LICENSE or https://polyformproject.org/licenses/shield/1.0.0/
 
-"""Abstract OpenAI-compatible VLM OCR engine + the glm / unlimited engines.
+"""Abstract OpenAI-compatible VLM OCR engine + the glm engine.
 Server spawn and HTTP are stubbed — no mlx/vllm install or network needed."""
 
 from __future__ import annotations
@@ -76,17 +76,7 @@ def test_parse_grounded_no_fallback():
 # ── engines registered + configured ──────────────────────────────────
 def test_engines_registered():
     assert "glm" in ENGINE_REGISTRY
-    assert "unlimited" in ENGINE_REGISTRY
-
-
-def test_unlimited_configure_knobs():
-    # `unlimited` is a standalone in-process MLX engine (not OpenAI-compat):
-    # it has no extra_body/vllm knobs. Verify its real config surface.
-    u = get_engine("unlimited")
-    assert u._max_tokens == 32768   # single-page / gundam cap default
-    assert u._window_size == 1      # per-page default (fused path is opt-in)
-    u.configure({"max_tokens": "4096"})
-    assert u._max_tokens == 4096
+    assert "unlimited" not in ENGINE_REGISTRY   # removed (#261)
 
 
 def test_targets_registered():
@@ -94,12 +84,11 @@ def test_targets_registered():
     from aglaia.app_data import downloads as D
 
     keys = {t.key for t in D.registry()}
-    # Surya + the local VLMs register download targets. unlimited is MLX-only
-    # (in-process) → it has no vLLM variant.
-    assert {"surya_mlx", "surya_vllm", "glm_ocr_mlx", "glm_ocr_vllm",
-            "unlimited_ocr_mlx"} <= keys
-    assert "paddle_vl" not in keys            # removed engine → no dead target
-    assert "unlimited_ocr_vllm" not in keys
+    # Surya + the local VLMs register download targets.
+    assert {"surya_mlx", "surya_vllm", "glm_ocr_mlx", "glm_ocr_vllm"} <= keys
+    # Removed engines leave no dead target.
+    assert "paddle_vl" not in keys
+    assert not {k for k in keys if k.startswith("unlimited")}
 
 
 # ── availability + backend/target wiring ─────────────────────────────

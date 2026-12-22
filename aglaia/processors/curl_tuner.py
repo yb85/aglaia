@@ -88,53 +88,30 @@ class CurlTuner:
         self._small: dict[float, np.ndarray] = {}
 
     def solve(self, curl: dict) -> CurlFit:
-        """The rerun's frozen-curl fit for `curl` = {alpha, beta, gamma}."""
-        from aglaia.processors import sheet_models
+        """The rerun's frozen-curl fit for `curl` = {alpha, beta, gamma}, and
+        the spine's optional `x0` / `s` (#278)."""
         from aglaia.processors.PageDewarper import SuppressOutput
 
         pdw, ctx = self.pdw, self.ctx
-        curl = {k: float(curl.get(k, 0.0) or 0.0)
+        asked = curl
+        curl = {k: float(asked.get(k, 0.0) or 0.0)
                 for k in ("alpha", "beta", "gamma")}
-        ctx.manual_curl = dict(curl)
+        if asked.get("cubic_w"):
+            curl["cubic_w"] = asked["cubic_w"]   # which cubic (#259)
+        for k in ("x0", "s"):                    # the spine handle (#278)
+            if asked.get(k) is not None:
+                curl[k] = float(asked[k])
+        # Pose the problem as a rerun with this curl would — priors, cubic,
+        # anchors — then run its solve, sizing and stamp.
+        pdw._set_manual_curl(ctx, dict(curl))
         ctx.spine = None
         with SuppressOutput():
             params = pdw._solve_lm(ctx)
-        spine = ctx.spine
-        x_support = pdw._x_support(params, ctx)
-        # Page dims and zoom exactly as `_finish_dewarp` sizes the remap,
-        # divergence guards included.
-        with SuppressOutput():
-            page_dims = sheet_models.get_page_dims_model(
-                ctx.corners, ctx.rough_dims, params,
-                focal_length=pdw.focal_length, n_cam=ctx.n_cam, spine=spine,
-                x_support=x_support)
-        if np.any(page_dims < 0):
-            page_dims = ctx.rough_dims
-        if float(np.max(np.abs(page_dims))) > pdw._PAGE_DIM_SANE:
-            page_dims = ctx.rough_dims
-        zoom = pdw._scale_zoom(ctx.rough_dims, page_dims)
+            x_support, page_dims, zoom, grid, residual = pdw._page_geometry(
+                params, ctx)
+        rp = pdw._replay_stamp(params, ctx, page_dims, zoom, x_support,
+                               residual)
         img = ctx.img
-        rp = {
-            "params": params.tolist(),
-            "page_dims": [float(page_dims[0]), float(page_dims[1])],
-            "src_shape": [int(img.shape[0]), int(img.shape[1])],
-            "pad_px": int(ctx.pad_px),
-            "zoom": float(zoom),
-            "decimate": int(pdw.cfg.REMAP_DECIMATE),
-            "sheet_model": "cylindrical",
-            "model_dims": [float(ctx.model_dims[0]), float(ctx.model_dims[1])],
-            "focal_length": float(pdw.focal_length),
-            "camera_np": int(ctx.n_cam),
-            "spine": spine.as_dict() if spine is not None else None,
-            "slope_emphasis": float(ctx.slope_emphasis),
-            "x_support": x_support,
-        }
-        grid = pdw._sample_grid(
-            img.shape[0], img.shape[1], params=params,
-            page_dims_w=page_dims[0], page_dims_h=page_dims[1],
-            decimate=pdw.cfg.REMAP_DECIMATE, zoom=zoom,
-            focal=pdw.focal_length, n_cam=ctx.n_cam, spine=spine,
-            slope_emphasis=ctx.slope_emphasis, x_support=x_support)
         pts = grid[0].reshape(-1, 2)
         oh, ow = img.shape[:2]
         oob = float(max(0.0, -pts[:, 0].min(), pts[:, 0].max() - (ow - 1),

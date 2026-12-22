@@ -34,7 +34,7 @@ window.
 from __future__ import annotations
 
 from collections import deque
-from typing import Callable, Optional
+from typing import TYPE_CHECKING, Callable, Optional
 
 import cv2
 import numpy as np
@@ -51,6 +51,9 @@ from aglaia.gui.colors import (
 )
 from aglaia.gui.DpiCalibrationTab import _PickLabel
 from aglaia.gui.FreehandTab import FreehandRegistrationTab
+
+if TYPE_CHECKING:
+    from aglaia.workers.CreditCardDPI import CardSource
 
 
 _DIALOG_W, _DIALOG_H = 720, 560
@@ -217,16 +220,26 @@ class DpiCalibrationDialog(QDialog):
     DETECT_MS = 400          # card-detect tick (~2.5 Hz)
     STEADY_TICKS = 3         # ~1.2 s of stable detection → auto-capture
     STEADY_CV = 0.05         # max coeff. of variation for "stable" DPI
-    MAX_PERSP_RATIO = 1.25   # opposite-side length ratio above this = oblique
+    # Opposite-side length ratio above this = oblique. 1.25 never fired: a
+    # 20° tilt measured 1.03–1.17 and cost up to 12 % of DPI.
+    MAX_PERSP_RATIO = 1.05
 
     def __init__(self, webcam_thread, *, id1_long_mm: float,
-                 id1_short_mm: float, parent: Optional[QWidget] = None):
+                 id1_short_mm: float,
+                 undistort: Optional[Callable[[np.ndarray], np.ndarray]] = None,
+                 parent: Optional[QWidget] = None):
         super().__init__(parent)
         self.setWindowTitle(self.tr("Calibrate DPI"))
         self.setModal(False)
         self.resize(_DIALOG_W, _DIALOG_H)
 
         self._webcam = webcam_thread
+        # Frames are measured in the CAPTURE geometry: with a camera
+        # calibration, `MainWindow.capture()` undistorts (and rescales) every
+        # frame, so a card measured on the raw frame gave a DPI 3–20 % too
+        # high. Applied to every frame the dialog sees (preview, detect,
+        # capture, trace, ruler) so the overlay and the measure agree.
+        self._undistort = undistort
         self._id1_long_mm = float(id1_long_mm)
         self._id1_short_mm = float(id1_short_mm)
         self._live_frame: Optional[np.ndarray] = None
@@ -398,7 +411,8 @@ class DpiCalibrationDialog(QDialog):
         self._auto_fired = False
         self._hide_all_actions()
         self._caption.setText(self.tr(
-            "Hold an ISO ID-1 credit-card-sized object flat in the frame. "
+            "Lay an ISO ID-1 card (bank or ID card) flat on the page, and "
+            "take your hand away. A coloured or dark card is easiest to see. "
             "The green outline is the auto-detected card."))
         self._chk_auto.show()
         self._btn_capture_refine.show()
@@ -416,6 +430,7 @@ class DpiCalibrationDialog(QDialog):
         # Frozen captured frame on the live stack page.
         self._stack.setCurrentIndex(self._PAGE_LIVE)
         self._hide_all_actions()
+        self._btn_confirm.setEnabled(True)
         self._btn_confirm.show()
         self._btn_recapture.show()
 
@@ -451,7 +466,7 @@ class DpiCalibrationDialog(QDialog):
 
         self._btn_method_card = _method_btn(
             "credit-card", self.tr("Use a credit / ID-sized card"),
-            self.tr("Hold an ISO ID-1 card in the scan plane — auto-detected."))
+            self.tr("Lay an ISO ID-1 card on the page — auto-detected."))
         self._btn_method_card.clicked.connect(self._on_method_card)
         self._btn_method_ruler = _method_btn(
             "ruler", self.tr("Measure a known distance on screen"),
@@ -548,21 +563,21 @@ class DpiCalibrationDialog(QDialog):
         frame = self._webcam.get_frame()
         if frame is None:
             return
+        if self._undistort is not None:
+            frame = self._undistort(frame)
         self._live_frame = frame
         self._live_preview.set_frame(frame)
 
     def _tick_detect(self) -> None:
         if self._live_frame is None:
             return
-        dpi = None
         try:
-            from aglaia.workers.CreditCardDPI import detect_card_dpi
-            dpi, quad = detect_card_dpi(self._live_frame)
+            from aglaia.workers.CreditCardDPI import detect_card
+            res = detect_card(self._live_frame)
         except Exception:
-            quad = None
+            res = None
         self._live_quad = (
-            np.asarray(quad, dtype=np.float32)
-            if quad is not None and len(quad) == 4 else None
+            np.asarray(res.quad, dtype=np.float32) if res is not None else None
         )
         self._live_preview.set_quad(self._live_quad)
         if self._live_quad is None:
@@ -570,16 +585,21 @@ class DpiCalibrationDialog(QDialog):
             self._steady_ticks = 0
             self._auto_fired = False
             self._set_status(self.tr(
-                "Looking for a card — hold an ID-1 card flat in the frame."),
+                "Looking for a card — lay an ID-1 card flat on the page."),
                 COLOR_FONT_MUTED)
             return
 
-        if dpi and dpi > 0:
-            self._live_dpi_samples.append(float(dpi))
-        med = self._median_live_dpi()
-
         # Geometry guidance — is this frame good enough to measure from?
         ok, hint = self._assess_quad(self._live_quad)
+        if ok and not res.confident:
+            # Long and short sides disagree: tilt, a finger on an edge, or a
+            # wrong outline. The sample would pull the median off — drop it.
+            ok, hint = False, self.tr(
+                "Card looks tilted or partly hidden — lay it flat on the page "
+                "and take your hand away.")
+        if ok and res.dpi > 0:
+            self._live_dpi_samples.append(float(res.dpi))
+        med = self._median_live_dpi()
         stable = ok and self._dpi_is_stable()
         if not stable:
             self._steady_ticks = 0
@@ -671,17 +691,17 @@ class DpiCalibrationDialog(QDialog):
         # Use the latest live detect — re-run detect on the captured
         # frame so we're refining the exact pixels we measured against.
         try:
-            from aglaia.workers.CreditCardDPI import detect_card_dpi
-            _dpi, quad = detect_card_dpi(self._captured_frame)
+            from aglaia.workers.CreditCardDPI import detect_card
+            res = detect_card(self._captured_frame)
         except Exception:
-            quad = None
-        if quad is None or len(quad) != 4:
+            res = None
+        if res is None:
             self._status.setText(self.tr(
                 "Auto-detect lost the card on capture — switch to "
                 "<b>Trace manually</b>."
             ))
             return
-        self._finalize(np.asarray(quad, dtype=np.float32))
+        self._finalize(np.asarray(res.quad, dtype=np.float32), source=res.source)
 
     def _on_trace_manual(self) -> None:
         if self._live_frame is None:
@@ -729,7 +749,7 @@ class DpiCalibrationDialog(QDialog):
         corners = self._pick.corners()
         if len(corners) != 4:
             return
-        self._finalize(np.array(corners, dtype=np.float32))
+        self._finalize(np.array(corners, dtype=np.float32), manual=True)
 
     # ── helpers ─────────────────────────────────────────────────────
     def _seed_centre_quad(self, w: int, h: int
@@ -741,12 +761,19 @@ class DpiCalibrationDialog(QDialog):
         return [(cx - hx, cy - hy), (cx + hx, cy - hy),
                 (cx + hx, cy + hy), (cx - hx, cy + hy)]
 
-    def _finalize(self, quad: np.ndarray) -> None:
+    def _finalize(self, quad: np.ndarray, *, manual: bool = False,
+                  source: CardSource = "classical") -> None:
         """Measure (edge-refined) and enter the REVIEW step — the user sees
         the DPI + a live-median cross-check and confirms before it commits,
-        instead of the old blind auto-commit."""
-        from aglaia.workers.CreditCardDPI import refine_and_measure
+        instead of the old blind auto-commit.
+
+        Confidence gate: when the refined long and short sides disagree by
+        more than MAX_DISAGREEMENT, a captured frame cannot be confirmed —
+        the user retries (one bad frame used to commit 8–11 %). A manual
+        trace still can, with the warning: the user placed the corners."""
+        from aglaia.workers.CreditCardDPI import measure_quad, refine_and_measure
         dpi, quad_ordered = refine_and_measure(self._captured_frame, quad)
+        res = measure_quad(quad_ordered, "manual" if manual else source)
         self._pending_dpi = float(dpi)
         self._pending_quad = quad_ordered
         # Freeze the captured frame + refined quad in the preview.
@@ -759,11 +786,27 @@ class DpiCalibrationDialog(QDialog):
         )
         med = self._median_live_dpi()
         cross = self.tr(" · live median ≈ {med:.0f}").format(med=med) if med else ""
+        self._show_review_buttons()
+        if not res.confident:
+            pct = 100.0 * res.disagreement
+            if manual:
+                self._set_status(self.tr(
+                    "Measured ≈ <b>{dpi:.0f} dpi</b>, but the long and short "
+                    "sides disagree by {pct:.1f} % — check the corners. Click "
+                    "<b>Use this DPI</b> anyway, or <b>Recapture</b>."
+                ).format(dpi=self._pending_dpi, pct=pct), _COLOR_HINT_WARN)
+                return
+            self._btn_confirm.setEnabled(False)
+            self._set_status(self.tr(
+                "Not reliable: the long and short sides disagree by {pct:.1f} %. "
+                "Lay the card flat on the page, take your hand away, and "
+                "click <b>Recapture</b>."
+            ).format(pct=pct), _COLOR_HINT_WARN)
+            return
         self._status.setText(self.tr(
             "Measured ≈ <b>{dpi:.0f} dpi</b> (edge-refined){cross}. "
             "Click <b>Use this DPI</b> to apply, or <b>Recapture</b>."
         ).format(dpi=self._pending_dpi, cross=cross))
-        self._show_review_buttons()
 
     def _on_confirm(self) -> None:
         if self._pending_dpi is None:

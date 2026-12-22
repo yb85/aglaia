@@ -65,3 +65,39 @@ def test_three_columns():
     out = xy_cut(_col(100, 500) + _col(700, 1100) + _col(1300, 1700), page_w=W)
     assert len(out) == 3
     assert [r[0] for r in out] == sorted(r[0] for r in out)   # left→right
+
+
+def test_one_line_bridging_the_gutter_does_not_fuse_the_spread():
+    """One line end crossing the crease used to fuse the two pages: the
+    gutter was "a band no box covers". On a full spread one stray box among
+    30 is tolerated."""
+    left, right = _col(354, 874), _col(977, 1510)
+    bridge = (600, 380, 1000, 398)        # body-height line across the gutter
+    out = xy_cut(left + [bridge] + right, page_w=W)
+    assert len(out) == 2, out
+    assert out[0][2] >= 1000 or out[1][0] <= 600   # the bridge rides along
+
+
+def test_a_title_across_two_columns_keeps_the_page_whole():
+    """A display line spanning both columns of one page is part of it, not a
+    stray: it is never tolerated."""
+    title = (200, 100, 1300, 160)          # 3× the line height
+    out = xy_cut([title] + _col(200, 700) + _col(820, 1300), page_w=W)
+    assert len(out) == 1, out
+
+
+def test_a_sparse_page_gets_no_tolerance():
+    """A title page or a chapter end: under 20 boxes, every box counts, so a
+    short line joining two short blocks keeps them one page."""
+    blocks = _col(300, 700, n=6) + _col(820, 1200, n=6)
+    bridge = (650, 600, 870, 618)
+    assert len(xy_cut(blocks + [bridge], page_w=W)) == 1
+
+
+def test_a_lone_heading_on_the_facing_page_stays_a_page():
+    """The tolerance is for boxes that BRIDGE. A single box over no covered
+    column (a chapter heading alone on the right page) is an island and
+    keeps its own run, as before."""
+    heading = (1250, 400, 1400, 450)
+    out = xy_cut(_col(354, 874, n=30, dy=20) + [heading], page_w=W)
+    assert len(out) == 2, out
