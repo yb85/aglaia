@@ -239,14 +239,25 @@ def test_dbnet_high_resolution_pass_is_completed_at_960():
     there (a centred "- 5 -" folio), and only those: a box touching a
     high-resolution one is the same text, already found."""
     b = _bare_dbnet(0)
-    b.net = object()
+    b.net = b._net_lo = object()
     hi = [(100, 100, 900, 130), (100, 140, 900, 170)]
     lo = [(98, 98, 902, 132),            # same line, coarser
           (480, 20, 520, 40)]            # the folio only 960 sees
-    b._detect_at = lambda img, side: [(x, (side, 1)) for x in
-                                      (hi if side > 960 else lo)]
+    b._detect_at = lambda img, side, net=None: [(x, (side, 1)) for x in
+                                                (hi if side > 960 else lo)]
     img = np.zeros((1080, 1920, 3), np.uint8)
     assert b.detect(img) == hi + [(480, 20, 520, 40)]
     assert b.kernel_sizes == [(1920, 1)] * 2 + [(960, 1)]   # index-aligned
     b.target_size = 960
     assert b.detect(img) == lo
+
+
+def test_dbnet_960_pass_has_its_own_net():
+    """cv2.dnn reallocates a net on each change of input shape: the 960 pass
+    runs on a second net, so neither net switches shape between frames."""
+    b = _bare_dbnet(0)
+    b.net, b._net_lo = "hi-net", "lo-net"
+    seen = []
+    b._detect_at = lambda img, side, net=None: seen.append((side, net)) or []
+    b.detect(np.zeros((1080, 1920, 3), np.uint8))
+    assert seen == [(1920, None), (960, "lo-net")]
