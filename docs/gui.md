@@ -165,7 +165,7 @@ slider from).
 | SkewFinder | a rotation handle on the image and a slider, both on the same angle |
 | PageDetector | the ROI polygon — drag a vertex, double-click an edge to add one |
 | TrapezoidalCorrection | the column quad — drag a corner. **Four corners, no more**: a keystone is a projective map from exactly four points, so this polygon refuses insertion. When the step fell back and found no quad, the corners are seeded from the frame — that is precisely the page a user wants to draw one on |
-| PageDewarper | sliders for **arch**, **tilt** and the spine γ, a **Binding** selector, plus **Force dewarp**. The grid previews the sheet live |
+| PageDewarper | sliders for **arch**, **tilt** and the spine γ, a **Binding** selector, **Find a better fit**, plus **Force dewarp**. The grid and the output preview the real result live |
 
 **Arch and tilt are not the fitted parameters.** The solver fits α and β, the
 sheet's slopes at its two fixed points: model x = 0 (the left edge) and
@@ -210,9 +210,9 @@ The magenta grid on the source is that fit, and a low-resolution remap of it
 grid and the output match the rerun to the pixel (D12: 0.000 px). The old
 preview drew the new curl with the last fit's pose and was off the rerun by
 up to ~100 px (D12, tilt +0.05: the rerun moved the grid 47 px on average and
-the old preview was 47 px off it, 100 px at worst). Solves are debounced (40 ms) and never queued:
-one runs at a time and only the latest slider position waits, so a fast drag
-cannot pile up work. A solve takes 40–150 ms. The note under the sliders gives
+the old preview was 47 px off it, 100 px at worst). Solves are debounced
+(40 ms) and never queued: one runs at a time and only the latest slider
+position waits, so a fast drag cannot pile up work. A solve takes 40–150 ms. The note under the sliders gives
 the result's size, and warns when the curl would fail the `max_oob` gate, so
 the rerun would fall back to a gray page unless **Force dewarp** is on. A
 page the dewarp passed through (too few spans), or a non-LM backend, has no
@@ -253,6 +253,15 @@ side for the page (`manual_overrides.binding_side`). The note beside it shows
 what auto found. Setting a side changes the automatic fit too (spine weights,
 curl seeds, γ grid), exactly as the step's `binding_side` option would (#272).
 
+**Tune the keystone first.** A stored curl is frozen, but the pose is
+re-fitted around it on every run, from the dewarp's input. A quad edit (or a
+deskew or ROI edit) upstream changes that input. The curl then sits on a
+different camera, and a curl tuned before the edit may no longer suit the
+page. Order matters: correct the quad, then tune the curl. After an upstream
+edit, reselect the dewarp row: the live preview rebuilds from the new input
+and shows what the stored curl now gives. **Clear override** returns the page
+to the automatic fit.
+
 **Force dewarp** runs the fit past the `min_spans` guard and the `max_oob`
 gate. Both are right by default and both are sometimes wrong — a sparse page
 whose few spans are perfectly good, a wide fit the gate reads as runaway. The
@@ -267,6 +276,8 @@ of the **stage frame**, with two mappings beside it:
   it, the crop offset of a child drawn on its parent;
 - `scale` — what `_png_data_url` shrinks the composite by on its way out (Qt's
   allocation cap). The picture on screen is not the composite.
+- `output_rect` (dewarp only) — `[x, y, w, h]` of the output picture in the
+  composite, which the live curl result is laid over (#273).
 
 A handle is drawn at `(point + origin) × scale`. Miss `origin` and every
 handle sits a bar-height, or a crop, from its pixel; miss `scale` and the
