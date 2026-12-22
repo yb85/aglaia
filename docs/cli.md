@@ -72,7 +72,7 @@ new project.
 
 | Option | Meaning |
 |---|---|
-| `--ocr ENGINE[:opt…]` | Run OCR. **Requires a value** — use `--ocr auto` for the default (Apple Vision → Surya). e.g. `--ocr surya:lang=fr-FR`, `--ocr mistral:batch`. |
+| `--ocr ENGINE[:opt…]` | Run OCR. **Requires a value** — use `--ocr auto` for the default (Apple Vision → Surya). e.g. `--ocr surya:lang=fr-FR`, `--ocr mistral:batch`, `--ocr 'openai:base_url="http://localhost:8000/v1":model=NAME'` (any OpenAI-compatible server — [ocr.md](ocr.md#openai-compatible-endpoint-openai)). |
 | `--ocr-lang CODES` | `+`-joined BCP-47 codes (e.g. `fr-FR+en-US`) or `auto`. |
 | `--export SPECS` | `+`-joined export specs, e.g. `pdf:g4+md`. `textpack[:profile][:ocr=ENGINE][:zlib=ID]` writes the OCR textpack for corpus ([export.md](export.md#ocr-textpack)). `pdf` and `textpack` take **match page size**: `match=1[:exclude="11a,40b-45a"][:valign=auto\|top\|center\|bottom][:halign=left\|center\|right]` ([export.md](export.md#match-page-size-225)). `pdf:layer=auto\|on\|off` — the OCR text layer (`auto`: on when the project has OCR). `md` and `textpack` take `footnotes=numeric\|alphabetic\|off` and `headers=wrap\|inline` (unset → the Markdown card's stored settings). Unknown keys stop the run (#236). |
 | `--md-refine BACKEND` | On-device LLM backend for Markdown cleanup, e.g. `apple_fm`. |

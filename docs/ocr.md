@@ -34,10 +34,94 @@ plugin](./processors.md) appears automatically.
 |---|---|---|
 | **apple_docs** | on-device | structured document OCR — recovers page (headings, blocks, reading order); the right choice for **Markdown** |
 | **apple_vision** | on-device | line-based `VNRecognizeTextRequest`, Latin-first, **no page** — good for the searchable-**PDF** text layer, not for Markdown structure; **default** |
-| **surya** | on-device | Qwen-VL served via `mlx-vlm`; `whole_doc` |
-| **glm** | on-device | VLM served via `mlx-vlm` |
+| **openai** | any OpenAI-compatible server (local or hosted) | the **maintained** VLM engine: any model, set by URL + name — see [below](#openai-compatible-endpoint-openai) |
+| **surya** | on-device | Qwen-VL served via `mlx-vlm`; `whole_doc`. **Frozen** — bug fixes only, see `openai` |
+| **glm** | on-device | VLM served via `mlx-vlm`. **Frozen** — bug fixes only, see `openai` |
 | **unlimited** | on-device | Baidu Unlimited-OCR (MLX port, in-process); whole-doc, per-page (window=1), DPI-independent. **Not offered to users yet** — the q4 weights it needs are unpublished, so the card reads *(missing)* on every machine but a developer's. Registered and benchmarked (see [ocr-benchmark](ocr-benchmark.md)); left out of the user-facing engine list until the model ships. |
 | **mistral_cloud** | cloud | Mistral Document AI over HTTPS; reads any script; footnote + header/footer post-processing |
+
+## OpenAI-compatible endpoint (`openai`)
+
+`aglaia/workers/ocr/openai_endpoint.py` (#244). New document VLMs appear faster
+than Aglaïa can wrap each one, so this engine takes the model out of the code:
+point it at any server that speaks the OpenAI `/v1/chat/completions` API —
+vLLM, SGLang, LM Studio, Ollama, llama.cpp `llama-server`, or a hosted
+provider (OpenRouter, a cloud vendor's OpenAI-compatible route) — and name the
+model. A new model is a settings change, not a release.
+
+**It is the VLM OCR engine maintained from now on.** `surya`, `glm` and
+`unlimited` stay available but are frozen: no new model wrappers, bug fixes
+only. Removing them is a later issue, once `openai` covers their models.
+
+It subclasses `OpenAiCompatVlmOcr` (`openai_compat.py`) and keeps its page
+loop, DPI downsample, prompt + language hint and output parsing. It replaces
+only the server: `_serve()` returns the configured endpoint instead of
+starting a `LocalVlmServer`, and `_chat_completion()` adds the key, the
+headers, the timeout and error translation.
+
+### Settings
+
+Declared as `Field`s (`CONFIG_FIELDS` / `SECRET_FIELDS`) and stored like a
+destination plugin's: config in `<APP_DATA>/plugins/data/builtin-ocr-openai/`,
+secrets in the OS keychain (plaintext `.env` fallback, as for every plugin).
+The GUI draws the form with the generic plugin settings dialog, opened from
+**Settings…** on the engine's OCR card (the tab detects any engine that
+declares `CONFIG_FIELDS`, not this name). **Test connection** calls
+`GET …/models` and checks that the model is listed; it sends no page.
+
+| Key | Meaning |
+|---|---|
+| `base_url` * | API root, e.g. `http://localhost:8000/v1`. `http://host:port`, `…/v1` and `…/v1/chat/completions` are all accepted. |
+| `model` * | Model name as the server knows it (its `/v1/models`). |
+| `prompt` | Sent with each page; the OCR languages are appended. Default: transcribe to Markdown. |
+| `system_prompt` | Optional system turn; left out when empty. |
+| `output` | `auto` (detect HTML) · `markdown` · `html`. Markdown may carry `<\|ref\|>…<\|det\|>` grounding boxes, which become the PDF text layer; without them a page gets one page-spanning line. |
+| `temperature` | Default `0`. |
+| `max_tokens` | Default 8192; `0` leaves it out (put `max_completion_tokens` in `extra_body` for APIs that want it). |
+| `timeout_s` | Per page, default 600. |
+| `extra_body` | JSON object merged into every request, last — e.g. `{"top_k": 1, "repetition_penalty": 1.1, "chat_template_kwargs": {…}}`. `repetition_penalty` is not sent by default: the OpenAI API refuses it. |
+| `api_key` (secret) | Sent as `Authorization: Bearer …`. `AGLAIA_OPENAI_API_KEY` in the environment wins. |
+| `extra_headers` (secret values) | Any extra header a gateway needs (`HTTP-Referer`, `X-Title`, an access-proxy token). An explicit `Authorization` header replaces the bearer key. |
+
+The output is cleaned before parsing: a leading `<think>…</think>` block and a
+single enclosing code fence (```` ```markdown … ``` ````) are removed — general
+chat models add both.
+
+### Command line
+
+Every key above except the two secrets can be given in the `--ocr` spec, for
+this run only (it overrides what is stored). URLs contain `:`, so quote them:
+
+```bash
+aglaia ocr ~/pages/*.png --export md \
+  --ocr 'openai:base_url="http://localhost:8000/v1":model=zai-org/GLM-OCR'
+# hosted: key read from another variable, one extra header as JSON
+aglaia ocr book.pdf --export md --ocr \
+  "openai:base_url='https://openrouter.ai/api/v1':model=VENDOR/MODEL:api_key_env=OPENROUTER_API_KEY:headers='{\"X-Title\":\"Aglaia\"}'"
+```
+
+`api_key_env=NAME` reads the key from that variable; `headers=` takes a JSON
+object; `timeout=` is accepted for `timeout_s`. With no stored settings and no
+spec, the engine is unavailable and the CLI says which keys are missing.
+
+### Errors
+
+Connection refused, HTTP 401/403 (credentials) and 404 (URL or model) **end the
+batch** with one clear message (`EndpointError`, through the base class's
+`_fatal_errors`): every later page would fail the same way. A 400, 429, 5xx, a
+timeout or an unreadable answer fails **that page only** (logged, empty
+result). The key is never logged.
+
+### Choosing a model
+
+The engine sends one page image per request, as the other VLM engines do, so
+any vision model the server accepts can run. Results depend on the model and
+its prompt: check the model's own serving notes for the prompt it was trained
+on, and put it in `prompt`. Models that emit the `<|ref|>…<|det|>` grounding
+grammar (the DeepSeek-OCR lineage the base class already parses) give a
+positioned PDF text layer; the others give text only. The CI tests use a stub
+server — no model has been benchmarked through this engine yet
+(see [ocr-benchmark](ocr-benchmark.md) for the frozen engines).
 
 ## Footnote lift (`aglaia/workers/ocr/md_postprocess.py`)
 
