@@ -546,6 +546,12 @@ class DewarpOption(AbstractProcessorOption):
     # the cheapest of those released, and that fit kept only if it at least
     # halves the objective and the page keeps its aspect.
     multistart_grid: bool = True
+    # y-varying sheet (#258, LM only): z(x, y) = (1 + κ(y − y_c))·z(x +
+    # τ(y − y_c)) — a curl deepening toward one end of the page (`scale`, κ),
+    # rulings tilted (`tilt`, τ), or `both`; kept only if it wins by BIC AND
+    # on held-out lines. Off by default: after #275 it no longer improves the
+    # page it was meant for (D12), and it changes good pages.
+    y_curl: str = "off"
     # Margin added on each side of the spans' x-range before the tangent
     # continuation starts, as a fraction of the page width.
     support_margin: float = 0.0
@@ -728,10 +734,13 @@ class _DewarpCtx:
     # x) and the soft clip. Passed to every surface builder via `shape_kw`.
     cubic_w: Any = None
     soft_clip: bool = False
+    # The y-varying sheet the fit kept (#258): `lm_solver.YCurl`, or None.
+    y_curl: Any = None
 
     @property
     def shape_kw(self) -> dict:
-        return {"cubic_w": self.cubic_w, "soft_clip": self.soft_clip}
+        return {"cubic_w": self.cubic_w, "soft_clip": self.soft_clip,
+                "y_curl": self.y_curl}
 
 
 class PageDewarper(AbstractImageProcessor, BatchableTrait):
@@ -804,6 +813,11 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                                   "the lines is squeezed or moved by "
                                   "curvature extrapolated from the cubic.",
                                   advanced=True),
+        "y_curl": _e("off", ["off", "scale", "tilt", "both"],
+                     "LM only: let the curl vary along the page height — "
+                     "deepen toward one end (scale), tilt the fold (tilt) "
+                     "or both — kept only when it wins by BIC and on "
+                     "held-out lines. Experimental.", advanced=True),
         "multistart_grid": _b(True,
                               "LM only: also start the fit from a grid of "
                               "frozen curls and keep that fit if it halves "
@@ -1122,7 +1136,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
     def _sample_grid(ref_h, ref_w, *, params, page_dims_w, page_dims_h,
                      decimate, zoom, focal, n_cam=8, spine=None,
                      slope_emphasis: float = 0.0, x_support=None,
-                     cubic_w=None, soft_clip: bool = False):
+                     cubic_w=None, soft_clip: bool = False, y_curl=None):
         """The arc-length-uniform backward sampling grid, shared by the
         forward remap and by replay so both build pixel-identical geometry.
 
@@ -1132,7 +1146,9 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         reshape/resize tail (their float dtypes differ at the LSB). ``ref_h,
         ref_w`` is the (padded) reference size for sizing + norm→pixel.
         ``x_support`` bounds the sheet's extrapolation (#252, see
-        `sheet_models.cylindrical_z`); None = the unbounded cubic."""
+        `sheet_models.cylindrical_z`); None = the unbounded cubic.
+        ``y_curl``: the y-varying sheet of #258 (`lm_solver.YCurl`), or
+        None; the x-measure stays the mid-row one."""
         from page_dewarp.dewarp import norm2pix, round_nearest_multiple
 
         from aglaia.processors.sheet_models import arclength_x, project_xy_model
@@ -1166,7 +1182,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         image_points = project_xy_model(
             page_xy, params.astype(np.float32), focal_length=focal,
             n_cam=n_cam, spine=spine, x_support=x_support, cubic_w=cubic_w,
-            soft_clip=soft_clip)
+            soft_clip=soft_clip, y_curl=y_curl)
         image_points = norm2pix((ref_h, ref_w), image_points, False)
         return image_points, gx.shape, target_w, target_h, w_small, h_small
 
@@ -1179,7 +1195,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         ``coarse=True`` returns the decimated grid the full map is resized
         from, plus the scale to the full output — ``(im_x, im_y, pad_px,
         scale_x, scale_y)``; what the meta carry needs (#139)."""
-        from aglaia.processors.lm_solver import SpineCurl
+        from aglaia.processors.lm_solver import SpineCurl, YCurl
         from aglaia.processors.sheet_models import canonical_model
 
         # Raises for a node stamped with a retired twist/spline model: the
@@ -1208,7 +1224,9 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             x_support=params.get("x_support"),
             # Absent on pre-#259 stamps → the raw-x cubic, hard clip.
             cubic_w=params.get("cubic_w"),
-            soft_clip=bool(params.get("soft_clip", False)))
+            soft_clip=bool(params.get("soft_clip", False)),
+            # Absent unless a y-curl was kept (#258) → the plain sheet.
+            y_curl=YCurl.from_dict(params.get("y_curl")))
         im_x = image_points[:, 0, 0].reshape(shp)
         im_y = image_points[:, 0, 1].reshape(shp)
         if coarse:
@@ -1242,6 +1260,9 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         self.bound_extrapolation = bool(
             getattr(options, "bound_extrapolation", True))
         self.multistart_grid = bool(getattr(options, "multistart_grid", True))
+        self.y_curl = str(getattr(options, "y_curl", "off") or "off").lower()
+        if self.y_curl not in ("off", "scale", "tilt", "both"):
+            self.y_curl = "off"
         self.support_margin = max(
             float(getattr(options, "support_margin", 0.0) or 0.0), 0.0)
         self.binding_side = str(getattr(options, "binding_side", "auto")
@@ -2142,7 +2163,9 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         # zero-curl sheet needs no curl prior.
         weak = ctx.weak and not self._flat_fit
 
-        def _objective(spine, spine_free=None):
+        ctx.y_curl = None           # a re-solve (the curl tuner) starts plain
+
+        def _objective(spine, spine_free=None, **kw):
             return lm_solver.Objective(
                 ctx.span_counts, ctx.dstpoints,
                 focal=ctx.focal,
@@ -2152,7 +2175,8 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                 yaw_roll_cost=self.weak_pose_cost if weak else 0.0,
                 huber_delta=self.huber_delta,
                 weights=ctx.weights, spine=spine, n_cam=ctx.n_cam,
-                anchors=ctx.anchors, spine_free=spine_free, **ctx.shape_kw)
+                anchors=ctx.anchors, spine_free=spine_free,
+                **{**ctx.shape_kw, **kw})
 
         def _minimize(obj, x0, extra=(), **kw):
             # The margins' page-x (#254) and a free spine's (γ, ln s) (#256)
@@ -2260,6 +2284,9 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                     if fit.fun < best.fun:
                         best, best_spine = fit, cand
         ctx.spine = best_spine
+        if not weak and self.y_curl != "off" and ctx.anchors is None:
+            best, ctx.y_curl = self._fit_y_curl(ctx, best, _objective,
+                                                _minimize)
         if self.debug_enabled():
             g = best_spine.gamma if best_spine else 0.0
             print(f"[PageDewarper] LM n_cam={ctx.n_cam} "
@@ -2340,6 +2367,97 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             return False
         aspect = (pw / ph) / (rw / rh)
         return 1.0 / self._GRID_ASPECT < aspect < self._GRID_ASPECT
+
+    #: A y-curl must also cut the cost of held-out lines to this fraction.
+    #: BIC alone counts every keypoint as an independent residual, but the
+    #: points of one line are not: on the review pages it accepted a κ that
+    #: made held-out lines 5x worse (G4).
+    _YCURL_HELDOUT = 0.9
+
+    def _fit_y_curl(self, ctx, best, objective, minimize):
+        """The y-varying sheet (#258) on top of the chosen fit.
+
+        κ and/or τ (`y_curl` option) are fitted from `best`, and kept only
+        if they win by BIC (k more parameters must buy n·ln(c₀/c₁) > k·ln n)
+        AND on held-out lines (`_ycurl_heldout`). Returns (fit, YCurl or
+        None)."""
+        from aglaia.processors import lm_solver
+        yf = lm_solver.YCurlFree(
+            y_c=0.5 * float(ctx.model_dims[1]),
+            scale=self.y_curl in ("scale", "both"),
+            tilt=self.y_curl in ("tilt", "both"))
+        try:
+            fit = minimize(objective(ctx.spine, y_curl_free=yf), best.x,
+                           extra=(0.0,) * yf.n)
+            k = list(fit.extra)
+            cand = lm_solver.YCurl(yf.y_c, k.pop(0) if yf.scale else 0.0,
+                                   k.pop(0) if yf.tilt else 0.0)
+            c0 = float(best.fun)
+            c1 = float(objective(ctx.spine, y_curl=cand)(fit.x))
+        except Exception:  # noqa: BLE001 — an optional refinement
+            return best, None
+        n = 2 * int(sum(ctx.span_counts))
+        if not (np.isfinite(c1) and 0.0 < c1 < c0
+                and n * np.log(c0 / c1) > yf.n * np.log(n)):
+            return best, None
+        h0, h1 = self._ycurl_heldout(ctx, best.x, yf)
+        if not (np.isfinite(h1) and h1 < self._YCURL_HELDOUT * h0):
+            return best, None
+        print(f"[PageDewarper] y-curl kept: κ={cand.kappa:+.4f} "
+              f"τ={cand.tau:+.4f}, obj {c0:.4g} → {c1:.4g}, held-out "
+              f"{h0:.4g} → {h1:.4g}.", flush=True)
+        fit.fun = c1
+        return fit, cand
+
+    def _ycurl_heldout(self, ctx, x, yf) -> tuple[float, float]:
+        """Held-out cost without and with the y-curl `yf`, two folds: the
+        globals are fitted on the even lines and the odd lines are scored
+        (their own heights and abscissae re-fitted, the globals frozen), then
+        the other way round. Starts from the full fit `x`."""
+        from aglaia.processors import lm_solver
+        sc = np.asarray(ctx.span_counts, dtype=int)
+        ns, nc = len(sc), ctx.n_cam
+        starts = np.concatenate([[0], np.cumsum(sc)[:-1]])
+        x = np.asarray(x, dtype=np.float64)
+        xs = x[nc + ns:]
+        dst = np.asarray(ctx.dstpoints, dtype=np.float64).reshape(-1, 2)
+        w = None if ctx.weights is None else np.asarray(ctx.weights).ravel()
+
+        def subset(spans):
+            rows = np.concatenate([[0]] + [1 + starts[i] + np.arange(sc[i])
+                                          for i in spans])
+            local = np.concatenate([x[nc + np.asarray(spans)]]
+                                   + [xs[starts[i]:starts[i] + sc[i]]
+                                      for i in spans])
+            return sc[spans], dst[rows], (None if w is None else w[rows]), local
+
+        def obj(part, priors=True, **kw):
+            counts, d, ww, _ = part
+            return lm_solver.Objective(
+                counts, d, focal=ctx.focal,
+                shear_cost=float(self.cfg.SHEAR_COST) if priors else 0.0,
+                cubic_cost=self.cubic_cost if priors else 0.0,
+                huber_delta=self.huber_delta, weights=ww, spine=ctx.spine,
+                n_cam=nc, cubic_w=ctx.cubic_w, soft_clip=ctx.soft_clip, **kw)
+
+        idx = list(range(ns))
+        h = [0.0, 0.0]
+        for train, test in ((idx[0::2], idx[1::2]), (idx[1::2], idx[0::2])):
+            tr, te = subset(train), subset(test)
+            start = np.concatenate([x[:nc], tr[3]])
+            plain = lm_solver.minimize(obj(tr), start)
+            curl = lm_solver.minimize(
+                obj(tr, y_curl_free=yf),
+                np.concatenate([x[:nc], np.zeros(yf.n), tr[3]]))
+            kv = list(curl.x[nc:nc + yf.n])
+            yc = lm_solver.YCurl(yf.y_c, kv.pop(0) if yf.scale else 0.0,
+                                 kv.pop(0) if yf.tilt else 0.0)
+            for j, (g, kw) in enumerate(((plain.x[:nc], {}),
+                                         (curl.x[:nc], {"y_curl": yc}))):
+                o = obj(te, priors=False, **kw)
+                h[j] += lm_solver.minimize(
+                    o, np.concatenate([g, te[3]]), freeze_globals=True).fun
+        return h[0], h[1]
 
     #: Narrowest spine decay a free fit may keep, × page width (#256). The
     #: corpus sample fitted micro-folds of s ≈ 0.005 with γ ≈ 0.003 — a
@@ -2626,6 +2744,10 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             "cubic_w": ctx.cubic_w,
             "soft_clip": bool(ctx.soft_clip),
         }
+        if ctx.y_curl is not None:
+            # y-varying sheet (#258); absent = the plain sheet, so stamps
+            # without it (every one before, and the option off) replay as is.
+            img_buf.meta["replay_params"]["y_curl"] = ctx.y_curl.as_dict()
         # Evidence of the fit (#248), for the review flags of #249: how many
         # spans constrained it, whether it ran under the weak-page priors, and
         # its final robust reprojection cost.

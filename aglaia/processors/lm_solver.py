@@ -110,6 +110,56 @@ class SpineFree:
 
 
 @dataclass(frozen=True)
+class YCurl:
+    """A y-varying sheet (#258): the rulings of the cylinder are no longer
+    all parallel to page-y. The height becomes
+
+        z(x, y) = (1 + κ·(y − y_c)) · z₀(x + τ·(y − y_c))
+
+    with z₀ the cubic (+ spine term) of the plain model. κ lets the curl
+    deepen toward one end of the page — a corner lifted at the gutter, a hand
+    pressing the outer edge; τ tilts the rulings, the fold running
+    obliquely. y_c, the page-y the shape is pinned at, is the middle of the
+    page, so the row y = y_c is the plain profile and κ = τ = 0 the plain
+    sheet. Stamped as `replay_params.y_curl`; absent = no y-curl."""
+
+    y_c: float
+    kappa: float = 0.0
+    tau: float = 0.0
+
+    def apply(self, x, y):
+        """(u, m): the abscissa the plain profile is read at, and its scale."""
+        dy = np.asarray(y, dtype=np.float64) - self.y_c
+        return np.asarray(x, dtype=np.float64) + self.tau * dy, 1.0 + self.kappa * dy
+
+    def as_dict(self) -> dict:
+        return {"y_c": float(self.y_c), "kappa": float(self.kappa),
+                "tau": float(self.tau)}
+
+    @staticmethod
+    def from_dict(d):
+        if not d:
+            return None
+        return YCurl(float(d["y_c"]), float(d.get("kappa", 0.0)),
+                     float(d.get("tau", 0.0)))
+
+
+@dataclass(frozen=True)
+class YCurlFree:
+    """The y-curl with κ (`scale`) and/or τ (`tilt`) FITTED: one or two extra
+    globals after the spine block, in that order. z depends on the
+    keypoint's own (x_ij, y_i) only, so the arrowhead structure is kept."""
+
+    y_c: float
+    scale: bool = True
+    tilt: bool = False
+
+    @property
+    def n(self) -> int:
+        return int(self.scale) + int(self.tilt)
+
+
+@dataclass(frozen=True)
 class MarginAnchors:
     """Justified-margin constraints (#254). Each anchor says: the observed
     END of text line `span[k]` (image point `dst[k]`, pix2norm) lies on the
@@ -185,7 +235,8 @@ class Objective:
                  spine: SpineCurl | None = None, n_cam: int = 8,
                  yaw_roll_cost: float = 0.0, anchors: MarginAnchors | None = None,
                  spine_free: SpineFree | None = None, cubic_w=None,
-                 soft_clip: bool = False):
+                 soft_clip: bool = False, y_curl: YCurl | None = None,
+                 y_curl_free: YCurlFree | None = None):
         self.focal = float(focal)
         # The page-width cubic and the soft clip (#259, see sheet_models).
         self.cubic_w = float(cubic_w) if cubic_w else None
@@ -211,7 +262,18 @@ class Objective:
         if spine_free is not None:
             self.spine = None
         self.i_gamma = self.n_cam + self.n_margin
-        self.n_glob = self.i_gamma + (2 if spine_free is not None else 0)
+        # y-varying sheet (#258): fixed (`y_curl`), or κ and/or τ fitted
+        # after the spine block (`y_curl_free`, which replaces it). Not
+        # combined with margin anchors (whose line ends would need it too).
+        self.y_curl_free = (y_curl_free if y_curl_free is not None
+                            and y_curl_free.n else None)
+        self.y_curl = None if self.y_curl_free is not None else y_curl
+        if ((self.y_curl is not None or self.y_curl_free is not None)
+                and self.anchors is not None):
+            raise ValueError("a y-curl and margin anchors are exclusive")
+        self.i_ycurl = self.i_gamma + (2 if spine_free is not None else 0)
+        self.n_glob = self.i_ycurl + (self.y_curl_free.n
+                                      if self.y_curl_free else 0)
         self.span_counts = [int(c) for c in span_counts]
         idx = keypoint_index(self.span_counts, self.n_glob)
         self.xi = idx[:, 0].copy()
@@ -256,6 +318,31 @@ class Objective:
         return SpineCurl(float(p[self.i_gamma]),
                          float(np.exp(p[self.i_gamma + 1])), self.spine_free.x0)
 
+    def ycurl_of(self, pvec) -> YCurl | None:
+        """The y-curl at `pvec`: the fixed one, or the free one's current
+        (κ, τ); None without one."""
+        yf = self.y_curl_free
+        if yf is None:
+            return self.y_curl
+        p = np.asarray(pvec, dtype=np.float64)
+        i = self.i_ycurl
+        kappa = float(p[i]) if yf.scale else 0.0
+        tau = float(p[i + int(yf.scale)]) if yf.tilt else 0.0
+        return YCurl(yf.y_c, kappa, tau)
+
+    def surface(self, x, y, alpha: float, beta: float, spine, pvec):
+        """z, ∂z/∂x, ∂z/∂y of the sheet at page (x, y), plus (u, m, z₀, z₀′)
+        — the shifted abscissa, the scale and the plain profile there — for
+        the Jacobian. Without a y-curl: the plain z(x), ∂z/∂y = 0."""
+        yc = self.ycurl_of(pvec)
+        if yc is None:
+            z, zp = self.height(x, alpha, beta, spine)
+            return z, zp, None, (x, 1.0, z, zp)
+        u, m = yc.apply(x, y)
+        z0, zp0 = self.height(u, alpha, beta, spine)
+        return (m * z0, m * zp0, yc.kappa * z0 + m * yc.tau * zp0,
+                (u, m, z0, zp0))
+
     def height(self, x, alpha: float, beta: float, spine=None):
         """z(x) and z′(x) for the cubic sheet (+ the spine term: `spine`,
         else the fixed one)."""
@@ -280,7 +367,7 @@ class Objective:
         Jacobian assembly reuses."""
         p = np.asarray(pvec, dtype=np.float64)
         x, y, alpha, beta, cx, cy = self.unpack(p)
-        z, zp = self.height(x, alpha, beta, self.spine_of(p))
+        z, zp, _zy, _ = self.surface(x, y, alpha, beta, self.spine_of(p), p)
         R = _rodrigues(p[0:3])
         t = p[3:6]
         pc0 = R[0, 0] * x + R[0, 1] * y + R[0, 2] * z + t[0]
@@ -418,13 +505,16 @@ def _rodrigues_derivatives(rvec, R: np.ndarray) -> np.ndarray:
 @np.errstate(divide="ignore", invalid="ignore", over="ignore")
 def minimize(objective: Objective, x0, *, max_iterations: int = 60,
              initial_lambda: float = 1e-3, cost_tolerance: float = 1e-6,
-             freeze_curl: bool = False) -> LMResult:
+             freeze_curl: bool = False, freeze_globals: bool = False
+             ) -> LMResult:
     """Damped Gauss-Newton (Levenberg-Marquardt) on `objective`, exploiting
     the arrowhead/Schur sparsity described in the module docstring.
 
     `freeze_curl` zeroes the α/β Jacobian columns and pins their step, so the
     solver fits pose (and the page dims that follow) around a caller-fixed
-    curl — used by the divergence retry and by manual-curl overrides."""
+    curl — used by the divergence retry and by manual-curl overrides.
+    `freeze_globals` fits the span heights and keypoint abscissae only, the
+    whole global block held (the held-out lines of a y-curl, #258)."""
     n_cam = objective.n_cam
     # The global block: camera (n_cam) + one page-x per margin (#254).
     n_glob = objective.n_glob
@@ -499,8 +589,15 @@ def minimize(objective: Objective, x0, *, max_iterations: int = 60,
           JG[4, 1] = s_w * fz
           JG[5, 0] = s_w * jx3
           JG[5, 1] = s_w * jy3
-          dz_a = _dz_dalpha(x, cw) * a_active
-          dz_b = _dz_dbeta(x, cw) * b_active
+          # y-curl (#258): the plain profile is read at u = x + τ(y − y_c)
+          # and scaled by m = 1 + κ(y − y_c); without one u = x, m = 1.
+          if objective.y_curl is not None or objective.y_curl_free is not None:
+              _z, _zx, zy, (u, m, z0, zp0) = objective.surface(
+                  x, y, _alpha, _beta, objective.spine_of(p), p)
+          else:
+              u, m, zy = x, 1.0, None
+          dz_a = _dz_dalpha(u, cw) * a_active * m
+          dz_b = _dz_dbeta(u, cw) * b_active * m
           rz = R[:, 2]
           JG[6] = proj(dz_a[:, None] * rz)
           JG[7] = proj(dz_b[:, None] * rz)
@@ -512,13 +609,26 @@ def minimize(objective: Objective, x0, *, max_iterations: int = 60,
               # ∂z/∂γ = e, ∂z/∂ln s = γ·e·|x − x₀|/s, e = exp(−|x − x₀|/s)
               ig = objective.i_gamma
               sp = objective.spine_of(p)
-              dx = np.abs(x - sp.x0)
-              e = np.exp(-dx / sp.s_x)
+              dx = np.abs(u - sp.x0)
+              e = np.exp(-dx / sp.s_x) * m
               JG[ig] = proj((e)[:, None] * rz)
               JG[ig + 1] = proj((sp.gamma * e * dx / sp.s_x)[:, None] * rz)
+          ycv = objective.y_curl_free
+          if ycv is not None:
+              # ∂z/∂κ = (y − y_c)·z₀(u), ∂z/∂τ = m·(y − y_c)·z₀′(u)
+              iy = objective.i_ycurl
+              dyc = y - ycv.y_c
+              if ycv.scale:
+                  JG[iy] = proj((dyc * z0)[:, None] * rz)
+                  iy += 1
+              if ycv.tilt:
+                  JG[iy] = proj((m * dyc * zp0)[:, None] * rz)
 
-          # local columns: ∂X/∂y_i = R·e₂, ∂X/∂x_ij = R·(1, 0, z′)
-          jy_x, jy_y = proj(np.broadcast_to(R[:, 1], (objective.n, 3)))
+          # local columns: ∂X/∂y_i = R·(0, 1, ∂z/∂y), ∂X/∂x_ij = R·(1, 0, z′)
+          if zy is None:
+              jy_x, jy_y = proj(np.broadcast_to(R[:, 1], (objective.n, 3)))
+          else:
+              jy_x, jy_y = proj(R[:, 1] + zy[:, None] * R[:, 2])
           jx_vec = R[:, 0] + zp[:, None] * R[:, 2]
           jx_x, jx_y = proj(jx_vec)
 
@@ -630,6 +740,9 @@ def minimize(objective: Objective, x0, *, max_iterations: int = 60,
               Sc -= (WX / c_d) @ WX.T
               Sc -= (HW / s_i) @ HW.T
               rhs = -gg + WX @ (g_x / c_d) + HW @ (hat_g / s_i)
+              if freeze_globals:
+                  dg = np.zeros(n_glob)
+                  break
               if freeze_curl:
                   # Zeroed curl columns would leave the system singular.
                   for f in (6, 7):

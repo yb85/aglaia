@@ -123,7 +123,7 @@ def cylindrical_dz(x, alpha: float, beta: float, spine=None,
 
 
 def cylindrical_z(x, alpha: float, beta: float, spine=None, x_support=None,
-                  cubic_w=None, soft_clip: bool = False):
+                  cubic_w=None, soft_clip: bool = False, y=None, y_curl=None):
     """Sheet height z(x) — the cubic, plus the spine-curl term when fitted.
 
     `x_support = (x_lo, x_hi)` bounds the extrapolation (#252): the fitted
@@ -134,7 +134,14 @@ def cylindrical_z(x, alpha: float, beta: float, spine=None, x_support=None,
     no line ever measured. Past each end the sheet continues along its
     TANGENT there, so the surface stays C0 and C1 at the support boundary
     (no seam in the remap) and becomes a plane outside. None = the plain
-    cubic everywhere, exactly the surface pre-#252 stamps were built on."""
+    cubic everywhere, exactly the surface pre-#252 stamps were built on.
+
+    `y_curl` (#258, an `lm_solver.YCurl`) with the page-y `y`: the profile
+    above read at x + τ(y − y_c) and scaled by 1 + κ(y − y_c)."""
+    if y_curl is not None and y is not None:
+        u, m = y_curl.apply(x, y)
+        return m * cylindrical_z(u, alpha, beta, spine, x_support,
+                                 cubic_w=cubic_w, soft_clip=soft_clip)
     x = np.asarray(x, dtype=np.float64)
     alpha, beta = curl_slopes(alpha, beta, soft_clip)
     if x_support is None:
@@ -154,7 +161,7 @@ def project_xy_model(xy_coords: np.ndarray, pvec: np.ndarray, *,
                      model: str = MODEL_CYLINDRICAL,
                      focal_length: float = 1.2,
                      n_cam: int = 8, spine=None, x_support=None,
-                     cubic_w=None, soft_clip: bool = False,
+                     cubic_w=None, soft_clip: bool = False, y_curl=None,
                      **_legacy) -> np.ndarray:
     """Model-aware replacement for page_dewarp.projection.project_xy.
 
@@ -164,6 +171,7 @@ def project_xy_model(xy_coords: np.ndarray, pvec: np.ndarray, *,
     absorbs the projective camera the keystone homography composes).
     `spine` is the fitted `lm_solver.SpineCurl`, or None. `x_support`
     bounds the extrapolation (see `cylindrical_z`); remap / replay only.
+    `y_curl`: the y-varying sheet of #258, or None.
 
     `**_legacy` swallows the twist-model keywords (`support`, `grading`, …)
     that pre-retirement replay stamps still carry; they described a surface
@@ -175,7 +183,8 @@ def project_xy_model(xy_coords: np.ndarray, pvec: np.ndarray, *,
     canonical_model(model)
     xy_coords = np.asarray(xy_coords, dtype=np.float64).reshape((-1, 2))
     z_coords = cylindrical_z(xy_coords[:, 0], pvec[6], pvec[7], spine,
-                             x_support, cubic_w=cubic_w, soft_clip=soft_clip)
+                             x_support, cubic_w=cubic_w, soft_clip=soft_clip,
+                             y=xy_coords[:, 1], y_curl=y_curl)
 
     objpoints = np.hstack((xy_coords, z_coords.reshape((-1, 1))))
     cx = float(pvec[8]) if int(n_cam) > 8 else 0.0
@@ -193,7 +202,7 @@ def project_keypoints_model(pvec: np.ndarray, keypoint_index: np.ndarray, *,
                             model: str = MODEL_CYLINDRICAL,
                             focal_length: float = 1.2,
                             n_cam: int = 8, spine=None, cubic_w=None,
-                            soft_clip: bool = False, **_legacy
+                            soft_clip: bool = False, y_curl=None, **_legacy
                             ) -> np.ndarray:
     """Model-aware replacement for page_dewarp.keypoints.project_keypoints.
 
@@ -203,20 +212,23 @@ def project_keypoints_model(pvec: np.ndarray, keypoint_index: np.ndarray, *,
     xy_coords[0, :] = 0
     return project_xy_model(xy_coords, pvec, model=model,
                             focal_length=focal_length, n_cam=n_cam,
-                            spine=spine, cubic_w=cubic_w, soft_clip=soft_clip)
+                            spine=spine, cubic_w=cubic_w, soft_clip=soft_clip,
+                            y_curl=y_curl)
 
 
 def arclength_x(params: np.ndarray, page_w: float, *,
                 model: str = MODEL_CYLINDRICAL, n: int = 4096,
                 spine=None, x_support=None, cubic_w=None,
-                soft_clip: bool = False, **_legacy
+                soft_clip: bool = False, y_curl=None, **_legacy
                 ) -> tuple[np.ndarray, np.ndarray]:
     """Cumulative mid-row arc length of the sheet over x ∈ [0, page_w].
 
     Used to build an arc-length-uniform output x grid (paper is inextensible —
     a uniform-x remap stretches text by √(1+z′²) where the sheet is steep).
     `x_support`: the bounded surface of `cylindrical_z` (constant slope
-    outside the support).
+    outside the support). `y_curl` (#258) is accepted and ignored: its row
+    y = y_c IS the plain profile, so the mid-row measure does not change —
+    rows far from it get the mid-row x-measure, not their own.
     """
     canonical_model(model)
     from aglaia.processors.geometry import dewarp_arclength_x
@@ -229,7 +241,7 @@ def get_page_dims_model(corners: np.ndarray, rough_dims, params: np.ndarray, *,
                         model: str = MODEL_CYLINDRICAL,
                         focal_length: float = 1.2,
                         n_cam: int = 8, spine=None, x_support=None,
-                        cubic_w=None, soft_clip: bool = False,
+                        cubic_w=None, soft_clip: bool = False, y_curl=None,
                         **_legacy) -> np.ndarray:
     """Model-aware replacement for page_dewarp.image.get_page_dims.
 
@@ -247,7 +259,8 @@ def get_page_dims_model(corners: np.ndarray, rough_dims, params: np.ndarray, *,
         proj = project_xy_model(
             np.asarray(dims, dtype=np.float64).reshape(1, 2), params,
             model=model, focal_length=focal_length, n_cam=n_cam, spine=spine,
-            x_support=x_support, cubic_w=cubic_w, soft_clip=soft_clip)
+            x_support=x_support, cubic_w=cubic_w, soft_clip=soft_clip,
+            y_curl=y_curl)
         return float(np.sum((dst_br - proj.flatten()) ** 2))
 
     res = minimize(objective, np.array(rough_dims, dtype=np.float64),

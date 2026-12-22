@@ -538,7 +538,7 @@ def dewarp_grid_lattice(rp: dict, n_grid_x: int,
     that stood in their place described a sheet model retired in 2026-08;
     `project_xy_model` only swallowed them.
     """
-    from aglaia.processors.lm_solver import SpineCurl
+    from aglaia.processors.lm_solver import SpineCurl, YCurl
     from aglaia.processors.PageDewarper import PageDewarper
     from aglaia.processors.sheet_models import arclength_x, project_xy_model
 
@@ -555,7 +555,9 @@ def dewarp_grid_lattice(rp: dict, n_grid_x: int,
     x_support = rp.get("x_support")
     # Sheet shape (#259): absent on older stamps → raw-x cubic, hard clip.
     shape = {"cubic_w": rp.get("cubic_w"),
-             "soft_clip": bool(rp.get("soft_clip", False))}
+             "soft_clip": bool(rp.get("soft_clip", False)),
+             # y-varying sheet (#258): absent → the plain sheet.
+             "y_curl": YCurl.from_dict(rp.get("y_curl"))}
     axs, asd = arclength_x(params, pw, spine=spine, x_support=x_support,
                            **shape)
     asd = PageDewarper._emphasise(
