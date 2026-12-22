@@ -69,6 +69,7 @@ and checks this table lists every declared key — neither the code nor this pag
 | `dewarp_cost` | scalar — copied | PageDewarper: final robust reprojection cost per keypoint, priors excluded (#248) |
 | `dewarp_spine_axis` | opaque — copied | PageDewarper: `{s_x, x0}` of the spine term a hand-set γ would use (model page-x), `None` when the binding side is unresolved (#271) |
 | `dewarp_jx` | scalar — copied | PageDewarper: horizontal scale ratio of the remap, p98 / p2 over the central 90 % (#249) |
+| `dewarp_residual` | opaque — copied | PageDewarper: the residual mesh's held-out test — `{heldout_mm: [before, after], applied, max_shift_mm}` (#276) |
 | `rectify_mode` | label — copied | PageRectifier: `joint` (one camera + surface fit) or `pair` (it ran trap → dewarp) (#257) |
 | `rectify_focal` | scalar — copied | PageRectifier: the fitted focal, pix2norm units of the analysis crop (joint only) |
 | `rectify_fallback` | label — copied | PageRectifier: why the pair ran — `no_margins`, `weak`, `manual_quad`, `joint_failed`, `joint_review`, `focal`, `margins`, `pose` |

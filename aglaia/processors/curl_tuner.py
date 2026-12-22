@@ -107,8 +107,10 @@ class CurlTuner:
         ctx.spine = None
         with SuppressOutput():
             params = pdw._solve_lm(ctx)
-            x_support, page_dims, zoom, grid = pdw._page_geometry(params, ctx)
-        rp = pdw._replay_stamp(params, ctx, page_dims, zoom, x_support)
+            x_support, page_dims, zoom, grid, residual = pdw._page_geometry(
+                params, ctx)
+        rp = pdw._replay_stamp(params, ctx, page_dims, zoom, x_support,
+                               residual)
         img = ctx.img
         pts = grid[0].reshape(-1, 2)
         oh, ow = img.shape[:2]

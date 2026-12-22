@@ -549,6 +549,27 @@ class DewarpOption(AbstractProcessorOption):
     # Margin added on each side of the spans' x-range before the tangent
     # continuation starts, as a fraction of the page width.
     support_margin: float = 0.0
+    # Residual straightening mesh (#276, LM only). The sheet (cubic + spine
+    # term) cannot represent a lifted corner or a bend that changes down the
+    # page, so what is left after the fit stays bent (D12: the last words
+    # before the gutter still rise). On: a smooth y-only field D(x, Y) is
+    # fitted to the keypoints' remaining page-y offsets
+    # (`residual_mesh.py`) and the remap samples the page at (X, Y + D).
+    # Kept only if it straightens lines it was NOT fitted to: two-fold
+    # held-out (even lines → odd, odd → even), the held-out RMS must drop by
+    # `residual_min_gain` and by 0.02 mm. Measured on the Dec 2026 review
+    # set before #275: D12 0.34 → 0.11 mm held-out, a second curled page
+    # 0.25 → 0.06 (with #275's multi-start the sheet fits D12 at 0.05 mm and
+    # the gate refuses it); every multi-column index page and the sparse
+    # ones refuse it (held-out worse); G1, G4, G5, G6 refuse it (gain
+    # < 25 %), G2 / G3 take it (max shift 0.65 / 0.56 mm). `residual_lambda` is the roughness weight
+    # (larger = stiffer, smaller correction). Stamped as
+    # `replay_params["residual"]`; a stamp without it replays as before.
+    # Not applied over a hand-set curl (the user's model, and the live
+    # curl preview could not show it).
+    residual_mesh: bool = True
+    residual_lambda: float = 1e-3
+    residual_min_gain: float = 0.25
     # Justified-margin constraints (#254, LM only). A text line's end that
     # sits on a justified margin lies on a vertical line of the PAGE (a
     # ruling of the sheet); the fit otherwise only knows that each line is an
@@ -764,6 +785,8 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         "dewarp_n_spans", "dewarp_weak", "dewarp_cost", "dewarp_spine_axis",
         # review flags (#249): the measured stretch, and the page's reasons
         "dewarp_jx", "review_reasons",
+        # the residual mesh's held-out test and whether it was applied (#276)
+        "dewarp_residual",
     })
     # page_side resolves binding_side=auto (unresolved → spine features off);
     # char_h_frac is a cache — recomputed when absent (#143).
@@ -834,6 +857,21 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                              "side of the lines' x-range before the tangent "
                              "continuation, as a fraction of the page width.",
                              advanced=True),
+        "residual_mesh": _b(True,
+                            "LM only: straighten the bends the sheet model "
+                            "leaves (a lifted corner, a curl at the gutter "
+                            "tip) with a smooth vertical correction fitted "
+                            "to the text lines. Applied only where it also "
+                            "straightens lines it was not fitted to."),
+        "residual_lambda": _f(1e-3, 1e-5, 1e-1, 1e-4,
+                              "Residual mesh stiffness: larger = smoother, "
+                              "smaller correction.", advanced=True,
+                              visible_when={"residual_mesh": [True]}),
+        "residual_min_gain": _f(0.25, 0.0, 0.9, 0.05,
+                                "Residual mesh gate: relative drop of the "
+                                "held-out line RMS it must achieve.",
+                                advanced=True,
+                                visible_when={"residual_mesh": [True]}),
         "binding_side": _e("auto", ["auto", "left", "right"],
                            "Page edge carrying the binding. auto reads the "
                            "PageDetector page_side meta (left page of a spread "
@@ -1149,7 +1187,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
     def _sample_grid(ref_h, ref_w, *, params, page_dims_w, page_dims_h,
                      decimate, zoom, focal, n_cam=8, spine=None,
                      slope_emphasis: float = 0.0, x_support=None,
-                     cubic_w=None, soft_clip: bool = False):
+                     cubic_w=None, soft_clip: bool = False, residual=None):
         """The arc-length-uniform backward sampling grid, shared by the
         forward remap and by replay so both build pixel-identical geometry.
 
@@ -1159,7 +1197,10 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         reshape/resize tail (their float dtypes differ at the LSB). ``ref_h,
         ref_w`` is the (padded) reference size for sizing + norm→pixel.
         ``x_support`` bounds the sheet's extrapolation (#252, see
-        `sheet_models.cylindrical_z`); None = the unbounded cubic."""
+        `sheet_models.cylindrical_z`); None = the unbounded cubic.
+        ``residual`` is the straightening mesh (#276, a
+        `residual_mesh.ResidualMesh`): row Y samples page-y Y + D(X, Y).
+        None = no mesh, the grid every pre-#276 stamp was built on."""
         from page_dewarp.dewarp import norm2pix, round_nearest_multiple
 
         from aglaia.processors.sheet_models import arclength_x, project_xy_model
@@ -1188,6 +1229,8 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         page_x = np.interp(np.linspace(0.0, arc_total, w_small), arc_s, arc_xs)
         page_y = np.linspace(0, page_dims_h, h_small)
         gx, gy = np.meshgrid(page_x, page_y)
+        if residual is not None:
+            gy = gy + residual.grid(page_x, page_y)
         page_xy = np.hstack((gx.flatten().reshape((-1, 1)),
                              gy.flatten().reshape((-1, 1)))).astype(np.float32)
         image_points = project_xy_model(
@@ -1207,6 +1250,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         from, plus the scale to the full output — ``(im_x, im_y, pad_px,
         scale_x, scale_y)``; what the meta carry needs (#139)."""
         from aglaia.processors.lm_solver import SpineCurl
+        from aglaia.processors.residual_mesh import ResidualMesh
         from aglaia.processors.sheet_models import canonical_model
 
         # Raises for a node stamped with a retired twist/spline model: the
@@ -1235,7 +1279,10 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             x_support=params.get("x_support"),
             # Absent on pre-#259 stamps → the raw-x cubic, hard clip.
             cubic_w=params.get("cubic_w"),
-            soft_clip=bool(params.get("soft_clip", False)))
+            soft_clip=bool(params.get("soft_clip", False)),
+            # Absent on pre-#276 stamps, and wherever the gate refused the
+            # mesh → None: the grid without it.
+            residual=ResidualMesh.from_dict(params.get("residual")))
         im_x = image_points[:, 0, 0].reshape(shp)
         im_y = image_points[:, 0, 1].reshape(shp)
         if coarse:
@@ -1271,6 +1318,11 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         self.multistart_grid = bool(getattr(options, "multistart_grid", True))
         self.support_margin = max(
             float(getattr(options, "support_margin", 0.0) or 0.0), 0.0)
+        self.residual_mesh = bool(getattr(options, "residual_mesh", True))
+        self.residual_lambda = max(
+            float(getattr(options, "residual_lambda", 1e-3) or 1e-3), 1e-6)
+        self.residual_min_gain = float(
+            getattr(options, "residual_min_gain", 0.25) or 0.0)
         self.binding_side = str(getattr(options, "binding_side", "auto")
                                 or "auto").lower()
         if self.binding_side not in ("auto", "left", "right"):
@@ -2681,12 +2733,75 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         lo, hi = float(xs.min()) - m, float(xs.max()) + m
         return [lo, hi] if hi > lo else None
 
-    def _page_geometry(self, params, ctx):
-        """(x_support, page_dims, zoom, grid) of a fitted sheet: the page
-        dims with their divergence guard, the remap scale and the decimated
-        sampling grid (`_sample_grid`'s tuple). Shared by `_finish_dewarp`
-        and the live curl tuner, so the preview sizes the page as the rerun
-        does."""
+    #: Residual mesh gate (#276): lines needed (≥ 4 per fold), the absolute
+    #: held-out gain it must also buy, in mm on the page, and the steepest
+    #: vertical compression it may cause (d(Y + D)/dY; ≤ 0 would fold rows).
+    _RESIDUAL_MIN_SPANS = 8
+    _RESIDUAL_MIN_GAIN_MM = 0.02
+    _RESIDUAL_MIN_SLOPE = 0.5
+
+    def _residual_mesh(self, img_buf, params, ctx, page_dims, zoom,
+                       x_support):
+        """The straightening mesh for this fit (#276), or None.
+
+        Traces every keypoint back onto the fitted page, fits D to the
+        page-y offsets and keeps it only if the two-fold held-out test of
+        `residual_mesh.gate` passes. The test's numbers, in mm, go to
+        `meta["dewarp_residual"]` whatever the outcome."""
+        img_buf.meta.pop("dewarp_residual", None)   # a retried rung's
+        if (not self.residual_mesh or self.backend != "lm"
+                or ctx.manual_curl is not None or ctx.flat or self._flat_fit):
+            return None
+        from aglaia.processors import residual_mesh as rm
+        try:
+            x, y, sid = rm.keypoints_on_page(
+                params, ctx.dstpoints, ctx.span_counts, n_cam=ctx.n_cam,
+                focal=ctx.focal, spine=ctx.spine, x_support=x_support,
+                **ctx.shape_kw)
+            if not (np.all(np.isfinite(x)) and np.all(np.isfinite(y))):
+                return None
+            g = rm.gate(x, y, sid, lam=self.residual_lambda,
+                        min_spans=self._RESIDUAL_MIN_SPANS)
+            if g is None:
+                return None
+            # mm per page unit: output px per unit (`_sample_grid`'s
+            # 0.5·zoom·max(h, w)) at the input DPI.
+            mm = (0.5 * float(zoom) * max(ctx.img.shape[:2]) * 25.4
+                  / float(ctx.input_dpi or 300.0))
+            before, after = g[0] * mm, g[1] * mm
+            record = {"heldout_mm": [round(before, 4), round(after, 4)],
+                      "applied": False}
+            img_buf.meta["dewarp_residual"] = record
+            if not (after <= (1.0 - self.residual_min_gain) * before
+                    and before - after >= self._RESIDUAL_MIN_GAIN_MM):
+                return None
+            mesh = rm.fit_residual(x, y, sid, lam=self.residual_lambda)
+            if mesh is None:
+                return None
+            gx = np.linspace(0.0, float(page_dims[0]), 64)
+            gy = np.linspace(0.0, float(page_dims[1]), 96)
+            D = mesh.grid(gx, gy)
+            slope = 1.0 + np.diff(D, axis=0) / np.diff(gy)[:, None]
+            if not (np.all(np.isfinite(D))
+                    and float(slope.min()) > self._RESIDUAL_MIN_SLOPE):
+                return None
+        except Exception as e:  # noqa: BLE001 — a refinement, never fatal
+            print(f"[PageDewarper] residual mesh skipped: {e}", flush=True)
+            return None
+        record["applied"] = True
+        record["max_shift_mm"] = round(float(np.abs(D).max()) * mm, 3)
+        return mesh
+
+    def _page_geometry(self, params, ctx, img_buf=None):
+        """(x_support, page_dims, zoom, grid, residual) of a fitted sheet:
+        the page dims with their divergence guard, the remap scale, the
+        straightening mesh (#276) and the decimated sampling grid
+        (`_sample_grid`'s tuple) built through it. Shared by
+        `_finish_dewarp` and the live curl tuner, so the preview sizes the
+        page as the rerun does. ``img_buf`` is the page whose mesh is
+        decided (its meta records the held-out test); None = no mesh — the
+        tuner's case: the mesh is never applied over a hand-set curl, so the
+        rerun of any curl it previews has none either."""
         from aglaia.processors import sheet_models
 
         rough_dims = ctx.rough_dims
@@ -2713,21 +2828,24 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         # the live remap and a replayed remap are pixel-identical).
         zoom = self._scale_zoom(rough_dims, page_dims)
         img = ctx.img
+        residual = (None if img_buf is None else self._residual_mesh(
+            img_buf, params, ctx, page_dims, zoom, x_support))
         grid = self._sample_grid(
             img.shape[0], img.shape[1], params=params,
             page_dims_w=page_dims[0], page_dims_h=page_dims[1],
             decimate=self.cfg.REMAP_DECIMATE, zoom=zoom, focal=ctx.focal,
             n_cam=ctx.n_cam, spine=ctx.spine,
             slope_emphasis=ctx.slope_emphasis, x_support=x_support,
-            **ctx.shape_kw)
-        return x_support, page_dims, zoom, grid
+            residual=residual, **ctx.shape_kw)
+        return x_support, page_dims, zoom, grid, residual
 
-    def _replay_stamp(self, params, ctx, page_dims, zoom, x_support) -> dict:
+    def _replay_stamp(self, params, ctx, page_dims, zoom, x_support,
+                      residual=None) -> dict:
         """The `replay_params` of a fitted sheet: cubic-sheet remap on the
         source buffer. The replay engine rebuilds the grid from `params` +
         `page_dims` against the source image shape and applies one warp."""
         img, model_dims = ctx.img, ctx.model_dims
-        return {
+        stamp = {
             "params": params.tolist(),
             "page_dims": [float(page_dims[0]), float(page_dims[1])],
             "src_shape": [int(img.shape[0]), int(img.shape[1])],
@@ -2755,6 +2873,11 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             "cubic_w": ctx.cubic_w,
             "soft_clip": bool(ctx.soft_clip),
         }
+        if residual is not None:
+            # Straightening mesh (#276). Only stamped when applied, so a page
+            # the gate refused stamps exactly what it stamped before.
+            stamp["residual"] = residual.as_dict()
+        return stamp
 
     def _finish_dewarp(self, img_buf: ImageBuffer, params, ctx) -> ImageBuffer:
         """Post-solve: build page_dims (with the divergence guard + bspline
@@ -2765,7 +2888,8 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         char_h_frac = ctx.char_h_frac
         _orig_buffer = ctx.orig_buffer
         success = True
-        x_support, page_dims, zoom, grid = self._page_geometry(params, ctx)
+        x_support, page_dims, zoom, grid, residual = self._page_geometry(
+            params, ctx, img_buf)
         image_points, grid_shape, target_w, target_h, _, _ = grid
 
         im_x_dec = image_points[:, 0, 0].reshape(grid_shape).astype(np.float32)
@@ -2872,7 +2996,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             # user chose. This only says WHO chose it.
             stamp_manual(img_buf, "curl")
         img_buf.meta["replay_params"] = self._replay_stamp(
-            params, ctx, page_dims, zoom, x_support)
+            params, ctx, page_dims, zoom, x_support, residual)
         # Evidence of the fit (#248), for the review flags of #249: how many
         # spans constrained it, whether it ran under the weak-page priors, and
         # its final robust reprojection cost.

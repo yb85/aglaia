@@ -807,8 +807,10 @@ fits and stamps exactly as before.
 (#273). `CurlTuner` builds the problem once and answers each curl with the
 step's own code: `_set_manual_curl` (the priors, cubic and margin anchors a
 rerun with that curl poses), `_solve_lm`, `_page_geometry` (page dims, zoom,
-sampling grid) and `_replay_stamp`, then a low-resolution remap. A test holds
-its `replay_params` equal to a real run's.
+residual mesh, sampling grid) and `_replay_stamp`, then a low-resolution
+remap. A test holds its `replay_params` equal to a real run's. The tuner asks
+`_page_geometry` for no mesh: the mesh (#276) is never applied over a hand-set
+curl, so the rerun of a previewed curl has none either.
 
 ### Traced evidence (#279)
 
@@ -899,6 +901,50 @@ little worse on G1/G6 (jx 1.06 → 1.09, 1.14 → 1.19); G2–G4 have no qualify
 margin; D07's two-column index gets none either. Hence off by default. The
 review's large gain belongs to the camera-frame fit (#257): after the keystone
 homography the camera the dewarp models is not the real one.
+
+### Residual straightening mesh (`residual_mesh`, default on, #276)
+
+The sheet (cubic + spine term) cannot represent a lifted corner or a bend that
+changes down the page; whatever it cannot represent stays bent (D12: the last
+words before the gutter still rise). After the fit, every span keypoint is
+traced back onto the fitted page (Newton on the projection) and lands at a
+page-y `y` a little off its line's height `Y`. `residual_mesh.py` fits a
+smooth field D(x, Y) to those offsets — a tensor cubic B-spline over the
+lines' own box (6 knot intervals per axis), a second-difference roughness
+penalty `residual_lambda` (default 1e-3; larger = stiffer) and a Huber IRLS
+fit, constant outside the box — and the remap samples the page at
+(X, Y + D(X, Y)). It is y-only: the per-keypoint page-x is free in the fit,
+so the x residual is absorbed already. The output size does not change.
+
+It is **gated on held-out lines**: fitted on the even lines and scored on the
+odd ones, then the other way round. It is applied only if the held-out RMS
+(each keypoint's output row against its line's median) drops by
+`residual_min_gain` (25 %) and by 0.02 mm, on a page of ≥ 8 lines, and if it
+compresses no row band past half (`d(Y + D)/dY > 0.5`). It is skipped on a
+hand-set curl (the user's model; the live curl preview does not show it), on
+the flat rungs and off the LM backend. `meta["dewarp_residual"]` records the
+test — `{heldout_mm: [before, after], applied, max_shift_mm}` — whatever the
+outcome; `replay_params["residual"]` (`{version, box, tx, ty, coeffs}`)
+carries the mesh only when it is applied, so a refused page stamps exactly
+what it stamped before, and a stamp without the key (every pre-#276 one)
+replays unchanged. `dewarp_grid_lattice` adds the same D to the overlay grid.
+
+Measured on the Dec 2026 review set before the grid multi-start (#275)
+(in-process re-runs, forced), held-out RMS in mm: D12 0.335 → 0.114 (applied, max shift 2.7 mm), a second curled
+page of the same book 0.250 → 0.064, G2 0.062 → 0.037 and G3 0.118 → 0.055
+(applied, max shift 0.65 / 0.56 mm, no visible change but straighter line
+ends), D13 0.104 → 0.059, D14 0.069 → 0.047 (0.2 mm). Refused: G1
+(0.054 → 0.045, −17 %; 0.33 mm if forced), G4, G5, G6, D08, and every
+multi-column index (D05, D06, D07, another two-column page: held-out
+*worse*, the "bend" there is a second column at another height); D09 / D10
+have too few lines. Geometry harness: synthetic scenes all refuse it (their
+held-out residual is 0.02–0.04 mm, the sheet fits them), so every score and
+the replay-stamp digest are unchanged.
+
+With #275 the sheet itself fits D12 (held-out 0.049 mm before the mesh), so
+the gate now refuses it there (0.049 → 0.051); G2 / G3 still take it
+(0.062 → 0.037, 0.118 → 0.055; max shift 0.65 / 0.56 mm), G1, G4–G6 and the
+multi-column indexes still refuse it.
 
 ### Review flags (`review_*`, #249)
 
