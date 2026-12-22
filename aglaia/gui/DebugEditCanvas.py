@@ -22,7 +22,11 @@ Two shapes are enough for the three tunable stages:
 
 Both are drawn in SOURCE-image coordinates and mapped through the canvas's own
 fit rect, so they stay registered with the picture at any window size. The
-dewarp needs no handle: its three curl coefficients are sliders.
+dewarp's curl coefficients are sliders; its spine has two **line handles**
+(#278) — a page line with a knob that drags sideways, one for where the fold
+is and one for how wide it is — and its evidence can be **traced** (#279): in
+trace mode a drag draws a polyline, handed back whole on release; each traced
+line carries a trash badge.
 """
 from __future__ import annotations
 
@@ -44,6 +48,10 @@ _POLY_LINE = QColor(60, 220, 60)
 _POLY_VERTEX = QColor(255, 255, 255)
 _POLY_ACTIVE = QColor(255, 190, 60)
 _ROT_LINE = QColor(255, 190, 60)
+#: The spine handle (#278): the fold line and its width line.
+_HANDLE_LINE = QColor(255, 220, 40)
+#: Traced evidence (#279), by kind.
+_TRACE_LINES = {"text": QColor(40, 170, 255), "vertical": QColor(255, 120, 30)}
 #: The live dewarp preview. Deliberately NOT the renderer's green: that grid
 #: is what was fitted, this one is what the sliders are asking for.
 _PREVIEW_LINE = QColor(255, 90, 200)
@@ -87,6 +95,11 @@ class EditCanvas(ZoomCanvas):
     #: A drag on the dewarp OUTPUT picture (#277): (u, v_from, v_to) in
     #: output pixels — the point grabbed at row v_from belongs on row v_to.
     pin_dragged = Signal(float, float, float)
+    #: A traced line (#279): ``(kind, [[x, y], …])`` in stage coords, once,
+    #: on release. Trace mode ends with it.
+    traced = Signal(str, object)
+    #: The trash badge of traced line ``i`` was pressed.
+    trace_deleted = Signal(int)
 
     def __init__(self, parent: Optional[QWidget] = None, **kw):
         super().__init__(parent, **kw)
@@ -114,6 +127,15 @@ class EditCanvas(ZoomCanvas):
         self._preview_image = None
         self._drag_vertex: Optional[int] = None
         self._drag_rot = False
+        # Line handles (#278): `{"name", "line": [[x, y], …], "knob": [x, y]}`
+        # in stage coords. A knob drags; the host answers with new lines.
+        self._handles: list = []
+        self._drag_handle: Optional[int] = None
+        # Traced lines (#279): `{"kind", "pts"}` in stage coords, drawn with a
+        # trash badge each; `_trace_kind` set = the next drag draws one.
+        self._traces: list = []
+        self._trace_kind: Optional[str] = None
+        self._stroke: Optional[list] = None
         # Layout-set mode (#118): several polygons at once, each with a
         # delete badge, plus one add badge. `_poly` stays the single-shape
         # path (the keystone quad, and PageDetector rows on a node with no
@@ -148,6 +170,7 @@ class EditCanvas(ZoomCanvas):
         self._drag_layout = None
         self._drag_vertex = None
         self._drag_rot = False
+        self._handles, self._drag_handle = [], None
         self.update()
 
     def polygon(self) -> Optional[list[list[float]]]:
@@ -184,6 +207,7 @@ class EditCanvas(ZoomCanvas):
         self._drag_vertex = None
         self._drag_layout = None
         self._drag_rot = False
+        self._handles, self._drag_handle = [], None
         self.update()
 
     def layouts(self) -> list:
@@ -250,11 +274,52 @@ class EditCanvas(ZoomCanvas):
                     return ("delete", i)
         return None
 
+    def set_handles(self, handles) -> None:
+        """Install the line handles (stage coords), or clear with None.
+
+        Each is a page line drawn as a polyline and a knob on it. Dragging a
+        knob emits ``edited("handle", {"name", "pt": [x, y]})`` per step — the
+        cursor in stage coords — and `edit_finished` on release; the host
+        turns the point into its own value and redraws the lines. During a
+        drag the knob follows the cursor along x."""
+        if self._drag_handle is not None:
+            return                  # never yank a handle out of a drag
+        self._handles = [{"name": str(h["name"]),
+                          "line": [[float(x), float(y)] for x, y in h["line"]],
+                          "knob": [float(h["knob"][0]), float(h["knob"][1])]}
+                         for h in (handles or [])]
+        self.update()
+
+    def handles(self) -> list:
+        return [dict(h) for h in self._handles]
+
+    def set_traces(self, traces) -> None:
+        """Install the traced lines (stage coords) to draw, or clear."""
+        self._traces = [{"kind": str(t.get("kind")),
+                         "pts": [[float(x), float(y)] for x, y in t["pts"]]}
+                        for t in (traces or [])]
+        self.update()
+
+    def set_trace_mode(self, kind: Optional[str]) -> None:
+        """`kind` = the next drag traces a line of that kind; None = off."""
+        self._trace_kind = kind or None
+        self._stroke = None
+        self.setCursor(Qt.CursorShape.CrossCursor if kind
+                       else Qt.CursorShape.ArrowCursor)
+
+    def _trace_badge_hit(self, pos) -> Optional[int]:
+        target = QPointF(pos)
+        for i, t in enumerate(self._traces):
+            mid = t["pts"][len(t["pts"]) // 2]
+            if (self._to_view(*mid) - target).manhattanLength() <= BADGE_R * 2:
+                return i
+        return None
+
     def set_preview(self, lines) -> None:
         """Install read-only polylines (stage coords), or clear with None.
 
-        The dewarp has no handle — its shape is three numbers — so the only
-        way to know what a slider did was to reprocess and look. This draws
+        The dewarp's curl is three numbers on sliders, so the only way to
+        know what a slider did was to reprocess and look. This draws
         the sheet the sliders describe, live, before anything is rerun."""
         self._preview = [list(pl) for pl in (lines or [])]
         self.update()
@@ -318,7 +383,8 @@ class EditCanvas(ZoomCanvas):
 
     def is_editing(self) -> bool:
         return (self._drag_vertex is not None or self._drag_rot
-                or self._pin_drag is not None)
+                or self._pin_drag is not None
+                or self._drag_handle is not None)
 
     def _frame(self) -> tuple[int, int]:
         """Size of the STAGE frame the geometry lives in. Falls back to the
@@ -367,6 +433,15 @@ class EditCanvas(ZoomCanvas):
     def mousePressEvent(self, ev: QMouseEvent) -> None:  # noqa: N802
         pos = ev.position().toPoint() if hasattr(ev, "position") else ev.pos()
         if ev.button() == Qt.MouseButton.LeftButton and self._pix is not None:
+            hit = self._trace_badge_hit(pos) if self._traces else None
+            if hit is not None:
+                self.trace_deleted.emit(hit)
+                return
+            if self._trace_kind:
+                src = self._to_src(pos)
+                if src is not None:
+                    self._stroke = [[float(src[0]), float(src[1])]]
+                    return
             if self._layouts:
                 hit = self._badge_hit(pos)
                 if hit is not None:
@@ -383,6 +458,13 @@ class EditCanvas(ZoomCanvas):
             if end is not None and (end - QPointF(pos)).manhattanLength() <= GRAB_PX * 2:
                 self._drag_rot = True
                 return
+            if self._handles:
+                near = self._nearest_vertex(
+                    pos, [[h["knob"] for h in self._handles]])
+                if near is not None:
+                    self._drag_handle = near[1]
+                    self.update()
+                    return
             if self._poly:
                 near = self._nearest_vertex(pos, [self._poly])
                 if near is not None:
@@ -398,10 +480,28 @@ class EditCanvas(ZoomCanvas):
 
     def mouseMoveEvent(self, ev: QMouseEvent) -> None:  # noqa: N802
         pos = ev.position().toPoint() if hasattr(ev, "position") else ev.pos()
+        if self._stroke is not None:
+            src = self._to_src(pos)
+            if src is not None:
+                last = self._to_view(*self._stroke[-1])
+                if (last - QPointF(pos)).manhattanLength() >= 4:
+                    self._stroke.append([float(src[0]), float(src[1])])
+                    self.update()
+            return
         if self._pin_drag is not None:
             out = self._view_to_output(pos)
             if out is not None:
                 self._pin_drag[2] = out[1]      # y only: the mesh is y-only
+                self.update()
+            return
+        if self._drag_handle is not None:
+            src = self._to_src(pos)
+            if src is not None:
+                h = self._handles[self._drag_handle]
+                h["knob"][0] = float(src[0])
+                self.edited.emit("handle", {"name": h["name"],
+                                            "pt": [float(src[0]),
+                                                   float(src[1])]})
                 self.update()
             return
         if self._drag_rot:
@@ -441,6 +541,13 @@ class EditCanvas(ZoomCanvas):
         super().mouseMoveEvent(ev)
 
     def mouseReleaseEvent(self, ev: QMouseEvent) -> None:  # noqa: N802
+        if self._stroke is not None:
+            stroke, kind = self._stroke, self._trace_kind
+            self.set_trace_mode(None)
+            self.update()
+            if len(stroke) >= 2:
+                self.traced.emit(kind, stroke)
+            return
         if self._pin_drag is not None:
             u, v0, v1 = self._pin_drag
             self._pin_drag = None
@@ -448,10 +555,12 @@ class EditCanvas(ZoomCanvas):
             if abs(v1 - v0) >= 1.0:
                 self.pin_dragged.emit(u, v0, v1)
             return
-        if self._drag_rot or self._drag_vertex is not None:
+        if (self._drag_rot or self._drag_vertex is not None
+                or self._drag_handle is not None):
             self._drag_rot = False
             self._drag_vertex = None
             self._drag_layout = None
+            self._drag_handle = None
             self.update()
             # AFTER clearing the flags: the host checks `is_editing()` to
             # tell a drag step from a commit.
@@ -567,7 +676,9 @@ class EditCanvas(ZoomCanvas):
         if self._pix is None or (self._poly is None and self._rot_deg is None
                                  and not self._preview and not self._layouts
                                  and self._preview_image is None
-                                 and not self._pins and self._pin_drag is None):
+                                 and not self._pins and self._pin_drag is None
+                                 and not self._handles and not self._traces
+                                 and not self._stroke):
             return
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -619,6 +730,25 @@ class EditCanvas(ZoomCanvas):
                 p.drawLine(self._output_to_view(u, v0),
                            self._output_to_view(u, v1))
                 p.drawEllipse(self._output_to_view(u, v1), 4, 4)
+        for t in self._traces + ([{"kind": self._trace_kind,
+                                   "pts": self._stroke}]
+                                 if self._stroke else []):
+            p.setPen(QPen(_TRACE_LINES.get(t["kind"], _POLY_ACTIVE), 3))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawPolyline(QPolygonF([self._to_view(x, y)
+                                      for x, y in t["pts"]]))
+        for t in self._traces:
+            self._draw_badge(p, self._to_view(*t["pts"][len(t["pts"]) // 2]),
+                             "trash")
+        for i, h in enumerate(self._handles):
+            p.setPen(QPen(_HANDLE_LINE, 2, Qt.PenStyle.DashLine))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawPolyline(QPolygonF([self._to_view(x, y)
+                                      for x, y in h["line"]]))
+            p.setPen(QPen(_HANDLE_LINE, 2))
+            p.setBrush(_POLY_ACTIVE if i == self._drag_handle
+                       else _POLY_VERTEX)
+            p.drawEllipse(self._to_view(*h["knob"]), 7, 7)
         if self._rot_deg is not None:
             end = self._rot_end()
             if end is not None:

@@ -165,7 +165,7 @@ slider from).
 | SkewFinder | a rotation handle on the image and a slider, both on the same angle |
 | PageDetector | the ROI polygon — drag a vertex, double-click an edge to add one |
 | TrapezoidalCorrection | the column quad — drag a corner. **Four corners, no more**: a keystone is a projective map from exactly four points, so this polygon refuses insertion. When the step fell back and found no quad, the corners are seeded from the frame — that is precisely the page a user wants to draw one on |
-| PageDewarper | sliders for **arch**, **tilt** and the spine γ, a **Binding** selector, **Find a better fit**, **Force dewarp**, plus **Straighten remaining bends** and drag-to-pin on the output (#277). The grid and the output preview the real result live |
+| PageDewarper | sliders for **arch**, **tilt** and the spine γ, the **spine handle** on the image, **Trace a text line** / **Trace an edge**, a **Binding** selector, **Find a better fit**, **Force dewarp**, plus **Straighten remaining bends** and drag-to-pin on the output (#277). The grid and the output preview the real result live |
 
 **Arch and tilt are not the fitted parameters.** The solver fits α and β, the
 sheet's slopes at its two fixed points: model x = 0 (the left edge) and
@@ -252,6 +252,31 @@ disabled and says why, and **Binding** (auto / left edge / right edge) sets the
 side for the page (`manual_overrides.binding_side`). The note beside it shows
 what auto found. Setting a side changes the automatic fit too (spine weights,
 curl seeds, γ grid), exactly as the step's `binding_side` option would (#272).
+
+**The spine handle (#278).** Two dashed yellow page lines on the source: the
+fold (where γ lifts the sheet) and, inside it, the line one decay length away
+(how wide the fold is). Drag a knob sideways to move a line; the live result
+follows as for a slider, and the release stores the curl's `x0` or `s`
+(fractions of the model page width, see processors.md). The lines are page
+lines of the current fit, so they bend with the sheet. They appear when γ has
+somewhere to go — a binding side, or an `x0` already placed — and a placed
+`x0` enables γ on a single page without a Binding choice. A slider move
+keeps the placed spine; a "Find a better fit" pick, a plain curl, drops it.
+
+**Trace a text line (#279).** Press the button, then drag along a line of
+text on the source — one the detector missed, or one that comes out bent.
+The release stores it in `manual_overrides.lines` with the frame it was drawn
+on and reruns the page; the fit then uses it, weighted above a detected line
+(see processors.md). Traced lines are drawn in blue, each with a trash
+badge; **Clear override** drops them with the curl. With a stored curl the
+live preview re-solves on the new evidence; an automatic fit shows it on the
+rerun.
+
+**Trace an edge (#280)** works the same way for a straight vertical edge — a
+text margin, a column rule, the paper's edge — drawn in orange. The lines
+that end on it are held to one vertical line of the page, which is the only
+control that corrects a leaning margin (pitch, shear): the sliders set the
+curl, not the camera.
 
 **Tune the keystone first.** A stored curl is frozen, but the pose is
 re-fitted around it on every run, from the dewarp's input. A quad edit (or a
@@ -609,7 +634,7 @@ Engine cards:
   lines, lower it to offload fewer. See `aglaia/workers/ocr/apple_docs.py`.
 - **Apple Vision** (`apple_vision`) — the flat `VNRecognizeTextRequest`
   path with the geometric Markdown heuristics.
-- **Surya 2** / **GLM-OCR** / **Unlimited-OCR** — local VLM engines, served
+- **Surya 2** / **GLM-OCR** — local VLM engines, served
   by MLX on Apple Silicon and vLLM on CUDA (needed off-mac and for full-page
   VLM runs). PaddleOCR-VL was dropped in 2026-07.
 - **Cloud OCR (Mistral)** (`mistral_cloud`) — **whole-document** engine. The

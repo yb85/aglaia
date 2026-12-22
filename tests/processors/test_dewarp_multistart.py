@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import pickle
 from pathlib import Path
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
@@ -108,6 +109,7 @@ def test_lm_keeps_the_lowest_cost_start(monkeypatch):
     monkeypatch.setattr(lm_solver, "minimize", spy)
     d = _d()
     d.spine_gammas = ()
+    d.multistart_grid = False           # the seeds alone (grid: #275 below)
     ctx, early = d._build_dewarp_problem(_buf("left"))
     assert early is None
     assert np.array_equal(ctx.params[6:8], [0.0, 0.0])    # LM builds flat
@@ -124,3 +126,96 @@ def test_single_start_backends_take_the_curled_seed(side):
     ctx, early = d._build_dewarp_problem(_buf(side))
     assert early is None
     assert np.allclose(ctx.params[6:8], PageDewarper._CURL_SEEDS[binding])
+
+
+# ── #275: the candidate gallery's frozen-curl grid as extra starts ──────────
+#
+# The seeds leave some pages in a basin whose objective is 15-30x a point the
+# sliders reach (D12, another page of the same book: 1.08e-2 → 3.7e-4 and
+# 8.2e-3 → 4.6e-4, measured on the user's projects — private test). The
+# fixture page has no such basin, so the logic is tested with a scripted
+# solver, and the real solve only for "a good page is left alone".
+
+def _scripted(frozen_costs, free_cost):
+    """A stand-in for `_minimize`: frozen solves cost `frozen_costs[(α, β)]`
+    (1.0 elsewhere), a free solve `free_cost`; x is returned as started."""
+    calls = []
+
+    def minimize(_obj, x0, freeze_curl=False, **_kw):
+        x0 = np.asarray(x0, dtype=np.float64).copy()
+        key = (round(float(x0[6]), 3), round(float(x0[7]), 3))
+        calls.append((key, freeze_curl))
+        fun = frozen_costs.get(key, 1.0) if freeze_curl else free_cost
+        return SimpleNamespace(fun=fun, x=x0)
+    return minimize, calls
+
+
+def _grid_case(monkeypatch, frozen_costs, free_cost, dims_ok=True):
+    d = _d()
+    monkeypatch.setattr(d, "_grid_dims_ok", lambda ctx, p: dims_ok)
+    p = np.zeros(20)
+    ctx = SimpleNamespace(params=p)
+    best = SimpleNamespace(fun=1e-2, x=p)
+    minimize, calls = _scripted(frozen_costs, free_cost)
+    fit, start = d._grid_start(ctx, best, "seed", lambda spine: None, minimize)
+    return best, fit, start, calls
+
+
+def test_grid_is_the_galleries_solved_frozen_then_the_cheapest_released(
+        monkeypatch):
+    from aglaia.processors.curl_tuner import CurlTuner
+    best, fit, start, calls = _grid_case(
+        monkeypatch, {(0.0, 0.1): 5e-4, (0.1, 0.0): 6e-4}, 4e-4)
+    grid = [(a, b) for a in CurlTuner.CANDIDATE_SLOPES
+            for b in CurlTuner.CANDIDATE_SLOPES]
+    assert calls[:9] == [(ab, True) for ab in grid]
+    assert calls[9:] == [((0.0, 0.1), False)]     # one release, the cheapest
+    assert fit is not best and fit.fun == 4e-4
+    assert tuple(start[6:8]) == (0.0, 0.1)        # the spine search starts here
+
+
+def test_a_grid_fit_must_halve_the_objective(monkeypatch):
+    """On a good page the objective is flat along the x-scale: a start from
+    the grid ends at the same cost with another page width. A tie, or a
+    small gain, keeps the seeds' fit."""
+    best, fit, start, _ = _grid_case(monkeypatch, {(0.0, 0.1): 5e-3}, 6e-3)
+    assert fit is best and start == "seed"
+
+
+def test_a_grid_fit_that_changes_the_page_aspect_is_refused(monkeypatch):
+    best, fit, start, _ = _grid_case(monkeypatch, {(0.0, 0.1): 5e-4}, 4e-4,
+                                     dims_ok=False)
+    assert fit is best and start == "seed"
+
+
+def test_no_release_when_no_frozen_fit_beats_the_seeds(monkeypatch):
+    best, fit, _, calls = _grid_case(monkeypatch, {}, 1e-9)
+    assert len(calls) == 9 and all(frozen for _, frozen in calls)
+    assert fit is best
+
+
+@pytest.mark.parametrize("dims, ok", [
+    ((1.0, 1.0), True),       # the rough page
+    ((0.8, 0.85), True),      # smaller, same aspect
+    ((1.0, 2.5), False),      # too tall
+    ((1.4, 1.0), False),      # aspect 1.4 × the rough page's
+    ((-1.0, 1.0), False)])
+def test_grid_dims_gate(monkeypatch, dims, ok):
+    from aglaia.processors import sheet_models
+    d = _d()
+    ctx, early = d._build_dewarp_problem(_buf("left"))
+    assert early is None
+    rw, rh = (float(v) for v in ctx.rough_dims)
+    monkeypatch.setattr(sheet_models, "get_page_dims_model",
+                        lambda *a, **k: np.array([dims[0] * rw, dims[1] * rh]))
+    assert d._grid_dims_ok(ctx, ctx.params) is ok
+
+
+def test_the_grid_leaves_a_good_page_alone():
+    """The fixture page is solved well by the seeds: with the grid on, its
+    output is bit-identical."""
+    on = _signature(_d().process(_buf("left")))
+    off = _signature(PageDewarper(DewarpOption(
+        **{**BASE, "multistart_grid": False})).process(_buf("left")))
+    assert _d().multistart_grid is True             # the default
+    assert on == off

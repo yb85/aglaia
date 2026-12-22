@@ -195,3 +195,69 @@ def test_heuristic_hand_in_real_scan_is_rejected():
     hand_x = int(0.13 * w)
     for (x0, y0, x1, y1) in boxes:
         assert x0 >= hand_x, f"hand-area box leaked through: {(x0,y0,x1,y1)}"
+
+
+def _bare_dbnet(target_size):
+    """A DbnetBackend without its model: input_side needs none."""
+    from aglaia.processors.layout_backends.dbnet import DbnetBackend
+    b = DbnetBackend.__new__(DbnetBackend)
+    b.target_size = target_size
+    return b
+
+
+def test_dbnet_auto_input_keeps_the_processing_resolution():
+    """Auto (0) must not shrink the image PageDetector hands over: a fixed
+    960 halved a 1920 px frame at 100 dpi, and corner folios fell under
+    min_area_px. Clamped into [960, 1920]."""
+    b = _bare_dbnet(0)
+    assert b.input_side(1080, 1920) == 1920
+    assert b.input_side(1080, 1440) == 1440
+    assert b.input_side(2160, 3840) == 1920      # capped
+    assert b.input_side(400, 600) == 960         # small input: as before
+
+
+def test_dbnet_explicit_input_size_wins():
+    assert _bare_dbnet(1280).input_side(1080, 1920) == 1280
+
+
+def test_page_detector_forwards_target_size(monkeypatch):
+    import aglaia.processors.PageDetector as pd_mod
+
+    class _Det:
+        target_size = 0
+
+        def detect(self, img):
+            return []
+
+    monkeypatch.setattr(pd_mod, "get_backend", lambda name: _Det())
+    pd = pd_mod.PageDetector(pd_mod.PageOption(target_size=1280))
+    assert pd.detector.target_size == 1280
+
+
+def test_dbnet_high_resolution_pass_is_completed_at_960():
+    """Above 960 a second pass at 960 adds the boxes the network only sees
+    there (a centred "- 5 -" folio), and only those: a box touching a
+    high-resolution one is the same text, already found."""
+    b = _bare_dbnet(0)
+    b.net = b._net_lo = object()
+    hi = [(100, 100, 900, 130), (100, 140, 900, 170)]
+    lo = [(98, 98, 902, 132),            # same line, coarser
+          (480, 20, 520, 40)]            # the folio only 960 sees
+    b._detect_at = lambda img, side, net=None: [(x, (side, 1)) for x in
+                                                (hi if side > 960 else lo)]
+    img = np.zeros((1080, 1920, 3), np.uint8)
+    assert b.detect(img) == hi + [(480, 20, 520, 40)]
+    assert b.kernel_sizes == [(1920, 1)] * 2 + [(960, 1)]   # index-aligned
+    b.target_size = 960
+    assert b.detect(img) == lo
+
+
+def test_dbnet_960_pass_has_its_own_net():
+    """cv2.dnn reallocates a net on each change of input shape: the 960 pass
+    runs on a second net, so neither net switches shape between frames."""
+    b = _bare_dbnet(0)
+    b.net, b._net_lo = "hi-net", "lo-net"
+    seen = []
+    b._detect_at = lambda img, side, net=None: seen.append((side, net)) or []
+    b.detect(np.zeros((1080, 1920, 3), np.uint8))
+    assert seen == [(1920, None), (960, "lo-net")]

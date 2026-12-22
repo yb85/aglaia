@@ -57,7 +57,7 @@ def test_output_scale_does_not_depend_on_crop_orientation():
 # ── #202: the output keeps the input's pixel scale ──────────────────────────
 #
 # `page_dims` is FITTED, and the fit trades camera depth against page size:
-# on two facing pages of one book (lubac.agl, scan 4) it came out 1.758 and
+# on two facing pages of one book (book C, scan 4) it came out 1.758 and
 # 2.126 high while the height measured in the image (`rough_dims`, stamped as
 # `model_dims`) was 1.960 on both. Sized from page_dims alone, the left page
 # shrank 11 % and the right one grew 9 %.

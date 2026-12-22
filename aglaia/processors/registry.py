@@ -116,7 +116,7 @@ def _synthesize_option_class(name: str, options: dict[str, Any]) -> type:
 # that the two agree).
 _BUILTIN_PROCESSOR_MODULES = (
     "DPIfixer", "SkewFinder", "PageDetector", "Binarizer",
-    "PageDewarper", "TrapezoidalCorrection", "MarginSetter",
+    "PageDewarper", "TrapezoidalCorrection", "MarginSetter", "PageRectifier",
 )
 
 

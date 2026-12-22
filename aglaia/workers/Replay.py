@@ -174,7 +174,8 @@ def _ordered_replay_steps(nodes: list[dict]) -> list[dict]:
 # Coordinate-transform replay_kind strings — used ONLY to locate the work
 # region when anchoring a segment's source (see replay_branch). Application
 # is dispatched by REPLAY_TRAIT, not by these strings.
-_COORD_KINDS = frozenset({"resample", "rotate", "perspective", "dewarp"})
+_COORD_KINDS = frozenset({"resample", "rotate", "perspective", "dewarp",
+                          "rectify"})
 
 
 def _node_cls(processor_name):

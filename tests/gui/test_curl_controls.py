@@ -388,3 +388,158 @@ def test_the_arch_tooltip_says_where_the_sheet_is_pinned(viewer):
     tip = viewer._sliders["arch"].toolTip()
     assert "52 % of the page width" in tip
     assert "%" not in viewer._slider_labels["arch"].text()
+
+
+# ── the spine handle (#278) ───────────────────────────────────────────
+
+def _mouse(kind, pt):
+    from PySide6.QtCore import QEvent, QPointF
+    from PySide6.QtGui import QMouseEvent
+    p = QPointF(float(pt.x()), float(pt.y()))
+    return QMouseEvent(getattr(QEvent.Type, kind), p, p,
+                       Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton,
+                       Qt.KeyboardModifier.NoModifier)
+
+
+def _drag_knob(canvas, i, dx_view):
+    from PySide6.QtCore import QPoint
+    k = canvas._to_view(*canvas._handles[i]["knob"]).toPoint()
+    canvas.mousePressEvent(_mouse("MouseButtonPress", k))
+    for t in range(1, 11):
+        canvas.mouseMoveEvent(_mouse("MouseMove",
+                                     k + QPoint(int(dx_view * t / 10), 0)))
+    canvas.mouseReleaseEvent(_mouse("MouseButtonRelease",
+                                    k + QPoint(int(dx_view), 0)))
+
+
+def test_the_spine_handle_places_the_fold_and_stores_it(project_viewer):
+    from aglaia.storage.db import db_session
+    from aglaia.storage.repo import ManualOverrideRepo
+    v = project_viewer
+    v.resize(1400, 1000)
+    names = [h["name"] for h in v.canvas._handles]
+    assert names == ["x0", "s"]                  # a bound page: both lines
+    _drag_knob(v.canvas, 0, 60)                  # the fold, inward
+    _wait(lambda: v._solve_job is None and v._live_pending is None)
+    sid = v._row_keys[0][0]
+    with db_session(v.db_path) as c:
+        curl = ManualOverrideRepo(c).get(sid, "A")["curl"]
+    assert 0.0 < curl["x0"] < 0.5 and "s" not in curl
+    for k in ("alpha", "beta", "gamma"):
+        assert k in curl
+    _drag_knob(v.canvas, 1, 40)                  # the width, wider
+    _wait(lambda: v._solve_job is None and v._live_pending is None)
+    with db_session(v.db_path) as c:
+        curl2 = ManualOverrideRepo(c).get(sid, "A")["curl"]
+    assert curl2["x0"] == curl["x0"] and curl2["s"] > 0.15
+    # The live result is the rerun of that curl, spine included.
+    w_m = v._tuner.ctx.model_dims[0]
+    sp = v._tuner.solve(curl2).replay_params["spine"]
+    assert sp is None or sp["x0"] == pytest.approx(curl2["x0"] * w_m)
+    # A slider move keeps the placed spine.
+    sl = v._sliders["arch"]
+    sl.setValue(sl.value() + 5)
+    assert v._pending_slider["curl"]["x0"] == curl2["x0"]
+    assert v._pending_slider["curl"]["s"] == curl2["s"]
+    _wait(lambda: v._solve_job is None and v._live_pending is None
+          and not v._live_timer.isActive())
+
+
+def test_no_spine_handle_without_a_binding(viewer):
+    viewer.add_row(_single_page_meta())
+    assert viewer.canvas._handles == []
+
+
+def test_a_placed_spine_enables_gamma_on_a_single_page(viewer):
+    from aglaia.storage.db import db_session
+    from aglaia.storage.repo import ManualOverrideRepo
+    rp = _plain_cubic_stamp()
+    viewer.add_row(_single_page_meta())
+    sid = viewer._row_keys[0][0]
+    with db_session(viewer.db_path) as c:
+        ManualOverrideRepo(c).set(sid, "A", {"curl": dict(
+            _curl(rp, 0.05), x0=0.0)})
+        c.commit()
+    viewer._configure_editor(0)
+    assert viewer._sliders["gamma"].isEnabled()
+    assert [h["name"] for h in viewer.canvas._handles] == ["x0", "s"]
+
+
+# ── traced evidence (#279) ────────────────────────────────────────────
+
+def test_the_canvas_traces_one_line_per_drag():
+    from PySide6.QtCore import QPoint
+    from PySide6.QtGui import QPixmap
+    from PySide6.QtWidgets import QApplication
+
+    from aglaia.gui.DebugEditCanvas import EditCanvas
+    QApplication.instance() or QApplication([])
+    c = EditCanvas()
+    c.resize(400, 300)
+    pix = QPixmap(200, 150)
+    pix.fill()
+    c.set_image(pix)
+    got, deleted = [], []
+    c.traced.connect(lambda k, pts: got.append((k, pts)))
+    c.trace_deleted.connect(deleted.append)
+    a = c._to_view(20, 70).toPoint()
+    c.mousePressEvent(_mouse("MouseButtonPress", a))   # not in trace mode
+    c.mouseReleaseEvent(_mouse("MouseButtonRelease", a))
+    assert got == []
+    c.set_trace_mode("text")
+    c.mousePressEvent(_mouse("MouseButtonPress", a))
+    for t in range(1, 21):
+        c.mouseMoveEvent(_mouse("MouseMove", a + QPoint(8 * t, t // 4)))
+    c.mouseReleaseEvent(_mouse("MouseButtonRelease", a + QPoint(160, 5)))
+    assert len(got) == 1 and got[0][0] == "text"
+    pts = np.asarray(got[0][1])
+    assert len(pts) > 5 and pts[0][0] == pytest.approx(20, abs=1)
+    assert pts[-1][0] > 90                                 # stage coords
+    assert c._trace_kind is None                           # one stroke
+    c.set_traces([{"kind": "text", "pts": got[0][1]}])
+    mid = got[0][1][len(got[0][1]) // 2]
+    c.mousePressEvent(_mouse("MouseButtonPress", c._to_view(*mid).toPoint()))
+    assert deleted == [0]
+
+
+def test_a_traced_line_is_stored_with_its_frame_and_cleared(viewer):
+    from aglaia.storage.db import db_session
+    from aglaia.storage.repo import ManualOverrideRepo
+    viewer.add_row(_single_page_meta())
+    viewer._current_geom = dict(viewer._current_geom or {},
+                                frame_wh=[200, 150])
+    btn = viewer._trace_btns["text"]
+    btn.click()
+    assert viewer.canvas._trace_kind == "text"
+    viewer.canvas.traced.emit("text", [[10.0, 50.0], [100.0, 52.0]])
+    assert not btn.isChecked()
+    sid = viewer._row_keys[0][0]
+    with db_session(viewer.db_path) as c:
+        lines = ManualOverrideRepo(c).get(sid, "A")["lines"]
+    assert lines == [{"kind": "text", "pts": [[10.0, 50.0], [100.0, 52.0]],
+                      "frame_wh": [200, 150]}]
+    assert len(viewer.canvas._traces) == 1
+    viewer.canvas.trace_deleted.emit(0)
+    with db_session(viewer.db_path) as c:
+        assert "lines" not in ManualOverrideRepo(c).get(sid, "A")
+    viewer.canvas.traced.emit("text", [[10.0, 50.0], [100.0, 52.0]])
+    viewer._clear_override()
+    with db_session(viewer.db_path) as c:
+        assert ManualOverrideRepo(c).get(sid, "A") == {}
+
+
+def test_an_edge_is_traced_as_a_vertical_line(viewer):
+    """#280: the second trace button stores kind "vertical"; one trace mode
+    at a time."""
+    from aglaia.storage.db import db_session
+    from aglaia.storage.repo import ManualOverrideRepo
+    viewer.add_row(_single_page_meta())
+    viewer._trace_btns["text"].click()
+    viewer._trace_btns["vertical"].click()
+    assert not viewer._trace_btns["text"].isChecked()
+    assert viewer.canvas._trace_kind == "vertical"
+    viewer.canvas.traced.emit("vertical", [[20.0, 10.0], [22.0, 140.0]])
+    sid = viewer._row_keys[0][0]
+    with db_session(viewer.db_path) as c:
+        lines = ManualOverrideRepo(c).get(sid, "A")["lines"]
+    assert [ln["kind"] for ln in lines] == ["vertical"]

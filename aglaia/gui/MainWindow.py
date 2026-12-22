@@ -27,7 +27,9 @@ from aglaia.Status import Status
 from aglaia.gui.ScanItemWidget import ScanItemWidget
 from aglaia.workers.PDFprocessor import (OcrLayerError, create_pdf_from_images,
                                          create_pdf_from_db)
-from aglaia.workers.Calibrator import Calibrator, load_calibration, save_calibration
+from aglaia.workers.Calibrator import (
+    Calibrator, CaptureUndistorter, load_calibration, save_calibration,
+)
 
 from aglaia.workers.Initializer import load_pipeline_def, pipeline_step_descriptions
 from aglaia.storage.db import db_session
@@ -1574,15 +1576,9 @@ class MainWindow(QMainWindow):
             _langs = list(_defaults.get("languages") or [])
             if _langs:
                 self._ocr_tab.lang_input.set_tags(_langs)
-            _engine = _defaults.get("engine")
-            # Only restore a persisted engine if its card exists AND is
-            # enabled on this platform; otherwise keep the gated default
-            # the OCR tab already selected (e.g. a stored apple_docs on a
-            # pre-26 Mac falls back to the legacy card).
-            if _engine and _engine in self._ocr_tab.engine_group.keys():
-                _card = self._ocr_tab.engine_group._cards.get(_engine)
-                if _card is not None and _card.frame.isEnabled():
-                    self._ocr_tab.engine_group.set_current_key(_engine)
+            # A stored engine that is gated off here (apple_docs on a pre-26
+            # Mac) or no longer exists keeps the tab's default selection.
+            self._ocr_tab.restore_saved_engine(_defaults.get("engine"))
         except Exception:
             pass
         self._ocr_tab.run_requested.connect(self._on_ocr_run_requested)
@@ -2682,9 +2678,8 @@ class MainWindow(QMainWindow):
             # Use the zoom-scaled effective DPI rather than the raw
             # calibration value, so DPI tracks the live camera zoom.
             current_dpi = self.effective_dpi()
-            h, w = frame.shape[:2]
-            newcameramtx, _ = cv2.getOptimalNewCameraMatrix(mtx, dist, (w, h), 1, (w, h))
-            frame = cv2.undistort(frame, mtx, dist, None, newcameramtx)
+            # Same geometry as the DPI calibration dialog measures in.
+            frame = CaptureUndistorter(mtx, dist)(frame)
 
         input_dpi = self.args.options["general"].get("input_dpi", 100.0)
         capture_dpi = float(current_dpi or input_dpi)
@@ -3370,9 +3365,13 @@ class MainWindow(QMainWindow):
             return
         from aglaia.gui.CalibrationDialogs import DpiCalibrationDialog
         from aglaia.workers.CreditCardDPI import ID1_LONG_MM, ID1_SHORT_MM
+        # Measure in the capture geometry: captures are undistorted (and
+        # rescaled) once a camera calibration exists, so the card must be.
+        cal = self.calibration
         dlg = DpiCalibrationDialog(
             self.webcam_thread,
             id1_long_mm=ID1_LONG_MM, id1_short_mm=ID1_SHORT_MM,
+            undistort=CaptureUndistorter(cal["mtx"], cal["dist"]) if cal else None,
             parent=self,
         )
         dlg.calibration_committed.connect(self._on_dpi_calibration_committed)

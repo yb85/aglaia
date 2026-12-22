@@ -171,4 +171,8 @@ flowchart TD
   the batched solver — and both queues. It is best-effort (`mp.Queue.empty()`
   is approximate, and a worker between two items reads idle for an instant),
   hence the debounce.
-- `SIGTERM` is hooked to raise `KeyboardInterrupt` for clean shutdown.
+- `SIGTERM` is hooked to raise `KeyboardInterrupt` for clean shutdown. In a
+  worker it raises `SystemExit` (`worker_lifecycle.exit_cleanly_on_sigterm`):
+  killed on the spot mid-`put`, a worker would keep the log queue's
+  cross-process write lock taken, and the parent would hang at exit joining
+  its own queue feeder.

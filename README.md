@@ -126,7 +126,7 @@ It's free. [Donations are appreciated](https://ko-fi.com/yb_85) to help cover de
 * **doxapy** — binarization (Wolf / Sauvola)
 * **pikepdf · pypdfium2** — PDF I/O
 * **Apple Vision · Apple Document** (pyobjc, macOS) — OCR and layout, with EAST/DBnet fallbacks
-* **Surya 2 · GLM-OCR · Unlimited-OCR · Mistral Document AI** — cross-platform OCR engines (local VLMs via MLX or vLLM; Mistral in the cloud, synchronous or batch)
+* **Surya 2 · GLM-OCR · Mistral Document AI** — cross-platform OCR engines (local VLMs via MLX or vLLM; Mistral in the cloud, synchronous or batch)
 * **Vosk** — offline voice control (cross-platform)
 * **SQLite** — one `.agl` file per project: images, every pipeline step, OCR results, per-page corrections
 
@@ -167,11 +167,11 @@ uv sync                             # headless: CLI pipeline, no Qt
 ```
 
 Optional extras: `--extra macos` (Apple Silicon:
-MLX-served local VLM OCR — GLM-OCR / Unlimited-OCR / Surya), `--extra cuda`
+MLX-served local VLM OCR — GLM-OCR / Surya), `--extra cuda`
 (NVIDIA: vLLM-served local VLM OCR), `--extra voice` (Vosk), `--extra server`
 (FastAPI + uvicorn HTTP job server).
 
-**Local VLM OCR** (`--ocr glm` / `--ocr unlimited` / `--ocr surya`) serves
+**Local VLM OCR** (`--ocr glm` / `--ocr surya`) serves
 through a bundled-by-platform backend: `--extra macos` ships the MLX backend
 (Apple Silicon), `--extra cuda` ships vLLM (Linux, GPU or CPU). So on a Mac the
 GUI install (`--extra gui --extra macos`) already includes local VLM OCR; on a
@@ -342,8 +342,8 @@ See [ABOUT page](./ABOUT.md).
 <!-- MARKDOWN LINKS & IMAGES -->
 [release-shield]: https://img.shields.io/github/v/release/yb85/aglaia?style=for-the-badge
 [release-url]: https://github.com/yb85/aglaia/releases/latest
-[ci-shield]: https://img.shields.io/github/actions/workflow/status/yb85/aglaia/ci.yml?style=for-the-badge&label=CI
-[ci-url]: https://github.com/yb85/aglaia/actions/workflows/ci.yml
+[ci-shield]: https://img.shields.io/github/actions/workflow/status/yb85/aglaia/release.yml?style=for-the-badge&label=CI%20%2B%20release
+[ci-url]: https://github.com/yb85/aglaia/actions/workflows/release.yml
 [issues-shield]: https://img.shields.io/github/issues/yb85/aglaia?style=for-the-badge
 [issues-url]: https://github.com/yb85/aglaia/issues
 [python-shield]: https://img.shields.io/badge/python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white

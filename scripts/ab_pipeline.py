@@ -157,7 +157,8 @@ def score(agl: Path) -> dict:
             "where processor_name='PageDetector'")}
         rows = list(conn.execute(
             "select scan_id, branch_label, meta_json, elapsed_ms, image_id "
-            "from nodes where processor_name='PageDewarper' "
+            # the dewarp, or the joint step that replaces trap + dewarp (#257)
+            "from nodes where processor_name in ('PageDewarper', 'PageRectifier') "
             "order by scan_id, branch_label"))
         pages, ms, ok = {}, [], 0
         for sid, lab, meta, elapsed, image_id in rows:

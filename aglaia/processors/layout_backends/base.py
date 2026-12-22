@@ -21,6 +21,10 @@ class LayoutBackend(ABC):
     # Subclasses override (e.g. apple_vision → True, heuristic → False);
     # cv2.dnn-based backends probe at init.
     uses_gpu: bool = False
+    # Paddle-style unclip ratio for backends whose boxes are SHRUNK text
+    # kernels (DBnet): PageDetector grows its boxes back to the ink with
+    # it (`PageDetector.unclip_kernels`). 0 = the boxes already cover the ink.
+    unclip_ratio: float = 0.0
 
     @abstractmethod
     def detect(self, img_rgb: np.ndarray) -> List[BBox]:

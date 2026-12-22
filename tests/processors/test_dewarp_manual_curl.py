@@ -110,3 +110,57 @@ def test_a_passthrough_page_cannot_be_tuned():
     buf.buffer[:] = 255                         # no text, no spans
     with pytest.raises(TunerUnavailable):
         CurlTuner(dewarper(), buf)
+
+
+# ── the spine handle (#278) ───────────────────────────────────────────
+
+def test_a_placed_spine_is_the_one_fitted_and_stamped():
+    """`x0` / `s` are in units of the model page width; the stamp carries the
+    spine in model units, so replay needs nothing new."""
+    curl = dict(CURL, x0=0.1, s=0.05)
+    out = _run(overrides={"curl": curl})
+    rp = out.meta["replay_params"]
+    w_m = rp["model_dims"][0]
+    assert rp["spine"]["x0"] == pytest.approx(0.1 * w_m)
+    assert rp["spine"]["s_x"] == pytest.approx(0.05 * w_m)
+    assert rp["spine"]["gamma"] == CURL["gamma"]
+    assert out.meta["dewarp_spine_axis"] == {"x0": rp["spine"]["x0"],
+                                             "s_x": rp["spine"]["s_x"]}
+    plain = _run(overrides={"curl": CURL})
+    assert plain.meta["replay_params"]["spine"]["s_x"] == pytest.approx(
+        0.15 * w_m)                        # no keys: the default decay
+
+
+def test_a_placed_spine_needs_no_binding_side():
+    """A single page has no binding side, so γ alone is ignored (#272); a
+    placed `x0` says where the binding is."""
+    out = _run(page_side=False, overrides={"curl": dict(CURL, x0=0.0)})
+    assert out.meta["replay_params"]["spine"]["x0"] == 0.0
+    only_s = _run(page_side=False, overrides={"curl": dict(CURL, s=0.05)})
+    assert only_s.meta["replay_params"]["spine"] is None
+
+
+def test_the_spine_keys_round_trip_and_are_clamped(tmp_path):
+    from aglaia.storage.db import db_session
+    from aglaia.storage.repo import ManualOverrideRepo
+    from tests.dewarp_page import dewarp_project
+    curl = dict(CURL, x0=0.2, s=0.08)
+    ids = dewarp_project(str(tmp_path / "p.agl"), overrides={"curl": curl})
+    with db_session(str(tmp_path / "p.agl")) as c:
+        assert ManualOverrideRepo(c).get(ids["scan_id"], "A")["curl"] == curl
+    wild = _run(overrides={"curl": dict(CURL, x0=9.0, s=-1.0)})
+    sp, w_m = (wild.meta["replay_params"]["spine"],
+               wild.meta["replay_params"]["model_dims"][0])
+    assert sp["x0"] == pytest.approx(1.25 * w_m)
+    assert sp["s_x"] == pytest.approx(0.02 * w_m)
+
+
+def test_the_tuner_is_the_rerun_with_a_placed_spine():
+    from aglaia.processors.curl_tuner import CurlTuner
+    tuner = CurlTuner(dewarper(), dewarp_input(overrides={"force": True}))
+    curl = dict(CURL, x0=0.05, s=0.06)
+    fit = tuner.solve(curl)
+    real = dewarper().run(dewarp_input(overrides={"curl": curl,
+                                                  "force": True}))
+    assert fit.replay_params == real.meta["replay_params"]
+    assert fit.cost == real.meta["dewarp_cost"]
