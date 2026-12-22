@@ -75,3 +75,28 @@ def test_outer_side_keeps_the_gap_test_on_a_spread():
 def test_too_few_boxes_leaves_the_rect_alone():
     boxes = [(100, 100, 500, 124), (100, 140, 480, 164), (700, 100, 760, 124)]
     assert tighten_x(boxes, rect_x=(100, 760)) == (100, 760)
+
+
+def test_a_title_wider_than_the_body_is_kept():
+    """A display line wider than the body column stands a large step out on
+    both sides, exactly like an intruder, and the walk trimmed its first and
+    last letters. Tall AND line-shaped, it is exempt from the walk."""
+    title = (40, 20, 560, 70)          # 2× the body line height, 520 px wide
+    boxes = [title] + _body(100, 500)
+    assert tighten_x(boxes, rect_x=(40, 560)) == (40, 560)
+
+
+def test_a_tall_upright_intruder_is_still_trimmed():
+    """A finger is as tall as a title but upright: the exemption is for
+    line-shaped boxes only, so the gap test still drops it."""
+    boxes = _body(100, 500) + [(700, 100, 760, 300)]
+    assert tighten_x(boxes, rect_x=(100, 760)) == (100, 500)
+
+
+def test_a_title_does_not_cross_the_crease():
+    """The spine side stays bounded by the gutter, title or not."""
+    title = (380, 20, 950, 70)
+    boxes = [title] + _body(400, 900)
+    got = tighten_x(boxes, rect_x=(380, 950),
+                    spine_side="right", gutter_x=920)
+    assert got == (380, 920)

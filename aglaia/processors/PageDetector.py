@@ -273,6 +273,28 @@ def _manual_layouts_for(input_buf, *, frame_wh):
     return out or None
 
 
+# A detector box this many times the page's median box height is a title (or
+# another display line), not body text. See `tall_lines` and its callers.
+TALL_BOX_RATIO = 1.4
+
+
+def tall_lines(boxes, *, ratio=TALL_BOX_RATIO):
+    """The boxes of `boxes` that are display lines: at least `ratio` × the
+    median box height AND shaped like a line of text (at least twice as wide
+    as tall).
+
+    The shape half is what keeps an intruder out. A finger, a thumb or the
+    edge of a cup that the detector picks up is also taller than a body line,
+    but it is upright or squat, never a long horizontal strip; a title is
+    exactly that. Empty under 2 boxes: there is no median to compare with."""
+    if len(boxes) < 2:
+        return []
+    h_med = float(np.median([b[3] - b[1] for b in boxes]))
+    return [b for b in boxes
+            if (b[3] - b[1]) >= ratio * h_med
+            and (b[2] - b[0]) >= 2 * (b[3] - b[1])]
+
+
 def tighten_x(inner, *, rect_x, gap_frac=0.10,
               spine_side=None, gutter_x=None):
     """Horizontal bounds of one page: `(tight_x1, tight_x2)`.
@@ -293,6 +315,13 @@ def tighten_x(inner, *, rect_x, gap_frac=0.10,
     of this one (#86). Single-page captures have no crease and keep the test
     on both sides.
 
+    A title wider than the body column fails the gap test the same way: its
+    ends stand alone past the column edge, so the walk stopped at the body
+    and the title lost its first and last letters (a chapter opening lost
+    21 % of its title ink). Display lines (`tall_lines`) are therefore taken
+    out of the walk and always extend the bounds on the sides the gap test
+    decides. A hand is never both that tall and shaped like a line of text.
+
     Under 4 boxes there is nothing to call an outlier against, so the page
     rect stands as it is.
     """
@@ -300,22 +329,27 @@ def tighten_x(inner, *, rect_x, gap_frac=0.10,
     if len(inner) < 4:
         return x1, x2
     gap = gap_frac * max(1, x2 - x1)
+    tall = tall_lines(inner)
+    walk = [b for b in inner if b not in tall]
+    if len(walk) < 4:
+        # Too few body lines left to walk on: the old test, on everything.
+        walk, tall = inner, []
     if spine_side == "right" and gutter_x is not None:
         tight_x2 = int(min(x2, gutter_x))
     else:
-        xr = np.sort(np.array([b[2] for b in inner]))
+        xr = np.sort(np.array([b[2] for b in walk]))
         i = len(xr) - 1
         while i > 0 and xr[i] - xr[i - 1] > gap:
             i -= 1
-        tight_x2 = int(xr[i])
+        tight_x2 = max([int(xr[i])] + [int(b[2]) for b in tall])
     if spine_side == "left" and gutter_x is not None:
         tight_x1 = int(max(x1, gutter_x))
     else:
-        xl = np.sort(np.array([b[0] for b in inner]))
+        xl = np.sort(np.array([b[0] for b in walk]))
         j = 0
         while j < len(xl) - 1 and xl[j + 1] - xl[j] > gap:
             j += 1
-        tight_x1 = int(xl[j])
+        tight_x1 = min([int(xl[j])] + [int(b[0]) for b in tall])
     return tight_x1, tight_x2
 
 
