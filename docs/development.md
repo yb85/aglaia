@@ -193,6 +193,17 @@ The default command runs three parts and prints one report:
    of the dewarp's local x-scale over the cells covered by text lines; ≈ 1.0–1.3
    healthy), the **review flags** of #249 (T1 implausible quad, D1/D2 weak-page
    curl or stretch, D3 extreme stretch) and trap / dewarp p50 ms.
+
+   It also reports the **glyph ruler** (#320, `aglaia/processors/glyph_ruler.py`),
+   on synthetic and `--real` pages too. The same letter must have the same size
+   everywhere, so look-alike letters are compared across the page. `gx` is the
+   horizontal error in mm that uneven letter widths imply. `gv` is the change
+   of letter size from the top of the text to its bottom, in %: what a wrong
+   pitch leaves. Font-size steps (footnotes, quotations, headings) are cut into
+   blocks and do not count. This is the only real-page number that sees the
+   horizontal scale of the text. It is blind to a shear and to an aspect error
+   (a page evenly too wide or too narrow), so read it **with** the margin tilt,
+   never alone. A page with fewer than ~200 separate letters has no reading.
 3. **Replay stamps.** A digest of the replay geometry rebuilt from the
    stamps committed in `tests/fixtures/geometry/replay_stamps.json` (12 trap,
    3 dewarp, from a fixture run). **An old stamp must replay bit-identically**:
