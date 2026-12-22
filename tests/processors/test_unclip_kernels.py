@@ -15,9 +15,13 @@ max(pad, PaddleOCR's unclip offset), after page grouping."""
 import numpy as np
 import pytest
 
-from aglaia.processors.PageDetector import (
-    PageDetector, PageOption, unclip_distance, unclip_kernels)
 import aglaia.processors.PageDetector as pd_mod
+from aglaia.processors.PageDetector import (
+    PageDetector,
+    PageOption,
+    unclip_distance,
+    unclip_kernels,
+)
 
 
 def test_unclip_distance_matches_paddle():
@@ -81,7 +85,7 @@ def test_page_roi_covers_the_unclipped_title(monkeypatch):
                       ImageType.COLOR, dpi=254.0, filestem="t")
     res = pd.process(buf)
     child = res.children[0] if hasattr(res, "children") and res.children else res[0]
-    x, y = child.meta["parent_crop_xywh"][:2]
+    x, _y = child.meta["parent_crop_xywh"][:2]
     xs = [p[0] + x for p in child.meta["roi"]]
     d = unclip_distance((1000, 60), 1.5)            # 2 mm pad = 20 px here
     assert min(xs) <= title[0] - d + 1 and max(xs) >= title[2] + d - 1
