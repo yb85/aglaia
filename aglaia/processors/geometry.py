@@ -458,8 +458,8 @@ def fit_span_baseline(xs: np.ndarray, ys: np.ndarray, heights: np.ndarray,
     return p
 
 
-def dewarp_arclength_x(params, page_w: float, n: int = 4096, spine=None
-                       ) -> tuple[np.ndarray, np.ndarray]:
+def dewarp_arclength_x(params, page_w: float, n: int = 4096, spine=None,
+                       x_support=None) -> tuple[np.ndarray, np.ndarray]:
     """Cumulative arc length of the cubic-sheet height profile.
 
     page-dewarp models the page as z(x) = (α+β)x³ − (2α+β)x² + αx but
@@ -477,13 +477,19 @@ def dewarp_arclength_x(params, page_w: float, n: int = 4096, spine=None
     mechanism behind the horizontal compression fix of #60: output x-scale
     comes solely from ∫√(1+z′²)dx, so an under-sloped surface under-allocates
     arc length exactly at the fold.
+
+    `x_support = (x_lo, x_hi)` (#252): the slope is held at its value at the
+    nearer support end outside that range — the tangent-line continuation of
+    `sheet_models.cylindrical_z`. None = the plain profile everywhere.
     """
     alpha = float(np.clip(params[6], -0.5, 0.5))
     beta = float(np.clip(params[7], -0.5, 0.5))
     xs = np.linspace(0.0, float(page_w), int(n))
-    zp = 3.0 * (alpha + beta) * xs ** 2 - 2.0 * (2.0 * alpha + beta) * xs + alpha
+    xz = xs if x_support is None else np.clip(
+        xs, float(x_support[0]), float(x_support[1]))
+    zp = 3.0 * (alpha + beta) * xz ** 2 - 2.0 * (2.0 * alpha + beta) * xz + alpha
     if spine is not None:
-        zp = zp + spine.dz(xs)
+        zp = zp + spine.dz(xz)
     ds = np.sqrt(1.0 + zp * zp)
     s = np.concatenate([[0.0],
                         np.cumsum(0.5 * (ds[1:] + ds[:-1]) * np.diff(xs))])

@@ -43,10 +43,8 @@ def _dewarper():
 
 
 def test_batched_path_matches_inline_process():
-    # Fresh instances per path: warm-start curl caching is cross-page state
-    # (a solved page seeds the next same-side page), so reusing one instance
-    # would let the inline run's cache warp the batched run's seed. In
-    # production a page takes exactly one path; here we compare both COLD.
+    # Fresh instances per path (no cross-page state since #250, but a page
+    # takes exactly one path in production, so each gets its own instance).
     out_inline = _dewarper().process(_load_buf())
 
     d = _dewarper()

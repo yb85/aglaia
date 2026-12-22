@@ -360,6 +360,28 @@ class DewarpOption(AbstractProcessorOption):
     # 3 is where the cubic still has redundancy; below it a title page or a
     # figure-only spread would be fitted on nothing.
     min_spans: int = 3
+    # Evidence-scaled priors (#248). `min_spans` lets 3-9 short lines fit an
+    # 8-plus-DOF camera and sheet, and nothing in the objective scales with
+    # how much data there is: the γ grid, `slope_emphasis` and an unpenalised
+    # curl add freedom regardless, and yaw/roll are unregularised (only pitch
+    # has `shear_cost`). On a sparse page (short index, title page) the fit
+    # then runs away — glyphs magnified ~2×, a column squeezed to ~60 %, a
+    # title arched — at a remap the OOB gate passes. A page is WEAK when it has
+    # fewer than `weak_min_spans` spans, or when its spans are short: mean span
+    # width below `weak_min_cover` of the keypoint x-range (two index columns,
+    # centred titles). A weak page gets no γ grid, `slope_emphasis` 0,
+    # `cubic_cost` = `weak_cubic_cost` and an L2 prior `weak_pose_cost` on yaw
+    # and roll (the weight `shear_cost` puts on pitch). Below `flat_below_spans`
+    # spans the curl is frozen at 0: the page is fitted as a flat sheet. The
+    # review measured it on the prototype: horizontal scale ratio 2.65 → 1.20
+    # (D09), 1.43 → 1.00 (D10), 1.63 → 1.00 (D11); no dense page is weak.
+    # The priors live in the LM objective; on mlx / jax / powell only the
+    # flag and the slope-emphasis switch apply. 0 / 0.0 disable each test.
+    weak_min_spans: int = 10
+    weak_min_cover: float = 0.45
+    weak_cubic_cost: float = 2e-3
+    weak_pose_cost: float = 40.0
+    flat_below_spans: int = 6
     # Drop spans whose total width is < this fraction of the widest span
     # in the scan. Partial baselines at page edges (footer + author line
     # + page number — none of which span the full text column) bias the
@@ -397,6 +419,18 @@ class DewarpOption(AbstractProcessorOption):
     # changes only horizontal scale. Stamps written before this option carry
     # no key and replay at 0.0, i.e. exactly the surface they were fitted on.
     slope_emphasis: float = 1.0
+    # Bounded extrapolation (#252). The sheet is fitted on the text lines
+    # only, but the remap samples it over the whole crop: a side column of
+    # short lines (dates, marginalia — dropped by min_span_width_ratio) or a
+    # folio beside the lines sat where the cubic extrapolates freely, and
+    # came out squeezed or moved. On: the remap uses the fitted profile only
+    # over the page-x range of the spans (± support_margin) and continues it
+    # along its tangent beyond (C1 at the boundary, a plane outside). Stamped
+    # into replay_params as `x_support`; stamps without it replay unbounded.
+    bound_extrapolation: bool = True
+    # Margin added on each side of the spans' x-range before the tangent
+    # continuation starts, as a fraction of the page width.
+    support_margin: float = 0.0
     # Which page edge carries the binding/gutter. auto = read the
     # PageDetector page_side meta (left page → binding right, and vice
     # versa); explicit left/right for single-page scans. Unresolvable auto
@@ -409,6 +443,24 @@ class DewarpOption(AbstractProcessorOption):
 
 
 from aglaia.processors.option_specs import _b, _e, _f, _i, _s
+
+
+def _span_evidence(dstpoints, span_counts) -> tuple[int, float]:
+    """How much text constrains the sheet fit (#248): the span count, and
+    the mean span width as a fraction of the keypoint x-range ("cover").
+
+    Row 0 of `dstpoints` is the page origin, not a span point. A page of
+    full-width lines has cover ≈ 0.9; two index columns, or a centred title
+    block, sit below 0.45 — their lines are too short to pin yaw against
+    curl, however many there are."""
+    counts = [int(c) for c in span_counts]
+    if not counts:
+        return 0, 0.0
+    x = np.asarray(dstpoints, dtype=np.float64).reshape(-1, 2)[1:, 0]
+    starts = np.concatenate([[0], np.cumsum(counts)[:-1]])
+    widths = [float(np.ptp(x[a:a + k])) for a, k in zip(starts, counts)]
+    x_range = float(np.ptp(x)) or 1.0
+    return len(counts), float(np.mean(widths) / x_range)
 
 
 def _parse_gammas(spec) -> tuple[float, ...]:
@@ -480,6 +532,18 @@ class _DewarpCtx:
     manual_curl: Any = None
     # Filled in by process() after the solve, only for the spline RMS log.
     params_initial: Any = None
+    # Evidence (#248): span count, mean span width / keypoint x-range, and
+    # whether the page is WEAK, i.e. too little text to identify the full
+    # camera + sheet. A weak page is fitted under priors (`_solve_lm`) and
+    # remapped with `slope_emphasis` 0 — hence the per-page value here.
+    # `flat` = the curl was frozen at 0 because there were fewer than
+    # `flat_below_spans` spans. `cost` = the final robust reprojection cost.
+    n_spans: int = 0
+    span_cover: float = 1.0
+    weak: bool = False
+    flat: bool = False
+    slope_emphasis: float = 0.0
+    cost: Any = None
 
 
 class PageDewarper(AbstractImageProcessor, BatchableTrait):
@@ -490,6 +554,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
     OPTION_CLASS = DewarpOption
     PROVIDES_META = frozenset({
         "char_h_frac", "success", "fallback_reason", "oob", "oob_forced",
+        "dewarp_n_spans", "dewarp_weak", "dewarp_cost",
     })
     # page_side resolves binding_side=auto (unresolved → spine features off);
     # char_h_frac is a cache — recomputed when absent (#143).
@@ -537,6 +602,20 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                              "arc-length geometry). The effect scales with "
                              "z'², so it is negligible on a flat page and "
                              "large on a strongly curled one.", advanced=True),
+        "bound_extrapolation": _b(True,
+                                  "Use the fitted sheet only over the "
+                                  "page-x range the text lines cover, and "
+                                  "continue it along its tangent beyond. "
+                                  "Without it a side column of short lines "
+                                  "(dates, marginalia) or a folio outside "
+                                  "the lines is squeezed or moved by "
+                                  "curvature extrapolated from the cubic.",
+                                  advanced=True),
+        "support_margin": _f(0.0, 0.0, 0.5, 0.01,
+                             "Bounded extrapolation: margin added on each "
+                             "side of the lines' x-range before the tangent "
+                             "continuation, as a fraction of the page width.",
+                             advanced=True),
         "binding_side": _e("auto", ["auto", "left", "right"],
                            "Page edge carrying the binding. auto reads the "
                            "PageDetector page_side meta (left page of a spread "
@@ -590,6 +669,28 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                         "3 since the LM solver replaced Powell — it recovers a "
                         "sheet from far fewer baselines.",
                         advanced=True),
+        "weak_min_spans": _i(10, 0, 100,
+                             "A page with fewer spans than this is WEAK: no "
+                             "spine-curl search, no slope emphasis, a small "
+                             "curl prior and a yaw/roll prior, so a few short "
+                             "lines cannot drive a runaway fit. 0 = never "
+                             "weak by count.", advanced=True),
+        "weak_min_cover": _f(0.45, 0.0, 1.0, 0.05,
+                             "A page whose mean span width is below this "
+                             "fraction of the text x-range is WEAK (two short "
+                             "columns, centred lines). 0 = never weak by "
+                             "width.", advanced=True),
+        "weak_cubic_cost": _f(2e-3, 0.0, 1.0, 1e-3,
+                              "LM only: cubic_cost used on a weak page.",
+                              advanced=True),
+        "weak_pose_cost": _f(40.0, 0.0, 1000.0, 1.0,
+                             "LM only: penalty on yaw² + roll² on a weak page "
+                             "(shear_cost does the same for pitch).",
+                             advanced=True),
+        "flat_below_spans": _i(6, 0, 50,
+                               "LM only: a page with fewer spans than this is "
+                               "fitted as a flat sheet (curl frozen at 0). "
+                               "0 = off.", advanced=True),
         "min_span_width_ratio": _f(0.2, 0.0, 1.0, 0.05,
                                    "Drop spans whose width is less than this fraction "
                                    "of the widest span in the scan. 0 = disabled.",
@@ -735,7 +836,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
     @staticmethod
     def _sample_grid(ref_h, ref_w, *, params, page_dims_w, page_dims_h,
                      decimate, zoom, focal, n_cam=8, spine=None,
-                     slope_emphasis: float = 0.0):
+                     slope_emphasis: float = 0.0, x_support=None):
         """The arc-length-uniform backward sampling grid, shared by the
         forward remap and by replay so both build pixel-identical geometry.
 
@@ -743,7 +844,9 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         h_small)`` — the projected sample points (still at decimated grid
         resolution) plus the output sizing. Each caller does its own
         reshape/resize tail (their float dtypes differ at the LSB). ``ref_h,
-        ref_w`` is the (padded) reference size for sizing + norm→pixel."""
+        ref_w`` is the (padded) reference size for sizing + norm→pixel.
+        ``x_support`` bounds the sheet's extrapolation (#252, see
+        `sheet_models.cylindrical_z`); None = the unbounded cubic."""
         from page_dewarp.dewarp import norm2pix, round_nearest_multiple
 
         from aglaia.processors.sheet_models import arclength_x, project_xy_model
@@ -759,7 +862,8 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         # Arc-length-uniform x grid: width sized from the sheet's arc length,
         # x samples spaced uniformly in s (else the steep gutter side comes
         # out horizontally stretched by sqrt(1+z'^2)).
-        arc_xs, arc_s = arclength_x(params, page_dims_w, spine=spine)
+        arc_xs, arc_s = arclength_x(params, page_dims_w, spine=spine,
+                                    x_support=x_support)
         # …and optionally weight that measure toward the steep zones, so the
         # gutter's foreshortened glyphs get output pixels of their own.
         arc_s = PageDewarper._emphasise(arc_xs, arc_s, slope_emphasis)
@@ -774,7 +878,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                              gy.flatten().reshape((-1, 1)))).astype(np.float32)
         image_points = project_xy_model(
             page_xy, params.astype(np.float32), focal_length=focal,
-            n_cam=n_cam, spine=spine)
+            n_cam=n_cam, spine=spine, x_support=x_support)
         image_points = norm2pix((ref_h, ref_w), image_points, False)
         return image_points, gx.shape, target_w, target_h, w_small, h_small
 
@@ -810,7 +914,10 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             n_cam=int(params.get("camera_np", 8)),
             spine=SpineCurl.from_dict(params.get("spine")),
             # Absent on pre-#70 stamps → 0.0, i.e. the grid they were built on.
-            slope_emphasis=float(params.get("slope_emphasis", 0.0) or 0.0))
+            slope_emphasis=float(params.get("slope_emphasis", 0.0) or 0.0),
+            # Absent on pre-#252 stamps → None: the unbounded cubic they
+            # were remapped with, so their replay stays bit-identical.
+            x_support=params.get("x_support"))
         im_x = image_points[:, 0, 0].reshape(shp)
         im_y = image_points[:, 0, 1].reshape(shp)
         if coarse:
@@ -837,27 +944,14 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                   flush=True)
             self.baseline_source = "bottom"
 
-        # Worker-local warm-start cache: a short ring of recent solved curls
-        # per page side ("left"/"right"/"single"), each (cubic_slopes[2],
-        # spline_extras|None). The cold seed sets cubic_slopes=[0,0]; on some
-        # pages the optimiser early-exits at that flat point (a bad local
-        # optimum → no dewarp). Curl varies slowly across a book, so seeding
-        # from recent same-side fits lifts the optimiser into the right basin.
-        # Seeding from the SINGLE last fit, though, lets a one-off over-curl
-        # compound page-to-page into a runaway; so the seed is the ROBUST
-        # MEDIAN of the last few (componentwise + median magnitude — a single
-        # outlier moves neither) and is finally magnitude-CAPPED, since a seed
-        # that is too curved leads the optimiser into a basin it can't climb
-        # out of. The cap bounds only the seed, not the fit. Worker-local (no
-        # cross-process state); updated as each solve returns, so it survives
-        # batching (which groups pages by shape, not reading order). See
-        # `_seed_warm_curl` / `_remember_warm_curl`.
-        self._warm_curl: dict[str, list] = {}
-
         # LM camera/objective knobs (issue #60) — LM only, so they are
         # neutralised on the other backends below.
         self.slope_emphasis = max(
             float(getattr(options, "slope_emphasis", 1.0) or 0.0), 0.0)
+        self.bound_extrapolation = bool(
+            getattr(options, "bound_extrapolation", True))
+        self.support_margin = max(
+            float(getattr(options, "support_margin", 0.0) or 0.0), 0.0)
         self.binding_side = str(getattr(options, "binding_side", "auto")
                                 or "auto").lower()
         if self.binding_side not in ("auto", "left", "right"):
@@ -980,6 +1074,12 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         self.min_span_width_ratio = float(
             getattr(options, "min_span_width_ratio", 0.0))
         self.cubic_cost = float(getattr(options, "cubic_cost", 0.0))
+        # Weak-page rule and its priors (#248) — see DewarpOption.
+        self.weak_min_spans = int(getattr(options, "weak_min_spans", 10))
+        self.weak_min_cover = float(getattr(options, "weak_min_cover", 0.45))
+        self.weak_cubic_cost = float(getattr(options, "weak_cubic_cost", 2e-3))
+        self.weak_pose_cost = float(getattr(options, "weak_pose_cost", 40.0))
+        self.flat_below_spans = int(getattr(options, "flat_below_spans", 6))
 
         # page-dewarp Config: silence library prints; output sizing is driven
         # by the per-scan remap math below, not the library canvas.
@@ -1269,11 +1369,6 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             self.debug_save(res_2, "2_optimized", img_buf)
 
         ctx.params_initial = params_initial
-        if not self._flat_fit:
-            # A flat fallback's curl is 0 by construction, not by measurement —
-            # remembering it would drag the next same-side page's seed toward
-            # zero on the strength of a failure.
-            self._remember_warm_curl(params, img_buf)
         return self._finish_dewarp(img_buf, params, ctx)
 
     # ── BatchableTrait: split the SOLVE out so the chain can batch it on the
@@ -1331,58 +1426,41 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         ctx = img_buf.meta.pop("_dewarp_ctx")
         snap = img_buf.meta.pop("_dewarp_carry", None)
         result = np.asarray(result)
-        self._remember_warm_curl(result, img_buf)
         return self.carry_meta(snap, self._finish_dewarp(img_buf, result, ctx))
 
-    # Warm-start cache tunables.
-    _WARM_HIST = 8          # per-side ring length of recent solved curls
-    _WARM_MEDIAN_N = 3      # seed = robust median of the last N fits
-    _WARM_CURL_MAX = 0.5    # hard cap on the SEED |cubic_slopes| (not the fit):
-                            # a too-curved seed leads the optimiser into a basin
-                            # it struggles to climb out of → runaway over-curl.
+    # Deterministic curl seeds (#250), keyed by the binding side (the page
+    # edge carrying the gutter). The cold seed cubic_slopes = [0, 0] is a flat
+    # local optimum some pages early-exit at (morales-slim 163b, Powell era:
+    # branch A fitted curl ≈ 0.18, branch B stayed flat), so a second start
+    # "curled toward the spine" lifts the optimiser into the curled basin.
+    # This replaces a worker-local ring of recent same-side fits (June 2026),
+    # whose seed depended on which worker had solved which pages before and in
+    # what order: re-running one page alone (#211 reprocess), with another
+    # worker count or in another order could change its curl (D12: γ 0.05 in
+    # the run, none alone). The values are the corpus medians of the solved
+    # (α, β) per page side (7,516 pages, Dec 2026 review), i.e. what that
+    # ring's median converged to on a typical book — fixed, so the output of a
+    # page depends on the page alone.
+    _CURL_SEEDS = {
+        "right": (0.04, 0.16),    # left page of a spread, gutter on its right
+        "left": (-0.25, 0.08),    # right page, gutter on its left
+    }
 
-    @staticmethod
-    def _warm_key(img_buf: ImageBuffer) -> str:
-        return str(img_buf.meta.get("page_side") or "single").lower()
-
-    def _seed_warm_curl(self, params, img_buf: ImageBuffer):
-        """Seed the curl DOFs from a ROBUST median of recent same-side fits.
-
-        Transfers ONLY the global shape — the cubic slopes (params[6:8]) —
-        leaving pose (rvec/tvec) and the per-span keypoints page-specific. Robustness (vs seeding the single
-        last fit, which lets over-curl compound into a runaway): the seed is
-        the componentwise median of the last N fits scaled to the MEDIAN of
-        their magnitudes (a lone outlier moves neither), then hard-capped in
-        magnitude. No-op until a same-side page has solved on this worker."""
-        hist = self._warm_curl.get(self._warm_key(img_buf))
-        if not hist:
-            return
-        cubics = np.asarray(hist[-self._WARM_MEDIAN_N:],
-                            dtype=np.float64)          # (k, 2)
-        med = np.median(cubics, axis=0)
-        med_mag = float(np.median(np.linalg.norm(cubics, axis=1)))
-        nv = float(np.linalg.norm(med))
-        if nv > 1e-9:
-            med = med * (med_mag / nv)              # robust direction + scale
-        mag = float(np.linalg.norm(med))
-        if mag > self._WARM_CURL_MAX:               # hard runaway cap
-            med = med * (self._WARM_CURL_MAX / mag)
-        if np.all(np.isfinite(med)):
-            params[6:8] = med.astype(np.float32)
-
-    def _remember_warm_curl(self, params, img_buf: ImageBuffer):
-        """Append the solved curl to this page side's ring (drops non-finite
-        fits so they can't poison the median)."""
-        params = np.asarray(params)
-        if params.size < 8:
-            return
-        cubic = params[6:8].astype(np.float32)
-        if not np.all(np.isfinite(cubic)):
-            return
-        hist = self._warm_curl.setdefault(self._warm_key(img_buf), [])
-        hist.append(cubic.copy())
-        if len(hist) > self._WARM_HIST:
-            del hist[0]
+    def _curl_seeds(self, params, binding_side) -> list:
+        """The initial states of the solve, in a fixed order: the flat seed
+        (`params` as built, curl 0), then — when the binding side is known —
+        the same pose and keypoints with the curl seeded toward the spine.
+        Only the global shape (params[6:8]) differs; pose and per-span
+        keypoints stay page-specific. The LM path solves from each and keeps
+        the lowest robust cost (a tie keeps the earlier, i.e. flat); the
+        single-start backends take the last one."""
+        seeds = [params]
+        curl = self._CURL_SEEDS.get(binding_side)
+        if curl is not None:
+            curled = params.copy()
+            curled[6:8] = np.asarray(curl, dtype=params.dtype)
+            seeds.append(curled)
+        return seeds
 
     def _build_dewarp_problem(self, img_buf: ImageBuffer):
         """Build the dewarp optimisation problem: padding, page mask, text
@@ -1609,11 +1687,13 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             if n_cam > 8:
                 params = np.concatenate(
                     [params[:8], np.zeros(2, dtype=params.dtype), params[8:]])
-            # Warm-start the curl from the last same-side fit (escapes the
-            # flat-[0,0] local optimum that leaves some pages undewarped).
-            # Done here so BOTH the inline process() and the batched
-            # make-request path (which read ctx.params) get the seed.
-            self._seed_warm_curl(params, img_buf)
+            # Curl seed (#250). LM keeps the flat seed here and multi-starts
+            # from `_curl_seeds` in `_solve_lm`; the single-start backends
+            # (Powell / MLX / padded JAX, inline AND batched — both read
+            # ctx.params) take the spine-curled seed directly, which escapes
+            # the flat-[0,0] local optimum that leaves some pages undewarped.
+            if self.backend != "lm":
+                params = self._curl_seeds(params, binding_side)[-1]
             dstpoints = np.vstack((corners[0].reshape((1, 1, 2)),) + tuple(span_points)).astype(np.float32)
 
             # Spine-zone residual weights (#60): the binding-side tail is a
@@ -1626,8 +1706,17 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                     self.spine_weight_boost, self.spine_weight_zone,
                     spine_right=(binding_side == "right"))
 
+            # Evidence-scaled priors (#248). A hand-set curl is the user's
+            # model, not an estimate — it is left alone.
+            manual_curl = manual_value(img_buf, "curl")
+            n_spans, cover = _span_evidence(dstpoints, span_counts)
+            weak = manual_curl is None and (
+                n_spans < self.weak_min_spans or cover < self.weak_min_cover)
+
             ctx = _DewarpCtx(
-                manual_curl=manual_value(img_buf, "curl"),
+                manual_curl=manual_curl,
+                n_spans=n_spans, span_cover=cover, weak=weak,
+                slope_emphasis=0.0 if weak else self.slope_emphasis,
                 n_cam=n_cam, binding_side=binding_side, weights=weights,
                 img=img, small=small, pad_px=pad_px, is_bw=is_bw,
                 input_dpi=input_dpi, char_h_frac=char_h_frac,
@@ -1663,17 +1752,24 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         the surface the solver actually fitted."""
         from aglaia.processors import lm_solver
 
+        # A weak page (#248) is fitted under priors scaled to its evidence:
+        # a curl prior and a yaw/roll prior, the γ grid skipped below. The
+        # flat rung keeps its own plain objective — it is a fallback, and a
+        # zero-curl sheet needs no curl prior.
+        weak = ctx.weak and not self._flat_fit
+
         def _objective(spine):
             return lm_solver.Objective(
                 ctx.span_counts, ctx.dstpoints,
                 focal=self.focal_length,
                 shear_cost=float(self.cfg.SHEAR_COST),
-                cubic_cost=self.cubic_cost,
+                cubic_cost=self.weak_cubic_cost if weak else self.cubic_cost,
+                yaw_roll_cost=self.weak_pose_cost if weak else 0.0,
                 huber_delta=self.huber_delta,
                 weights=ctx.weights, spine=spine, n_cam=ctx.n_cam)
 
-        def _fit(spine):
-            return lm_solver.minimize(_objective(spine), ctx.params)
+        def _fit(spine, x0):
+            return lm_solver.minimize(_objective(spine), x0)
 
         if ctx.manual_curl is not None:
             # The user set the sheet. Freeze it and re-optimise ONLY the pose
@@ -1718,9 +1814,33 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                   f"(curl frozen at 0).", flush=True)
             return flat.x.astype(np.float32)
 
+        if weak and ctx.n_spans < self.flat_below_spans:
+            # Too few lines to say anything about curl: fit pose (under the
+            # yaw/roll prior) and page dims around a flat sheet. Same frozen
+            # solve as the flat rung, so it cannot run away either.
+            x0 = np.asarray(ctx.params, dtype=np.float64).copy()
+            x0[6] = x0[7] = 0.0
+            fit = lm_solver.minimize(_objective(None), x0, freeze_curl=True)
+            ctx.spine = None
+            ctx.flat = True
+            print(f"[PageDewarper] weak page ({ctx.n_spans} spans < "
+                  f"{self.flat_below_spans}): flat fit, obj={fit.fun:.6g}.",
+                  flush=True)
+            return fit.x.astype(np.float32)
+
+        # Deterministic multi-start (#250): the plain cubic from each seed,
+        # lowest robust cost wins; the γ grid then starts from the winning
+        # seed, so the extra start costs one solve, not one per γ.
         best_spine = None
-        best = _fit(None)
-        if self.spine_gammas and ctx.binding_side is not None:
+        best, x_seed = None, ctx.params
+        for seed in self._curl_seeds(ctx.params, ctx.binding_side):
+            fit = _fit(None, seed)
+            if best is None or fit.fun < best.fun:
+                best, x_seed = fit, seed
+        # No γ grid on a weak page (#248): with a few short lines any γ
+        # that lowers the robust cost by ε wins, and lands on the grid
+        # edge (D09, D10).
+        if not weak and self.spine_gammas and ctx.binding_side is not None:
             w_m = float(ctx.model_dims[0])
             x0 = w_m if ctx.binding_side == "right" else 0.0
             s_x = self.spine_gamma_scale * w_m
@@ -1730,7 +1850,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             for gamma in self.spine_gammas:
                 for sign in (1.0, -1.0):
                     cand = lm_solver.SpineCurl(sign * gamma, s_x, x0)
-                    fit = _fit(cand)
+                    fit = _fit(cand, x_seed)
                     if fit.fun < best.fun:
                         best, best_spine = fit, cand
         ctx.spine = best_spine
@@ -1743,6 +1863,38 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                   + (f" cx,cy=({best.x[8]:+.4f}, {best.x[9]:+.4f})"
                      if ctx.n_cam > 8 else ""), flush=True)
         return best.x.astype(np.float32)
+
+    def _robust_cost(self, params, ctx) -> float | None:
+        """Final reprojection cost of the fitted sheet, per keypoint (#248).
+
+        Evaluated with the LM objective whatever backend fitted the page (the
+        8-param layout is shared), with the page's own robust loss, spine-zone
+        weights and spine term, but WITHOUT the priors — it measures how well
+        the surface explains the text, not how hard the priors pulled."""
+        from aglaia.processors import lm_solver
+        try:
+            obj = lm_solver.Objective(
+                ctx.span_counts, ctx.dstpoints, focal=self.focal_length,
+                huber_delta=self.huber_delta, weights=ctx.weights,
+                spine=ctx.spine, n_cam=ctx.n_cam)
+            return float(obj(params)) / max(obj.n - 1, 1)
+        except Exception:
+            return None
+
+    def _x_support(self, params, ctx) -> list[float] | None:
+        """Page-x range the fitted sheet is trusted over (#252): the span
+        keypoints' fitted x (pvec past the camera block and the per-span y),
+        widened by `support_margin` × the rough page width. None when the
+        option is off or there is nothing to bound by."""
+        if not self.bound_extrapolation:
+            return None
+        n_head = int(ctx.n_cam) + len(ctx.span_counts)
+        xs = np.asarray(params, dtype=np.float64)[n_head:]
+        if xs.size != int(sum(ctx.span_counts)) or xs.size < 2:
+            return None
+        m = self.support_margin * float(ctx.rough_dims[0])
+        lo, hi = float(xs.min()) - m, float(xs.max()) + m
+        return [lo, hi] if hi > lo else None
 
     def _finish_dewarp(self, img_buf: ImageBuffer, params, ctx) -> ImageBuffer:
         """Post-solve: build page_dims (with the divergence guard + bspline
@@ -1759,12 +1911,13 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         char_h_frac = ctx.char_h_frac
         _orig_buffer = ctx.orig_buffer
         success = True
+        x_support = self._x_support(params, ctx)
 
         with SuppressOutput():
             page_dims = sheet_models.get_page_dims_model(
                 corners, rough_dims, params,
                 focal_length=self.focal_length,
-                n_cam=ctx.n_cam, spine=ctx.spine)
+                n_cam=ctx.n_cam, spine=ctx.spine, x_support=x_support)
 
         if np.any(page_dims < 0):
             page_dims = rough_dims
@@ -1789,7 +1942,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                 page_dims_w=page_dims[0], page_dims_h=page_dims[1],
                 decimate=decimate, zoom=zoom, focal=self.focal_length,
                 n_cam=ctx.n_cam, spine=ctx.spine,
-                slope_emphasis=self.slope_emphasis)
+                slope_emphasis=ctx.slope_emphasis, x_support=x_support)
 
         im_x_dec = image_points[:, 0, 0].reshape(grid_shape).astype(np.float32)
         im_y_dec = image_points[:, 0, 1].reshape(grid_shape).astype(np.float32)
@@ -1915,8 +2068,18 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             "spine": ctx.spine.as_dict() if ctx.spine is not None else None,
             # Grid measure weighting (#70) — replay must size the page the
             # same way the live remap did.
-            "slope_emphasis": float(self.slope_emphasis),
+            "slope_emphasis": float(ctx.slope_emphasis),
+            # Bounded extrapolation (#252): the page-x range over which the
+            # fitted profile is used; tangent continuation outside. None =
+            # unbounded (option off).
+            "x_support": x_support,
         }
+        # Evidence of the fit (#248), for the review flags of #249: how many
+        # spans constrained it, whether it ran under the weak-page priors, and
+        # its final robust reprojection cost.
+        img_buf.meta["dewarp_n_spans"] = int(ctx.n_spans)
+        img_buf.meta["dewarp_weak"] = bool(ctx.weak)
+        img_buf.meta["dewarp_cost"] = self._robust_cost(params, ctx)
 
         # Only max_oob (above) gates status. Sub-threshold fringe OOB is
         # expected on any non-zero page-margin remap.

@@ -551,7 +551,9 @@ def dewarp_grid_lattice(rp: dict, n_grid_x: int,
     spine = SpineCurl.from_dict(rp.get("spine"))
     # Arc-length-uniform x, weighted toward the steep zones, as the remap
     # builds it. Absent on pre-#70 stamps -> 0.0, i.e. plain arc length.
-    axs, asd = arclength_x(params, pw, spine=spine)
+    # Bounded extrapolation (#252): absent on older stamps -> unbounded.
+    x_support = rp.get("x_support")
+    axs, asd = arclength_x(params, pw, spine=spine, x_support=x_support)
     asd = PageDewarper._emphasise(
         axs, asd, float(rp.get("slope_emphasis", 0.0) or 0.0))
     gx = np.interp(np.linspace(0.0, float(asd[-1]), n_grid_x), asd, axs)
@@ -559,7 +561,8 @@ def dewarp_grid_lattice(rp: dict, n_grid_x: int,
     xs, ys = np.meshgrid(gx, gy)
     xy = np.column_stack([xs.ravel(), ys.ravel()]).astype(np.float32)
     proj_norm = project_xy_model(xy, params, focal_length=focal,
-                                 n_cam=n_cam, spine=spine).reshape(-1, 2)
+                                 n_cam=n_cam, spine=spine,
+                                 x_support=x_support).reshape(-1, 2)
     # norm2pix: scale is 0.5 * max(h, w), offset is the image centre.
     src_h, src_w = int(rp["src_shape"][0]), int(rp["src_shape"][1])
     half_max = max(src_h, src_w) / 2.0
