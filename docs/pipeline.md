@@ -124,7 +124,7 @@ pipeline:
       dewarp_margin: 15
       shear_cost: 0
       remap_decimate: 16
-      focal_length: 1.2              # Overridden by camera calibration if present
+      focal_length: 1.3              # crop-normalised; calibration only with focal_from_calibration
       debug: false
 ```
 

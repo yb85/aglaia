@@ -593,7 +593,7 @@ of the same model scores 2.04 px); the γ term itself adds a further ~4% on the
 mean and ~11% on the worst page, for ~3× the fit time (the grid is 6 extra LM
 fits). The twist family never wins on any page.
 
-### Slope-based x decompression (`slope_emphasis`, default 0)
+### Slope-based x decompression (`slope_emphasis`, default 1)
 
 The arc-length grid corrects the **surface-length** term: paper is
 inextensible, so sampling uniformly in x stretches text by √(1+z′²) where the
@@ -631,6 +631,22 @@ the harness can say is that it does not regress: k = 1 over the corpus scores
 `docs/development.md`). The fixture corpus also fits mild curl, where the table
 above puts the effect under 1% — so a null result there is what the mechanism
 predicts, not evidence either way.
+
+**Is it a stand-in for a short focal? (#255, measured Dec 2026.)** The
+review's hypothesis was that the gutter compression this corrects is a symptom
+of `focal_length: 1.3` being ≈ 2.7× shorter than the camera's. It is not, in
+the post-keystone frame the dewarp sees: with f = 3.7 the gutter glyphs of the
+review page G4 stay as narrow (median glyph width gutter / middle third 0.88 at
+f = 1.3, 0.89 at 3.7, 0.83 at 3.7 with k = 0), and every good page loses
+horizontal uniformity. What the geometry harness (`scripts/geometry_harness.py`,
+ground truth in mm) does show is that k = 1 costs accuracy on synthetic curl:
+mean 0.496 → 0.484 mm at k = 0 (curl_default 0.400 → 0.349, curl_strong 0.548 →
+0.480), with the good pages' glyph ratios unchanged. It also explains the small
+loss bounded extrapolation (#252) showed: the tangent continuation keeps the
+steep gutter slope past the last line, and k = 1 widens it — at k = 0 the
+bounded remap beats the unbounded one (0.484 against 0.488 mm). The default
+stays 1 until the maintainer re-judges it on real captures; the measurements
+favour retiring it.
 
 Set `slope_emphasis: 0` to recover the exact pre-#70 arc-length geometry.
 Projects stamped before this option carry no key and replay at 0 regardless of
@@ -767,7 +783,8 @@ options:
   remap_decimate: 4
   shear_cost: 40.0
   cubic_cost: 0.0               # shape regularizer (α/β or spline bending); 0 = off
-  focal_length: 1.3             # Overridden by camera calibration if loaded
+  focal_length: 1.3             # crop-normalised focal (docs/calibration.md)
+  focal_from_calibration: false # LM: calibrated focal in crop units instead (#255)
   processing_dpi: 150.0         # Span analysis downscale
   min_spans: 3
   weak_min_spans: 10            # fewer spans → weak page (priors below)

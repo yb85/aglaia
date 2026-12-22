@@ -322,6 +322,22 @@ class DewarpOption(AbstractProcessorOption):
     processing_dpi: Optional[float] = 150.0
     camera_matrix: Optional[np.ndarray] = None
     camera_matrix_resolution: Optional[tuple] = None
+    # DPI of the capture frame the calibration describes (px per inch on the
+    # page plane). Injected with the calibration — never a user option.
+    camera_dpi: float | None = None
+    # Focal length from the calibration (#255), in the units the dewarp uses.
+    # `focal_length` is in pix2norm units of the PADDED ANALYSIS crop
+    # (2 / max(h, w)): a calibrated focal f_px of the capture frame becomes
+    # 2·f_px·(analysis_dpi / camera_dpi) / max(h, w) — the crop's position does
+    # not enter (a focal is a scale), the resampling and the crop size do.
+    # The pre-#255 conversion used the FRAME size, 2·f_px / max(frame), ≈ 2.7×
+    # too short for a one-page crop. Off by default, because the dewarp does
+    # NOT see the camera: it runs after TrapezoidalCorrection, whose
+    # homography leaves a general projective camera, and in that frame the
+    # true focal measured WORSE than the tuned 1.3 (harness: mean 0.496 →
+    # 0.58 mm at f = 3.7; glyph widths on G1–G6 too). It becomes the right
+    # model once the fit runs in the camera frame (joint step, #257). LM only.
+    focal_from_calibration: bool = False
     # Horizontal MORPH_CLOSE kernel for line bridging, in mm on the page.
     # Used as a fallback when text-scale auto-estimation gathers < 30
     # char-like CCs. Pixel size = mm * dpi / 25.4.
@@ -544,6 +560,9 @@ class _DewarpCtx:
     flat: bool = False
     slope_emphasis: float = 0.0
     cost: Any = None
+    # The page's focal, crop-normalised (#255): `focal_length`, or the
+    # calibrated one under `focal_from_calibration`.
+    focal: float = 1.3
 
 
 class PageDewarper(AbstractImageProcessor, BatchableTrait):
@@ -721,8 +740,14 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                          "L2 penalty on cubic slopes α, β. 0 = no penalty.",
                          advanced=True),
         "focal_length": _f(1.3, 0.5, 5.0, 0.1,
-                           "Normalized camera focal length. Overridden by calibration if present.",
+                           "Camera focal length, in units of half the padded crop's "
+                           "longer side. Tuned for the post-keystone frame.",
                            advanced=True),
+        "focal_from_calibration": _b(False,
+                                     "LM only: use the calibrated focal, converted to this "
+                                     "crop's units, instead of focal_length. Measured worse "
+                                     "after TrapezoidalCorrection; see docs/calibration.md.",
+                                     advanced=True),
         "line_join_mm": _f(4.0, 0.5, 20.0, 0.5,
                            "Horizontal MORPH_CLOSE kernel fallback (mm at analysis DPI). "
                            "Used when <30 char-like CCs available.", advanced=True),
@@ -759,7 +784,25 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         else:
             step_opts["camera_matrix"] = None
             step_opts["camera_matrix_resolution"] = None
+        # The capture DPI turns the calibrated focal into crop units (#255).
+        # Only a number is a DPI; "auto" / "force:N" are PDF-import settings.
+        dpi = (args.options.get("general", {}) or {}).get("input_dpi")
+        step_opts["camera_dpi"] = (float(dpi) if isinstance(dpi, (int, float))
+                                   and not isinstance(dpi, bool) and dpi > 0
+                                   else None)
         return step_opts
+
+    @staticmethod
+    def crop_focal(focal_px: float, camera_dpi: float, analysis_dpi: float,
+                   analysis_hw) -> float:
+        """A capture-frame focal (px) in the dewarp's units (#255): pix2norm
+        of the padded analysis crop, whose scale is 2 / max(h, w). The crop
+        was resampled from the frame by analysis_dpi / camera_dpi (DPI meta
+        follows every resampling, so the chain of DPIfixer, PageDetector and
+        the analysis downsample collapses to that ratio)."""
+        h, w = int(analysis_hw[0]), int(analysis_hw[1])
+        return (2.0 * float(focal_px) * float(analysis_dpi)
+                / float(camera_dpi) / float(max(h, w)))
 
     @classmethod
     def replay_transform(cls, params, in_wh):
@@ -1102,27 +1145,21 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         # cap only bites on a degenerate objective. (Library default: 600_000.)
         self.cfg.OPT_MAX_ITER = 2000
 
-        # Handle Camera calibration
-        camera_matrix = options.camera_matrix
-        camera_matrix_resolution = options.camera_matrix_resolution
-
-        if camera_matrix is not None and camera_matrix_resolution is not None:
-             h, w = camera_matrix_resolution
-             scl = 2.0 / max(h, w)
-             self.focal_length = float((camera_matrix[0,0] + camera_matrix[1,1]) / 2.0 * scl)
-             self.cfg.FOCAL_LENGTH = self.focal_length
-             self.K = camera_matrix.copy()
-             self.K[0,0] *= scl
-             self.K[1,1] *= scl
-             self.K[0,2] = (self.K[0,2] - w*0.5) * scl
-             self.K[1,2] = (self.K[1,2] - h*0.5) * scl
-        else:
-             self.focal_length = options.focal_length
-             self.cfg.FOCAL_LENGTH = self.focal_length
-             self.K = np.array([
-                [self.focal_length, 0, 0],
-                [0, self.focal_length, 0],
-                [0, 0, 1]], dtype=np.float32)
+        # Focal length (#255). `focal_length` is the crop-normalised focal of
+        # every page; with `focal_from_calibration` (LM only) a real
+        # calibration replaces it per page, converted by `crop_focal` in
+        # `_build_dewarp_problem`. The pre-#255 code converted it here with the
+        # FRAME size — wrong units — and built a `self.K` nothing read.
+        self.focal_length = float(options.focal_length)
+        self.cfg.FOCAL_LENGTH = self.focal_length
+        self._calib_focal_px = None
+        K = options.camera_matrix
+        cam_dpi = getattr(options, "camera_dpi", None)
+        if (bool(getattr(options, "focal_from_calibration", False))
+                and self.backend == "lm" and K is not None and cam_dpi):
+            K = np.asarray(K, dtype=np.float64)
+            self._calib_focal_px = float((K[0, 0] + K[1, 1]) / 2.0)
+            self._camera_dpi = float(cam_dpi)
 
     def resize_to_analysis(self, src, current_dpi, is_bw: bool = False):
         # INTER_NEAREST on BW preserves the 0/255 histogram — INTER_AREA would
@@ -1265,7 +1302,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                 ki = keypoint_index(span_counts, ctx.n_cam)
                 ppts = sheet_models.project_keypoints_model(
                     np.asarray(pvec, dtype=np.float64).copy(), ki,
-                    focal_length=self.focal_length,
+                    focal_length=ctx.focal,
                     n_cam=ctx.n_cam, spine=ctx.spine)
                 res = img.copy()
                 for pt in ppts:
@@ -1660,6 +1697,14 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             # (or the calibrated value): systematic projection mismatch.
             # No restore — nothing else reads page_dewarp's cfg, and
             # every process() call re-stamps its own values.
+            # The page's focal (#255): the option, or the calibrated focal
+            # in this crop's units. Set before the stamp below, because the
+            # solvePnP initialisation (get_default_params) reads it there.
+            focal = self.focal_length
+            if self._calib_focal_px is not None:
+                focal = self.crop_focal(self._calib_focal_px, self._camera_dpi,
+                                        analysis_dpi, small.shape[:2])
+            self.cfg.FOCAL_LENGTH = focal
             from page_dewarp.options import cfg as lib_cfg
             for k in self.cfg.__struct_fields__:
                 setattr(lib_cfg, k, getattr(self.cfg, k))
@@ -1718,7 +1763,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                 n_spans=n_spans, span_cover=cover, weak=weak,
                 slope_emphasis=0.0 if weak else self.slope_emphasis,
                 n_cam=n_cam, binding_side=binding_side, weights=weights,
-                img=img, small=small, pad_px=pad_px, is_bw=is_bw,
+                focal=float(focal), img=img, small=small, pad_px=pad_px, is_bw=is_bw,
                 input_dpi=input_dpi, char_h_frac=char_h_frac,
                 orig_buffer=_orig_buffer,
                 corners=corners, rough_dims=rough_dims,
@@ -1761,7 +1806,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         def _objective(spine):
             return lm_solver.Objective(
                 ctx.span_counts, ctx.dstpoints,
-                focal=self.focal_length,
+                focal=ctx.focal,
                 shear_cost=float(self.cfg.SHEAR_COST),
                 cubic_cost=self.weak_cubic_cost if weak else self.cubic_cost,
                 yaw_roll_cost=self.weak_pose_cost if weak else 0.0,
@@ -1874,7 +1919,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         from aglaia.processors import lm_solver
         try:
             obj = lm_solver.Objective(
-                ctx.span_counts, ctx.dstpoints, focal=self.focal_length,
+                ctx.span_counts, ctx.dstpoints, focal=ctx.focal,
                 huber_delta=self.huber_delta, weights=ctx.weights,
                 spine=ctx.spine, n_cam=ctx.n_cam)
             return float(obj(params)) / max(obj.n - 1, 1)
@@ -1916,7 +1961,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         with SuppressOutput():
             page_dims = sheet_models.get_page_dims_model(
                 corners, rough_dims, params,
-                focal_length=self.focal_length,
+                focal_length=ctx.focal,
                 n_cam=ctx.n_cam, spine=ctx.spine, x_support=x_support)
 
         if np.any(page_dims < 0):
@@ -1940,7 +1985,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             self._sample_grid(
                 img.shape[0], img.shape[1], params=params,
                 page_dims_w=page_dims[0], page_dims_h=page_dims[1],
-                decimate=decimate, zoom=zoom, focal=self.focal_length,
+                decimate=decimate, zoom=zoom, focal=ctx.focal,
                 n_cam=ctx.n_cam, spine=ctx.spine,
                 slope_emphasis=ctx.slope_emphasis, x_support=x_support)
 
@@ -2060,7 +2105,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             "decimate": int(self.cfg.REMAP_DECIMATE),
             "sheet_model": "cylindrical",
             "model_dims": [float(model_dims[0]), float(model_dims[1])],
-            "focal_length": float(self.focal_length),
+            "focal_length": float(ctx.focal),
             # LM camera/objective upgrades (#60): the camera block size (10
             # means pvec[8:10] is the principal point) and the spine-localized
             # curl term the fit won on. Replay MUST rebuild the same surface.
