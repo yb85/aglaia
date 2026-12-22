@@ -59,12 +59,14 @@ QUAD_HULL_RATIO = (0.97, 1.06)
 MIN_SOLIDITY = 0.75
 # Plausible card area range vs frame area, for every candidate (Vision's
 # too). The card lies in the capture plane, and the frame must show at least
-# a book page: with a frame ≥ 131 mm tall (16:9) or ≥ 152 mm (4:3) — an A6
-# page is 148 mm — the card covers ≤ 15 %. On real captures of open books
-# it covers 3–6 %; a whole page, whose curl can pass for rounded corners,
-# covers 21–54 % (Apple Vision returns it as a card-shaped rectangle).
+# a book page. On real captures of open books it covers 3–6 %, and up to
+# 13.3 % at the highest recorded scan setting (1920×1080 at 196 dpi); a card
+# at 16 % of the frame was measured and must still be found. A whole page,
+# whose curl can pass for rounded corners, covers 20–54 % (Apple Vision
+# returns it as a card-shaped rectangle). 18 % sits between the two, and
+# allows ~228 dpi at 1080p.
 MIN_AREA_FRAC = 0.003
-MAX_AREA_FRAC = 0.15
+MAX_AREA_FRAC = 0.18
 # Contours examined per mask (the largest ones in the area range; nested
 # contours count, hence more than the outer ones alone would need).
 MAX_CONTOURS = 40

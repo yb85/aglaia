@@ -112,7 +112,7 @@ Detection (`detect_card_dpi`):
    lay it on the desk at page height.
 2. Contours are listed with `RETR_LIST`, nested ones included: a card lying
    on a page sits inside the page's outline, which `RETR_EXTERNAL` alone
-   would return. The 40 largest per mask in the area range (0.3–15 % of
+   would return. The 40 largest per mask in the area range (0.3–18 % of
    the frame, see step 6) are examined. Each becomes the quad
    that **encloses** its convex hull (`cv2.approxPolyN`, OpenCV ≥ 4.11; an
    `approxPolyDP` sweep on older OpenCV). Its corners are the sharp corners
@@ -126,12 +126,11 @@ Detection (`detect_card_dpi`):
    pooled with the contours and go through the same filter and ranking,
    with Vision's confidence in place of the hull fit. They no longer return
    early: on a card lying on an A4 sheet, Vision returns the sheet.
-6. **Card size**: every candidate, Vision's included, must cover 0.3–15 %
+6. **Card size**: every candidate, Vision's included, must cover 0.3–18 %
    of the frame (`MAX_AREA_FRAC`). The card lies in the capture plane, and
-   the frame must show at least a book page: with a frame ≥ 131 mm tall
-   (16:9) or ≥ 152 mm (4:3) — an A6 page is 148 mm — the card covers at
-   most 15 %. On real captures of open books it covers 3–6 %; a whole page
-   covers 21–54 %. Vision returns such a page as a card-shaped rectangle,
+   the frame must show at least a book page. On real captures of open books
+   it covers 3–6 %, and 13.3 % at 1920×1080 and 196 dpi; a whole page covers
+   20–54 %. Above ~228 dpi at 1080p the card is too large: raise the camera. Vision returns such a page as a card-shaped rectangle,
    and its curl can pass for rounded corners: the evidence below does not
    stop it, the size does.
 7. **Card evidence**, in ranking order (12 distinct candidates at most): the
