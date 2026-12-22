@@ -158,6 +158,26 @@ class FocalFree:
         return float(np.log(self.f0))
 
 
+@dataclass(frozen=True)
+class GlyphScale:
+    """Letter sizes as evidence (#321). Cell k of the image, at `pts[k]`
+    (pix2norm), holds letters of ln width `width[k]` and ln height
+    `height[k]`, known up to a constant per font-size block; the fitted
+    camera + sheet predicts both (`Objective.glyph_residuals`). They see
+    what the text lines cannot: pitch, and the scale along page-x.
+
+    A term of the globals only — the page point under a fixed image point
+    follows from the camera and the sheet — so the arrowhead structure is
+    untouched. `weight` turns its noise-variance units into cost."""
+
+    pts: np.ndarray         # (K, 2)
+    width: np.ndarray       # (K,)
+    height: np.ndarray
+    root_w: np.ndarray      # (K, K) square root of the precision
+    root_h: np.ndarray
+    weight: float = 1.0
+
+
 def keypoint_index(span_counts, n_cam: int = 8) -> np.ndarray:
     """`page_dewarp.keypoints.make_keypoint_index` with the camera block size
     made explicit — the library hardcodes 8, which the principal-point layout
@@ -209,7 +229,8 @@ class Objective:
                  yaw_roll_cost: float = 0.0, anchors: MarginAnchors | None = None,
                  spine_free: SpineFree | None = None, cubic_w=None,
                  soft_clip: bool = False, focal_free: FocalFree | None = None,
-                 fixed_pp: bool = False):
+                 fixed_pp: bool = False, glyphs: GlyphScale | None = None):
+        self.glyphs = glyphs if glyphs is not None and glyphs.weight > 0 else None
         self.focal = float(focal)
         # A KNOWN principal point (#257): with n_cam = 10 the caller puts it
         # in pvec[8:10] and the solver holds it there (its Jacobian columns
@@ -271,6 +292,11 @@ class Objective:
         p = np.asarray(pvec, dtype=np.float64)
         x = np.where(self.xi >= 0, p[np.maximum(self.xi, 0)], 0.0)
         y = np.where(self.yi >= 0, p[np.maximum(self.yi, 0)], 0.0)
+        alpha, beta, cx, cy = self.unpack_shape(p)
+        return x, y, alpha, beta, cx, cy
+
+    def unpack_shape(self, p):
+        """(α, β, cx, cy) with the clips applied."""
         if self.soft_clip:
             alpha = float(CURL_CLIP * np.tanh(p[6] / CURL_CLIP))
             beta = float(CURL_CLIP * np.tanh(p[7] / CURL_CLIP))
@@ -279,7 +305,7 @@ class Objective:
             beta = float(np.clip(p[7], -CURL_CLIP, CURL_CLIP))
         cx = float(p[8]) if self.n_cam > 8 else 0.0
         cy = float(p[9]) if self.n_cam > 9 else 0.0
-        return x, y, alpha, beta, cx, cy
+        return alpha, beta, cx, cy
 
     def focal_of(self, pvec) -> float:
         """The focal at `pvec`: the constant, or the free one's exp(σ)."""
@@ -353,6 +379,73 @@ class Objective:
         ey = fz * pc1 + cy - a.dst[:, 1]
         return ex, ey, (xm, ym, z, zp, R, pc0, pc1, inv_z, fz)
 
+    def glyph_residuals(self, pvec):
+        """Letter-size residuals (2K,), weighted (#321)."""
+        return self._glyph_batch(np.asarray(pvec, dtype=np.float64)[None])[0][0]
+
+    def _glyph_batch(self, P, start=None):
+        """Letter-size residuals (B, 2K) at B parameter vectors, and the
+        page-x (B, K) of the cells. The page point under each cell is found
+        by Newton, from the flat page or from the page-x of a nearby solution
+        (`start`); there, a letter's width lies along the sheet (arc length)
+        and its height along page-y. B > 1 is one Jacobian (finite
+        differences) at about the price of one evaluation."""
+        g = self.glyphs
+        R = np.stack([_rodrigues(p[0:3]) for p in P])[:, :, :, None]   # B,3,3,1
+        t = P[:, 3:6, None]
+        geo = [self.unpack_shape(p) for p in P]
+        alpha, beta, cx, cy = (np.array(c)[:, None] for c in zip(*geo))
+        f = np.array([self.focal_of(p) for p in P])[:, None]
+        spine = self.spine
+        if self.spine_free is not None:
+            spine = SpineCurl(P[:, self.i_gamma, None],
+                              np.exp(P[:, self.i_gamma + 1, None]),
+                              self.spine_free.x0)
+        a = (g.pts[None, :, 0] - cx) / f
+        b = (g.pts[None, :, 1] - cy) / f
+        # rows of the 2×2 system (R₀ − a·R₂)·X = a·t₂ − t₀, same for b
+        ra = [R[:, 0, k] - a * R[:, 2, k] for k in range(3)]
+        rb = [R[:, 1, k] - b * R[:, 2, k] for k in range(3)]
+        ca, cb = a * t[:, 2] - t[:, 0], b * t[:, 2] - t[:, 1]
+        x = y = z = zp = np.zeros_like(a)
+        if start is not None:
+            x = np.broadcast_to(start, a.shape)
+            z, zp = self.height(x, alpha, beta, spine)
+        for _ in range(6 if start is None else 2):
+            # the sheet linearised at x: z(x') = k₀ + z′·x'
+            k0 = z - zp * x
+            m00, m10 = ra[0] + ra[2] * zp, rb[0] + rb[2] * zp
+            q0, q1 = ca - ra[2] * k0, cb - rb[2] * k0
+            det = m00 * rb[1] - ra[1] * m10
+            x = (q0 * rb[1] - ra[1] * q1) / det
+            y = (m00 * q1 - m10 * q0) / det
+            z, zp = self.height(x, alpha, beta, spine)
+        pc2 = R[:, 2, 0] * x + R[:, 2, 1] * y + R[:, 2, 2] * z + t[:, 2]
+        sx = (ra[0] + ra[2] * zp) / (pc2 * np.sqrt(1.0 + zp * zp))
+        sy = rb[1] / pc2
+        eps = 1e-9                       # a cell seen edge-on: finite, costly
+        w = np.log(np.maximum(sx, eps)) - g.width
+        h = np.log(np.maximum(sy, eps)) - g.height
+        r = np.concatenate([w @ g.root_w.T, h @ g.root_h.T], axis=1)
+        return np.sqrt(g.weight) * r, x
+
+    def glyph_jacobian(self, pvec, frozen=()):
+        """(residuals, d residuals / d globals)."""
+        p = np.asarray(pvec, dtype=np.float64)
+        r, x = self._glyph_batch(p[None])
+        skip = set(frozen) | set(range(self.n_cam, self.n_cam + self.n_margin))
+        if self.fixed_pp:
+            skip |= {8, 9}
+        free = [c for c in range(self.n_glob) if c not in skip]
+        e = 1e-6
+        # the first row is the base point again: same start, same Newton error
+        P = np.repeat(p[None, :self.n_glob], len(free) + 1, axis=0)
+        P[np.arange(1, len(free) + 1), free] += e
+        rows, _ = self._glyph_batch(P, x)
+        J = np.zeros((self.n_glob, r.shape[1]))
+        J[free] = (rows[1:] - rows[0]) / e
+        return r[0], J
+
     def _robust(self, r2) -> float:
         if self.huber_delta > 0.0:
             d2 = self.huber_delta * self.huber_delta
@@ -374,6 +467,9 @@ class Objective:
         if self.anchors is not None:
             ax, ay, _ = self.anchor_residuals(pvec)
             err += self._robust(self.anchors.weight * (ax * ax + ay * ay))
+        if self.glyphs is not None:
+            r = self.glyph_residuals(pvec)
+            err += float(r @ r)
         p = np.asarray(pvec, dtype=np.float64)
         if self.shear_cost > 0.0:
             err += self.shear_cost * float(p[0]) ** 2
@@ -626,6 +722,11 @@ def minimize(objective: Objective, x0, *, max_iterations: int = 60,
               aE = np.stack([a_sw * aex, a_sw * aey])
               U += np.einsum("aci,bci->ab", JA, JA)
               gg += np.einsum("aci,ci->a", JA, aE)
+          if objective.glyphs is not None:
+              # Letter sizes (#321): a term of the globals alone.
+              gr, gJ = objective.glyph_jacobian(p, (6, 7) if freeze_curl else ())
+              U += gJ @ gJ.T
+              gg += gJ @ gr
           # shear penalty: E += λs·p₀² → U₀₀ += λs, g₀ += λs·p₀
           U[0, 0] += objective.shear_cost
           gg[0] += objective.shear_cost * float(p[0])

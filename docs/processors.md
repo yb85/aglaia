@@ -1152,8 +1152,21 @@ anchors) with three changes:
   one (`focal_prior_sd_calibrated`, 0.05), else a camera at
   `camera_distance_mm` (300) from the page, f_px = D · dpi / 25.4
   (`focal_prior_sd`, 0.3 in ln f);
-- **justified margins are required** (`margin_weight` 64, `margin_shear_cost`
-  0: pitch free). Margins are what make pitch and the focal observable.
+- **vertical evidence is required** (`margin_shear_cost` 0: pitch free):
+  justified margins (`margin_weight` 64), **letter sizes** (`glyph_weight` 1,
+  below), or both. The text lines alone leave pitch and the focal open.
+
+*Letter sizes (#321).* The same letter has the same size everywhere on a
+printed page. `glyph_ruler.size_map` pairs look-alike letters of the crop,
+assigns them to the detected text lines, cuts the lines into font-size blocks
+where the size jumps (> 3.5 % between two lines), and condenses the pairs into
+ln width and ln height on an 8 × 6 grid per block, with their precision. Each
+block keeps a free constant: footnotes in smaller type are not a tilt, and
+they still measure the slow variation. The solver predicts both sizes from the
+camera and the sheet (`lm_solver.GlyphScale`). The term depends on the globals
+only, so the arrowhead structure of the solve is unchanged. Letter sizes
+cannot see a shear or the page's aspect: the lines and the margins do. Off
+with `glyph_weight: 0`.
 
 It runs in two stages: the plain cubic + margins with the focal free, from
 both curl seeds; then PageDewarper's own solve (spine term, BIC, failure
@@ -1165,7 +1178,7 @@ with the options of `fallback_pipeline`'s `pages_trap` / `pages_dewarp` steps
 
 | `rectify_fallback` | when | flagged |
 |---|---|---|
-| `no_margins` | no justified margin (centred, ragged, sparse text) | no |
+| `no_margins` | no justified margin, and too few separate letters to measure | no |
 | `weak` | a sparse page (#248) | no |
 | `manual_quad` | the page carries a manual quad | no |
 | `joint_failed` / `joint_review` | the joint dewarp failed, or raised its own review reason | yes |
@@ -1186,7 +1199,15 @@ carried through that same composite. Meta: `rectify_mode` (`joint` | `pair`),
 `rectify_focal`, `rectify_fallback`. Manual edits are PageDewarper's (curl,
 force, binding side); a manual curl skips stage 1.
 
-*Measured (Dec 2026, `scripts/geometry_harness.py`).* Synthetic scenes, mean
+*Measured with letter sizes (#321, Dec 2026).* Synthetic mean RMS 0.158 →
+0.070 mm: centred_layout 0.653 → 0.057 and ragged_layout 0.570 → 0.040 now go
+joint; curl_strong is slightly worse (0.364 → 0.380). On 175 real pages re-run
+in memory, 156 go joint (143 without): the median horizontal error read by the
+glyph ruler is 0.085 mm (0.100 without, 0.297 for the pair), and margin tilt
+is unchanged. The ruler is no longer independent evidence for this step, the
+margins are. Cost: about +0.25 s per page.
+
+*Measured without them (Dec 2026, `scripts/geometry_harness.py`).* Synthetic scenes, mean
 RMS after best similarity 0.496 → 0.158 mm, worst 4.92 → 2.27 mm; every
 justified scene goes joint (curl_pitch12 1.71 → 0.03, curl_default 0.40 →
 0.04); centred and ragged fall back and are unchanged; curl_strong is worse

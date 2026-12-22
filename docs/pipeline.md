@@ -143,7 +143,7 @@ After `PageDetector` produces children, each child is persisted as its own DB no
 `aglaia/config/pipelines/book_curved_joint.yaml` is `book_curved_x2` with
 `pages_trap` + `pages_dewarp` replaced by one step, `pages_rectify:
 PageRectifier`: a joint camera + page-surface fit on pages with justified
-margins, the trap → dewarp pair everywhere else (with the options of
+margins or enough separate letters (#321), the trap → dewarp pair everywhere else (with the options of
 `book_curved_x2`'s two steps, `fallback_pipeline`). Opt in with
 `-p book_curved_joint`. Model, fallback rules and numbers:
 [processors.md](processors.md#pagerectifier-aglaiaprocessorspagerectifierpy-experimental-257).

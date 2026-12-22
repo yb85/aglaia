@@ -9,6 +9,7 @@ pair stamp replays as the two steps would.
 """
 from __future__ import annotations
 
+import dataclasses
 import importlib.util
 import sys
 from pathlib import Path
@@ -88,6 +89,75 @@ def test_the_focal_prior_pulls_toward_f0():
     assert obj.focal_of(fit.x) == pytest.approx(3.0, rel=1e-3)
 
 
+# ── letter sizes as evidence (#321) ──────────────────────────────────────
+
+def _glyphs(truth, f, xs, ys):
+    """Letter sizes a camera + sheet predicts on a grid of page points, with
+    an arbitrary constant for the lower half: a block of smaller type."""
+    X, Y = (a.ravel() for a in np.meshgrid(np.linspace(xs[0], xs[-1], 7),
+                                           np.linspace(ys[0], ys[-1], 6)))
+    k = len(X)
+    low = Y > np.median(Y)
+    same = (low[:, None] == low[None]).astype(float)
+    np.fill_diagonal(same, 0.0)
+    val, vec = np.linalg.eigh(np.diag(same.sum(1)) - same)   # pairs of one block
+    root = 1e2 * np.sqrt(np.maximum(val, 0))[:, None] * vec.T
+    R = lm_solver._rodrigues(truth[0:3])
+    a, b = truth[6:8]
+    z = ((a + b) * X - 2 * a - b) * X * X + a * X
+    P = np.stack([X, Y, z], -1) @ R.T + truth[3:6]
+    pts = f * P[:, :2] / P[:, 2:3] + truth[8:10]
+    blank = lm_solver.GlyphScale(pts, np.zeros(k), np.zeros(k), np.eye(k), np.eye(k))
+    obj = lm_solver.Objective([1], np.zeros((2, 2)), focal=f, n_cam=10,
+                              fixed_pp=True, glyphs=blank)
+    sizes = obj.glyph_residuals(np.r_[truth, 0.0, 0.0])
+    step = -0.2 * low
+    return lm_solver.GlyphScale(pts, sizes[:k] + step, sizes[k:] + step, root, root)
+
+
+def test_letter_sizes_give_the_pitch_without_margins():
+    """Under keypoint noise (~0.7 analysis px) the lines leave the pitch
+    loose; letter sizes pin it, through a font-size step."""
+    f = 3.5
+    dst, _anchors, truth, ys, xs = _synthetic_problem(f=f)
+    dst[1:] += np.random.default_rng(3).normal(0, 1.5e-3, dst[1:].shape)
+    start = truth.copy()
+    start[0:2] = 0.0
+    x0 = np.concatenate([start, ys, np.tile(xs, 20)])
+
+    def solve(glyphs):
+        obj = lm_solver.Objective([30] * 20, dst, focal=f, n_cam=10,
+                                  fixed_pp=True, glyphs=glyphs)
+        return lm_solver.minimize(obj, x0, max_iterations=300).x
+
+    err = np.abs(solve(_glyphs(truth, f, xs, ys))[0] - truth[0])
+    alone = np.abs(solve(None)[0] - truth[0])
+    print(f"pitch error, rad: {err:.4f} with letters, {alone:.4f} without")
+    assert err < 0.01
+    assert err < 0.5 * alone
+
+
+def test_glyph_jacobian_matches_central_differences():
+    f = 3.5
+    _dst, _anchors, truth, ys, xs = _synthetic_problem(f=f)
+    obj = lm_solver.Objective(
+        [1], np.zeros((2, 2)), focal=f, n_cam=10, fixed_pp=True,
+        glyphs=_glyphs(truth, f, xs, ys), focal_free=lm_solver.FocalFree(f),
+        spine_free=lm_solver.SpineFree(x0=0.0, s0=0.2))
+    p = np.r_[truth, 0.03, np.log(0.2), np.log(f), 0.0, 0.0]
+    p[:3] += 0.02
+    r, J = obj.glyph_jacobian(p)
+    assert np.allclose(r, obj.glyph_residuals(p))
+    for c in range(obj.n_glob):
+        if c in (8, 9):                         # the held principal point
+            assert not J[c].any()
+            continue
+        d = np.zeros_like(p)
+        d[c] = 1e-5
+        ref = (obj.glyph_residuals(p + d) - obj.glyph_residuals(p - d)) / 2e-5
+        assert np.allclose(J[c], ref, atol=1e-2 + 1e-3 * np.abs(ref).max())
+
+
 # ── the step ──────────────────────────────────────────────────────────────
 
 #: A page of the harness at the analysis resolution, small enough to keep
@@ -124,17 +194,49 @@ def test_the_joint_fit_beats_the_pair_on_a_justified_page(curled):
     assert joint < 0.5 * pair
 
 
-def test_a_centred_page_gets_exactly_the_pair_and_no_flag():
+def test_without_margins_or_letters_a_page_gets_exactly_the_pair_and_no_flag():
     sc = gh.Scene("centred", lift_mm=10, pitch_deg=4, yaw_deg=2,
                   layout="centred", **SCENE)
     rend = gh.render(sc)
-    buf, recs = _run(rend, sc, "book_curved_joint")
+    buf, recs = _run(rend, sc, "book_curved_joint", **{"PageRectifier.glyph_weight": 0.0})
     m = recs[-1].meta
     assert m["rectify_mode"] == "pair"
     assert m["rectify_fallback"] == "no_margins"
     assert not any(str(r).startswith("rectify:") for r in m.get("review_reasons") or [])
     pbuf, _ = _run(rend, sc, "book_curved_x2")
     assert np.array_equal(buf.buffer, pbuf.buffer)
+
+
+@pytest.mark.parametrize("notes", [None, 0.9, 0.8])
+def test_letter_sizes_carry_a_page_without_margins(monkeypatch, notes):
+    """A centred page, all of it in one size or its lower part in smaller
+    type: the joint fit holds, and a size step is not read as a tilt."""
+    sc = gh.Scene("centred", lift_mm=10, pitch_deg=8, yaw_deg=2,
+                  layout="centred", **{**SCENE, "dpi": 300.0})
+    whole = gh._text_texture
+
+    def two_sizes(sc, flat_w, px):
+        page, box = whole(sc, flat_w, px)
+        small, _ = whole(dataclasses.replace(sc, font_pt=sc.font_pt * notes, seed=5),
+                         flat_w, px)
+        lead = sc.font_pt * 1.25 / 72 * 25.4
+        cut = box[1] + round(0.6 * (box[3] - box[1]) / lead) * lead
+        a, top, gap = int(cut * px), int(box[1] * px), int(3 * px)
+        n = int((box[3] - cut) * px) - gap
+        page = page.copy()
+        page[a:] = 238
+        page[a + gap:a + gap + n] = small[top:top + n]
+        return page, box
+
+    if notes:
+        monkeypatch.setattr(gh, "_text_texture", two_sizes)
+    rend = gh.render(sc)
+    buf, recs = _run(rend, sc, "book_curved_joint")
+    assert recs[-1].meta["rectify_mode"] == "joint"
+    joint = gh.score_geometry(rend, recs, buf.buffer.shape[:2])["all"]["rms"]
+    pbuf, precs = _run(rend, sc, "book_curved_x2")
+    pair = gh.score_geometry(rend, precs, pbuf.buffer.shape[:2])["all"]["rms"]
+    assert joint < 0.4 * pair
 
 
 def test_an_implausible_joint_fit_falls_back_flagged_and_replays_as_the_pair(curled):

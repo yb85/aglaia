@@ -27,7 +27,11 @@ fits curl as keystone on a curled page, and with pitch pinned by
 - text lines straight and horizontal on the page, AND the justified margins
   vertical (#254's anchors) — the vertical evidence that makes pitch and the
   focal observable. Margins are taken only with justified support, so a
-  centred or ragged page contributes none.
+  centred or ragged page contributes none;
+- the same letter the same size everywhere (#321, `glyph_ruler.size_map`):
+  the page's own ruler. It gives pitch and the scale along page-x, on a page
+  without margins too. Font-size blocks (footnotes, quotations) each keep a
+  free size, so only the slow variation is evidence.
 
 The solve is PageDewarper's LM, in two stages: (1) the plain cubic with the
 focal free, from both curl seeds; (2) PageDewarper's own solve at that focal
@@ -40,7 +44,8 @@ runs the shipped pair instead — the `pages_trap` + `pages_dewarp` steps of
 `fallback_pipeline`, with their options — when:
 
 - the page has a manual quad (a keystone decision the user made);
-- it has no justified margin, or is weak (too few / too short lines, #248):
+- it has neither a justified margin nor enough separate letters, or is weak
+  (too few / too short lines, #248):
   pose and focal are then unobservable, and the pair's gates and weak-page
   priors are the better answer. Not attempted, so not flagged;
 - the joint fit is implausible: it failed or flagged itself (OOB ladder,
@@ -96,6 +101,8 @@ class RectifierOption(DewarpOption):
     focal_max_ratio: float = 1.6
     max_tilt_deg: float = 25.0
     margin_max_rms_char: float = 0.5
+    # Letter sizes as evidence (#321), in units of the keypoint noise.
+    glyph_weight: float = 1.0
     fallback_pipeline: str = "book_curved_x2"
 
 
@@ -132,6 +139,11 @@ class PageRectifier(PageDewarper):
                             "are what makes pitch and the focal observable; "
                             "0 sends every page to the fallback pair.",
                             advanced=True),
+        "glyph_weight": _f(1.0, 0.0, 100.0, 0.25,
+                           "Weight of the letter sizes: the same letter has "
+                           "the same size everywhere on the page. They give "
+                           "pitch and the horizontal scale, on a page without "
+                           "margins too. 0 = off.", advanced=True),
         "margin_shear_cost": _f(0.0, 0.0, 1000.0, 1.0,
                                 "Pitch prior on a page with margins (0: pitch "
                                 "free, as the camera frame needs).",
@@ -195,10 +207,11 @@ class PageRectifier(PageDewarper):
         if not self._in_joint or ctx is None:
             return ctx, early
         if manual_value(img_buf, "curl") is None:
-            if ctx.anchors is None:
-                raise _NotJoint("no_margins")
             if ctx.weak:
-                raise _NotJoint("weak")
+                raise _NotJoint("no_margins" if ctx.anchors is None else "weak")
+            ctx.glyphs = self._glyph_scale(ctx)
+            if ctx.anchors is None and ctx.glyphs is None:
+                raise _NotJoint("no_margins")
         # The optical axis in the padded analysis crop, pix2norm'd. Absent
         # (a project processed before PageDetector stamped it, a pipeline
         # without PageDetector): the crop centre.
@@ -225,43 +238,75 @@ class PageRectifier(PageDewarper):
                       "h_char_px": float(ctx.char_h_frac) * sh}
         return ctx, None
 
+    @staticmethod
+    def _cost_unit(ctx) -> float:
+        """One unit of evidence in cost: the objective sums squared residuals
+        in pix2norm units, so it is the keypoint noise variance (≈ 0.5
+        analysis px)."""
+        return (0.5 * 2.0 / max(ctx.small.shape[:2])) ** 2
+
+    def _glyph_scale(self, ctx):
+        """The page's letter sizes (#321), measured on the full-resolution
+        crop along the detected text lines, in the solver's units — or None
+        (off, or too few separate letters)."""
+        if self.opt.glyph_weight <= 0.0:
+            return None
+        from aglaia.processors import glyph_ruler, lm_solver
+        sh, sw = ctx.small.shape[:2]
+        half, centre = max(sh, sw) / 2.0, np.array([sw / 2.0, sh / 2.0])
+        scale = sw / float(ctx.img.shape[1])
+        lines = []
+        for sp in ctx.span_points:
+            q = np.asarray(sp, dtype=np.float64).reshape(-1, 2)
+            q = (q * half + centre) / scale
+            lines.append(q[np.argsort(q[:, 0])])
+        m = glyph_ruler.size_map(ctx.img, lines)
+        if m is None:
+            return None
+        return lm_solver.GlyphScale(
+            pts=(m.pts * scale - centre) / half, width=m.width, height=m.height,
+            root_w=m.root_w, root_h=m.root_h,
+            weight=self.opt.glyph_weight * self._cost_unit(ctx))
+
     def _solve_lm(self, ctx):
         """Stage 1: the plain cubic + margins with the focal free, from
         both curl seeds; then PageDewarper's own solve at that focal, from
         stage 1's pose. A manual curl (or a ladder rung) skips stage 1."""
         if (not self._in_joint or not ctx.fixed_pp or self._flat_fit
-                or ctx.manual_curl is not None or ctx.anchors is None):
+                or ctx.manual_curl is not None
+                or (ctx.anchors is None and ctx.glyphs is None)):
             return super()._solve_lm(ctx)
         from aglaia.processors import lm_solver
         f0 = float(ctx.focal)
         sd = (self.opt.focal_prior_sd_calibrated if self._diag["calibrated"]
               else self.opt.focal_prior_sd)
-        # The prior in cost units: the objective sums squared residuals in
-        # pix2norm units, so one unit of evidence is the keypoint noise
-        # variance (≈ 0.5 analysis px).
-        sh, sw = ctx.small.shape[:2]
-        unit = (0.5 * 2.0 / max(sh, sw)) ** 2
+        unit = self._cost_unit(ctx)
         obj = lm_solver.Objective(
             ctx.span_counts, ctx.dstpoints, focal=f0,
             shear_cost=self.margin_shear_cost, huber_delta=self.huber_delta,
             weights=ctx.weights, n_cam=ctx.n_cam, anchors=ctx.anchors,
             fixed_pp=True, focal_free=lm_solver.FocalFree(f0, unit / sd ** 2),
-            **ctx.shape_kw)
-        nc, nm = ctx.n_cam, ctx.anchors.n_margin
+            glyphs=ctx.glyphs, **ctx.shape_kw)
+        nc = ctx.n_cam
+        nm = ctx.anchors.n_margin if ctx.anchors is not None else 0
+        head = ctx.anchor_init if nm else np.zeros(0)
         best = None
         for seed in self._curl_seeds(ctx.params, ctx.binding_side):
             seed = np.asarray(seed, dtype=np.float64)
-            x0 = np.concatenate([seed[:nc], ctx.anchor_init, [math.log(f0)],
+            x0 = np.concatenate([seed[:nc], head, [math.log(f0)],
                                  seed[nc:]])
             fit = lm_solver.minimize(obj, x0)
             if best is None or fit.fun < best.fun:
                 best = fit
         x = best.x
         ctx.focal = float(math.exp(x[nc + nm]))
-        ctx.anchor_init = x[nc:nc + nm].copy()
+        if nm:
+            ctx.anchor_init = x[nc:nc + nm].copy()
         ctx.params = np.concatenate([x[:nc], x[nc + nm + 1:]]).astype(np.float32)
         out = super()._solve_lm(ctx)
-        self._diag["margin_rms_px"] = self._margin_rms_px(ctx, out)
+        self._diag["fitted"] = True
+        if nm:
+            self._diag["margin_rms_px"] = self._margin_rms_px(ctx, out)
         return out
 
     @staticmethod
@@ -330,13 +375,13 @@ class PageRectifier(PageDewarper):
         if any(str(r).startswith("dewarp:") for r in m.get("review_reasons") or []):
             return "joint_review"
         d = self._diag
-        if "focal_prior" in d and "margin_rms_px" in d:
+        if d.get("fitted"):
             ratio = float(rp["focal_length"]) / d["focal_prior"]
             if not (1.0 / self.opt.focal_max_ratio <= ratio
                     <= self.opt.focal_max_ratio):
                 return "focal"
             h = max(d["h_char_px"], 1.0)
-            if d["margin_rms_px"] > self.opt.margin_max_rms_char * h:
+            if d.get("margin_rms_px", 0.0) > self.opt.margin_max_rms_char * h:
                 return "margins"
         R = _rodrigues(rp["params"][0:3])
         tilt = math.degrees(math.acos(min(1.0, abs(float(R[2, 2])))))
