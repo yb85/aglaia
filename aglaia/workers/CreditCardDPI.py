@@ -24,10 +24,17 @@ by SHAPE (aspect match × how well the quad explains the hull), never by
 size: a book page or an A4 sheet in view is bigger than the card and, with
 a loose aspect window, used to win. Apple Vision's rectangles (macOS) go
 through the same filter and the same ranking, as extra candidates.
+
+In ranking order, a candidate must then show card evidence in the image
+itself, with no contour (Vision's rectangles have none): rounded ID-1
+corners — a book page has nearly the card's aspect, but sharp corners —
+and an outline that runs unbroken round the quad, which a block of text
+lined up like a card does not have (`_card_evidence`).
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal
 
 import cv2
 import numpy as np
@@ -51,10 +58,6 @@ MIN_SOLIDITY = 0.75
 # Plausible card area range vs frame area.
 MIN_AREA_FRAC = 0.003
 MAX_AREA_FRAC = 0.6
-# Rounded-corner signature: mean distance from each enclosing-quad corner
-# to the contour, over the short side. An ID-1 card (r = 3.18 mm) gives
-# r(√2 − 1)/53.98 ≈ 0.024; a page or a sheet with sharp corners ≈ 0.007.
-MIN_CORNER_GAP = 0.015
 # Contours examined per mask (the largest ones in the area range; nested
 # contours count, hence more than the outer ones alone would need).
 MAX_CONTOURS = 40
@@ -69,8 +72,26 @@ EPS_SWEEP = (0.005, 0.01, 0.015, 0.02, 0.03, 0.04, 0.05, 0.06)
 QUAD_HULL_MIN_INSCRIBED = 0.90
 # Confidence gate: the long and short sides give two DPI estimates; a tilt
 # about either axis, a finger on an edge or a wrong outline shows up as a
-# disagreement. Above this the measure is not trusted (2 % ≈ a 11° tilt).
-MAX_DISAGREEMENT = 0.02
+# disagreement. Above this the measure is not trusted. 3.5 % ≈ a 15° tilt
+# about the short axis (the long side then reads ~3 % low). 2 % rejected
+# real two-tone cards measured right within 0.5 %: their short edges come
+# out 2–3 % off; it held only while it was what stopped most false cards.
+MAX_DISAGREEMENT = 0.035
+# Contour-free card evidence, checked on EVERY candidate (Vision's too, which
+# have no contour): rounded corners and a continuous outline. The candidate
+# is analysed on its own crop of the frame, scaled to this short side at most.
+CORNER_R_FRAC = 3.18 / ID1_SHORT_MM   # ID-1 corner radius / short side
+EVIDENCE_SHORT_PX = 320
+# Rounded corners: at each sharp corner, edge evidence on the ID-1 arc
+# against on the two side lines just before the corner. A card gives 0.6–0.95
+# (mean of the 4 corners); a page or sheet with sharp corners 0.1–0.4.
+MIN_ROUNDNESS = 0.5
+# Continuous outline: fraction of each side with a strong edge parallel to
+# it, the weakest side counts. A card gives 0.6–1 (text abutting its edge
+# eats into it); a text block's edge is broken between lines and words.
+MIN_CONTINUITY = 0.5
+# Candidates checked per frame, best shape first (the live tick runs this).
+MAX_EVIDENCE_CANDIDATES = 12
 # Apple Vision aspect window (min_side / max_side): ID-1 is 0.631.
 VISION_ASPECT_HALF_WIDTH = 0.08
 
@@ -236,16 +257,7 @@ def _classical_candidates(bgr: np.ndarray) -> list[tuple[float, np.ndarray, floa
             ev = _evaluate_quad(quad)
             if ev is None:
                 continue
-            long_px, short_px, aspect_err = ev
-            # A lone paperback page has nearly the ID-1 aspect (1.62) and a
-            # clean outline; its corners are sharp, the card's are rounded.
-            # Needs the ENCLOSING quad: the approxPolyDP fallback's corners
-            # sit on the contour, so the check is skipped without it.
-            if enclosing:
-                pts = c.reshape(-1, 2).astype(np.float32)
-                gap = np.mean([np.min(np.linalg.norm(pts - p, axis=1)) for p in quad])
-                if gap / short_px < MIN_CORNER_GAP:
-                    continue
+            long_px, _short_px, aspect_err = ev
             out.append((_shape_score(aspect_err, fit),
                         _order_quad(quad / scale), long_px / scale))
     return out
@@ -372,6 +384,114 @@ def _line_intersection(p1: np.ndarray, d1: np.ndarray,
         return None
     t = (b[0] * A[1, 1] - b[1] * A[0, 1]) / det
     return p1 + d1 * t
+
+
+def _sample(img: np.ndarray, pts: np.ndarray) -> np.ndarray:
+    """Bilinear samples of `img` (h, w[, c]) at `pts` (n, 2) → (n, c)."""
+    pts = np.asarray(pts, np.float32).reshape(-1, 1, 2)
+    out = cv2.remap(img, pts[..., 0], pts[..., 1], cv2.INTER_LINEAR,
+                    borderMode=cv2.BORDER_REPLICATE)
+    return out.reshape(pts.shape[0], -1)
+
+
+def _card_evidence(bgr: np.ndarray, quad: np.ndarray) -> tuple[float, float]:
+    """(roundness, continuity) of a candidate quad, from the image alone —
+    no contour, so it applies to Apple Vision's rectangles as well.
+
+    The quad's crop is analysed at most EVIDENCE_SHORT_PX on its short side.
+    Its 4 sides are re-fitted (`_refine_edge`) and intersected into sharp
+    corners; r = the ID-1 corner radius at that scale.
+
+    - roundness: at each corner, the edge response normal to the ID-1 arc
+      (r, from 25° to 65°) against the one normal to the two side lines over
+      the last 0.35·r before the corner: A / (A + S), mean of the 4 corners.
+      A rounded card puts its edge on the arc; a page's sharp corner on the
+      side lines, and the arc then lies on uniform paper.
+    - continuity: per side, the fraction of 64 cross-sections (the corner
+      arcs left out) with a strong edge within ±2 px of the side, oriented
+      along it; the weakest side. Between two lines of a text block, or two
+      words, the block's "edge" is paper on both sides.
+    """
+    q = _order_quad(quad)
+    a = (np.linalg.norm(q[1] - q[0]) + np.linalg.norm(q[2] - q[3])) / 2.0
+    b = (np.linalg.norm(q[3] - q[0]) + np.linalg.norm(q[2] - q[1])) / 2.0
+    short = float(min(a, b))
+    if short < 8.0:
+        return 0.0, 0.0
+    H, W = bgr.shape[:2]
+    margin = 0.25 * short + 8.0
+    x0, y0 = (max(0, int(np.floor(v - margin))) for v in q.min(axis=0))
+    x1 = min(W, int(np.ceil(q[:, 0].max() + margin)))
+    y1 = min(H, int(np.ceil(q[:, 1].max() + margin)))
+    roi = bgr[y0:y1, x0:x1]
+    s = min(1.0, EVIDENCE_SHORT_PX / short)
+    if s < 1.0:
+        roi = cv2.resize(roi, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
+    qr = (q - np.array([x0, y0], np.float32)) * s
+    r = CORNER_R_FRAC * short * s
+    gx, gy = _gradients(roi)
+
+    lines: list[tuple[np.ndarray, np.ndarray]] = []
+    for i in range(4):
+        p0, p1 = qr[i], qr[(i + 1) % 4]
+        fit = _refine_edge(gx, gy, p0, p1, search_px=max(4, round(0.05 * short * s)))
+        if fit is None:
+            d = (p1 - p0) / max(float(np.linalg.norm(p1 - p0)), 1e-6)
+            fit = (p0.astype(np.float32), d.astype(np.float32))
+        lines.append(fit)
+    V = np.empty((4, 2), np.float32)
+    for i in range(4):  # corner i = side i−1 ∩ side i
+        pt = _line_intersection(*lines[i - 1], *lines[i])
+        V[i] = qr[i] if pt is None else pt
+
+    G = np.dstack([gx, gy])
+
+    def normal_response(pts: np.ndarray, nrm: np.ndarray, reach: float) -> np.ndarray:
+        """max |∇·n| over ±reach px along n, per point."""
+        offs = np.linspace(-reach, reach, 5, dtype=np.float32)
+        P = pts[:, None, :] + nrm[:, None, :] * offs[None, :, None]
+        g = _sample(G, P.reshape(-1, 2)).reshape(len(pts), len(offs), 2)
+        return np.abs(g[..., 0] * nrm[:, None, 0] + g[..., 1] * nrm[:, None, 1]).max(axis=1)
+
+    # Continuity.
+    gm = np.sqrt(gx * gx + gy * gy)
+    fracs = []
+    for i in range(4):
+        p0, p1 = V[i], V[(i + 1) % 4]
+        L = float(np.linalg.norm(p1 - p0))
+        d = (p1 - p0) / max(L, 1e-6)
+        n = np.array([-d[1], d[0]], np.float32)
+        t = np.linspace(1.5 * r, L - 1.5 * r, 64, dtype=np.float32)
+        offs = np.arange(-2, 3, dtype=np.float32)
+        P = p0 + d * t[:, None, None] + n * offs[None, :, None]
+        g = _sample(np.dstack([gx, gy, gm]), P.reshape(-1, 2)).reshape(len(t), len(offs), 3)
+        gn = np.abs(g[..., 0] * n[0] + g[..., 1] * n[1])
+        j = gn.argmax(axis=1)
+        best = gn[np.arange(len(t)), j]
+        along = best >= 0.8 * g[np.arange(len(t)), j, 2]   # edge parallel to the side
+        strong = best >= max(40.0, 0.3 * float(np.percentile(best, 80)))
+        fracs.append(float(np.mean(strong & along)))
+
+    # Roundness.
+    th = np.radians(np.linspace(25.0, 65.0, 7))
+    tt = np.linspace(0.0, 0.35 * r, 5)[:, None]
+    scores = []
+    for i in range(4):
+        v = V[i]
+        e1, e2 = V[(i + 1) % 4] - v, V[i - 1] - v
+        e1 = e1 / max(float(np.linalg.norm(e1)), 1e-6)
+        e2 = e2 / max(float(np.linalg.norm(e2)), 1e-6)
+        arc = v + (r * (1 - np.cos(th)))[:, None] * e1 + (r * (1 - np.sin(th)))[:, None] * e2
+        tan = np.sin(th)[:, None] * e1 - np.cos(th)[:, None] * e2
+        an = np.stack([-tan[:, 1], tan[:, 0]], axis=1)
+        an /= np.linalg.norm(an, axis=1, keepdims=True)
+        sp = np.vstack([v + tt * e1, v + tt * e2])
+        sn = np.vstack([np.repeat([[-e1[1], e1[0]]], len(tt), 0),
+                        np.repeat([[-e2[1], e2[0]]], len(tt), 0)])
+        A = float(np.median(normal_response(arc.astype(np.float32), an.astype(np.float32), 1.5)))
+        S = float(np.median(normal_response(sp.astype(np.float32), sn.astype(np.float32), 1.5)))
+        scores.append(A / (A + S + 1e-6))
+    return float(np.mean(scores)), min(fracs)
 
 
 def refine_and_measure(bgr: np.ndarray,
@@ -513,15 +633,21 @@ def _vision_candidates(bgr: np.ndarray) -> list[tuple[float, np.ndarray, float]]
     return out
 
 
+CardSource = Literal["vision", "classical", "manual"]
+
+
 @dataclass(frozen=True)
 class CardResult:
     """A measured card quad. `dpi_long` (from the long side) is THE estimate:
     the short edges are the weak ones on a text page. `dpi_short` serves only
-    as the consistency check — `disagreement`, the confidence."""
+    as the consistency check — `disagreement`, the confidence. `source`: the
+    detector that found the quad (Apple Vision or the classical mask sweep),
+    or "manual" for corners the user placed."""
 
     quad: np.ndarray        # (4, 2) ordered tl, tr, br, bl
     dpi_long: float
     dpi_short: float
+    source: CardSource = "manual"
 
     @property
     def dpi(self) -> float:
@@ -537,21 +663,48 @@ class CardResult:
         return self.disagreement <= MAX_DISAGREEMENT
 
 
-def measure_quad(quad: np.ndarray) -> CardResult:
+def measure_quad(quad: np.ndarray, source: CardSource = "manual") -> CardResult:
     """Both side estimates of a card quad (any corner order)."""
     q = _order_quad(np.asarray(quad, dtype=np.float32))
     tl, tr, br, bl = q
     a = (np.linalg.norm(tr - tl) + np.linalg.norm(br - bl)) / 2.0
     b = (np.linalg.norm(bl - tl) + np.linalg.norm(br - tr)) / 2.0
     return CardResult(q, float(max(a, b)) * 25.4 / ID1_LONG_MM,
-                      float(min(a, b)) * 25.4 / ID1_SHORT_MM)
+                      float(min(a, b)) * 25.4 / ID1_SHORT_MM, source)
+
+
+def _best_card(bgr: np.ndarray) -> tuple[np.ndarray, float, CardSource] | None:
+    """(ordered_quad, long_px, source) of the best card, or None.
+
+    Candidates from Apple Vision (macOS, when available) and from the
+    classical OpenCV mask sweep are pooled and ranked by card shape. In that
+    order, the first one with card evidence (`_card_evidence`: rounded
+    corners and a continuous outline) wins, wherever it came from."""
+    if bgr is None or bgr.size == 0:
+        return None
+    cands: list[tuple[float, np.ndarray, float, CardSource]] = (
+        [(sc, q, lp, "vision") for sc, q, lp in _vision_candidates(bgr)]
+        + [(sc, q, lp, "classical") for sc, q, lp in _classical_candidates(bgr)])
+    cands.sort(key=lambda t: -t[0])
+    tried: list[np.ndarray] = []
+    for _sc, quad, long_px, source in cands:
+        if len(tried) >= MAX_EVIDENCE_CANDIDATES:
+            break
+        # The masks return the same outline several times: judge it once.
+        if any(float(np.max(np.abs(quad - t))) < 0.01 * long_px for t in tried):
+            continue
+        tried.append(quad)
+        roundness, continuity = _card_evidence(bgr, quad)
+        if roundness >= MIN_ROUNDNESS and continuity >= MIN_CONTINUITY:
+            return quad, long_px, source
+    return None
 
 
 def detect_card(bgr: np.ndarray) -> CardResult | None:
     """Detect the card; None if no convincing card-shaped quad is found.
     Unrefined (live tick): `refine_and_measure` is the precise measure."""
-    _dpi, quad = detect_card_dpi(bgr)
-    return None if quad is None else measure_quad(quad)
+    best = _best_card(bgr)
+    return None if best is None else measure_quad(best[0], best[2])
 
 
 def detect_card_dpi(bgr: np.ndarray) -> tuple[float | None, np.ndarray | None]:
@@ -559,17 +712,11 @@ def detect_card_dpi(bgr: np.ndarray) -> tuple[float | None, np.ndarray | None]:
 
     Returns (None, None) if no convincing card-shaped quadrilateral found.
     The quad is in (tl, tr, br, bl) order for downstream overlay/debug.
-
-    Candidates from Apple Vision (macOS, when available) and from the
-    classical OpenCV mask sweep are pooled and ranked by card shape; the
-    best one wins, wherever it came from. The DPI is the long side of the
-    (unrefined) quad — `refine_and_measure` is the precise measure.
+    See `_best_card`. The DPI is the long side of the (unrefined) quad —
+    `refine_and_measure` is the precise measure.
     """
-    if bgr is None or bgr.size == 0:
+    best = _best_card(bgr)
+    if best is None:
         return None, None
-    cands = _vision_candidates(bgr) + _classical_candidates(bgr)
-    if not cands:
-        return None, None
-    _, quad, long_px = max(cands, key=lambda t: t[0])
-    dpi = float(long_px) * 25.4 / ID1_LONG_MM
-    return dpi, quad
+    quad, long_px, _source = best
+    return float(long_px) * 25.4 / ID1_LONG_MM, quad

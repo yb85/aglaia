@@ -34,7 +34,7 @@ window.
 from __future__ import annotations
 
 from collections import deque
-from typing import Callable, Optional
+from typing import TYPE_CHECKING, Callable, Optional
 
 import cv2
 import numpy as np
@@ -51,6 +51,9 @@ from aglaia.gui.colors import (
 )
 from aglaia.gui.DpiCalibrationTab import _PickLabel
 from aglaia.gui.FreehandTab import FreehandRegistrationTab
+
+if TYPE_CHECKING:
+    from aglaia.workers.CreditCardDPI import CardSource
 
 
 _DIALOG_W, _DIALOG_H = 720, 560
@@ -688,17 +691,17 @@ class DpiCalibrationDialog(QDialog):
         # Use the latest live detect — re-run detect on the captured
         # frame so we're refining the exact pixels we measured against.
         try:
-            from aglaia.workers.CreditCardDPI import detect_card_dpi
-            _dpi, quad = detect_card_dpi(self._captured_frame)
+            from aglaia.workers.CreditCardDPI import detect_card
+            res = detect_card(self._captured_frame)
         except Exception:
-            quad = None
-        if quad is None or len(quad) != 4:
+            res = None
+        if res is None:
             self._status.setText(self.tr(
                 "Auto-detect lost the card on capture — switch to "
                 "<b>Trace manually</b>."
             ))
             return
-        self._finalize(np.asarray(quad, dtype=np.float32))
+        self._finalize(np.asarray(res.quad, dtype=np.float32), source=res.source)
 
     def _on_trace_manual(self) -> None:
         if self._live_frame is None:
@@ -758,7 +761,8 @@ class DpiCalibrationDialog(QDialog):
         return [(cx - hx, cy - hy), (cx + hx, cy - hy),
                 (cx + hx, cy + hy), (cx - hx, cy + hy)]
 
-    def _finalize(self, quad: np.ndarray, *, manual: bool = False) -> None:
+    def _finalize(self, quad: np.ndarray, *, manual: bool = False,
+                  source: CardSource = "classical") -> None:
         """Measure (edge-refined) and enter the REVIEW step — the user sees
         the DPI + a live-median cross-check and confirms before it commits,
         instead of the old blind auto-commit.
@@ -769,7 +773,7 @@ class DpiCalibrationDialog(QDialog):
         trace still can, with the warning: the user placed the corners."""
         from aglaia.workers.CreditCardDPI import measure_quad, refine_and_measure
         dpi, quad_ordered = refine_and_measure(self._captured_frame, quad)
-        res = measure_quad(quad_ordered)
+        res = measure_quad(quad_ordered, "manual" if manual else source)
         self._pending_dpi = float(dpi)
         self._pending_quad = quad_ordered
         # Freeze the captured frame + refined quad in the preview.

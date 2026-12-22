@@ -90,7 +90,7 @@ dpi = (avg_px_per_square / square_size_mm) * 25.4
 **Calibrate DPI** → *Card* (`aglaia/gui/CalibrationDialogs.py`,
 `aglaia/workers/CreditCardDPI.py`) measures the scale from any ISO/IEC 7810
 ID-1 card (85.60 × 53.98 mm: bank, ID, loyalty cards). The live preview runs
-`detect_card_dpi` every 400 ms; a capture runs `refine_and_measure` on the
+`detect_card` every 400 ms; a capture runs `refine_and_measure` on the
 frozen frame, and the user confirms the value.
 
 **Measured in the capture geometry.** Once `camera_params.json` exists,
@@ -118,13 +118,7 @@ Detection (`detect_card_dpi`):
    `approxPolyDP` sweep on older OpenCV). Its corners are the sharp corners
    of the card's rounded ones. It must explain the hull (quad/hull area
    0.97–1.06, solidity ≥ 0.75).
-3. Card shape: aspect within ±12 % of 1.586, opposite sides within 1.25×,
-   and **rounded corners**: the mean distance from each enclosing-quad
-   corner to the contour, over the short side, must be ≥ 0.015 (ID-1 gives
-   0.024, a page or sheet with sharp corners about 0.007). A lone paperback
-   page has nearly the ID-1 aspect and was otherwise taken for a card. The
-   check needs the enclosing quad, so it is skipped on OpenCV < 4.11; it
-   does not apply to Vision's rectangles either (no contour).
+3. Card shape: aspect within ±12 % of 1.586, opposite sides within 1.25×.
 4. **Ranked by shape, not size**: score = (1 − aspect error / 0.12) ×
    quad/hull fit. A paperback page (aspect 1.62) or an A4 sheet in view is
    bigger than the card, and used to win when the area weighed in.
@@ -132,6 +126,29 @@ Detection (`detect_card_dpi`):
    pooled with the contours and go through the same filter and ranking,
    with Vision's confidence in place of the hull fit. They no longer return
    early: on a card lying on an A4 sheet, Vision returns the sheet.
+6. **Card evidence**, in ranking order (12 distinct candidates at most): the
+   first candidate that shows it wins. It is read from the image around the
+   quad, with no contour, so Vision's rectangles get the same check
+   (`_card_evidence`). The quad's crop (≤ 320 px on its short side) has its 4
+   sides re-fitted and intersected into sharp corners; r = the ID-1 corner
+   radius (3.18 mm) at that scale.
+   - **Rounded corners** (≥ 0.5): at each corner, the edge response normal to
+     the ID-1 arc against the one along the two side lines over the last
+     0.35 r before the corner, A / (A + S), mean of the 4 corners. A card
+     puts its edge on the arc; a page's sharp corner puts it on the side
+     lines, and the arc lies on plain paper.
+   - **Continuous outline** (≥ 0.5): per side, the fraction of 64
+     cross-sections (corner arcs left out) with a strong edge within ±2 px,
+     oriented along the side; the weakest side counts. A block of text lined
+     up like a card has an "edge" broken between lines and words.
+
+   On synthetic frames, cards give roundness 0.50–0.95 and continuity
+   0.59–1.00 (text abutting a card edge eats into it); paperback pages
+   roundness 0.20–0.29; card-shaped text blocks continuity 0.00–0.31. The
+   former check, on the contour, measured the gap between each
+   enclosing-quad corner and the contour: it could not run on Vision's
+   rectangles (whole book pages passed as cards at a plausible ~300 dpi on
+   macOS), nor on OpenCV < 4.11, and it did not stop text blocks.
 
 The detected DPI is the quad's long side × 25.4 / 85.6.
 
@@ -151,16 +168,33 @@ are intersected into sharp corners; DPI = mean long side × 25.4 / 85.6.
 edges are the weak ones — and the short side is the check: a tilt, a finger
 on an edge or a wrong outline makes them disagree. In the dialog:
 
-- live: a frame whose sides disagree by more than 2 % (`MAX_DISAGREEMENT`)
+- live: a frame whose sides disagree by more than 3.5 % (`MAX_DISAGREEMENT`)
   is not a DPI sample and does not count towards auto-capture; nor is one
   whose opposite sides differ by more than 5 % (`MAX_PERSP_RATIO = 1.05`;
   the old 1.25 never fired — a 20° tilt measured 1.03–1.17);
-- captured frame: above 2 % the value cannot be confirmed; the dialog asks
+- captured frame: above 3.5 % the value cannot be confirmed; the dialog asks
   to lay the card flat and recapture. After a manual trace it can still be
   confirmed, with the warning.
 
-On the synthetic set (two seeds, 192 card frames each) the frames that pass
-the gate have a mean DPI error of 0.46–0.49 %, and no negative passes it.
+The gate was 2 %. Real two-tone cards whose refined DPI is right within
+0.5 % measure 2.2–3.2 % apart (their short edges are the weak ones), so 2 %
+rejected them all; it held only while it was what stopped most false cards.
+At 3.5 % a tilt of 15° about the short axis (long side ~3 % low) sits at the
+gate; 20° (−5.5 %) is caught.
+
+`CardResult.source` says where the quad came from: `"vision"`,
+`"classical"`, or `"manual"` (corners placed by the user).
+
+On the synthetic set (two seeds, 192 card frames each), at 3.5 %, 144 and
+134 frames are accepted with a mean DPI error of 0.45–0.47 % (max 4.7 %),
+and no negative or wrong quad passes. On 252 real cardless captures of open
+books (classical path), a card is reported on 9 frames (80 before the card
+evidence), and 4 pass the gate (27 before, at the same gate); the survivors
+are open-book pages whose gutter-side corners are rounded by the page curl.
+The evidence costs a few correct detections (161 → 155 and 156 → 148 of
+192, mostly a finger on the card or a light card on the page) and raises the
+live tick from ~20–40 ms to ~50–65 ms.
+
 Lay the card **on the page**, not beside the book: the card measures the
 plane it lies on (3 cm of book at 40 cm is ~7 %). Don't hold it.
 

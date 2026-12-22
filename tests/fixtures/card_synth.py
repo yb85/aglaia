@@ -38,6 +38,8 @@ class Frame:
     quad: np.ndarray | None   # (4, 2) sharp-corner GT quad, or None
     dpi: float | None         # GT dpi at the card centre
     K: np.ndarray             # camera matrix the frame was rendered with
+    page: np.ndarray | None = None   # (4, 2) lone paperback page outline
+    text: np.ndarray | None = None   # (4, 2) card-shaped block of text lines
 
 
 def camera_matrix(w: int = W, h: int = H) -> np.ndarray:
@@ -77,16 +79,22 @@ def _card_mask() -> np.ndarray:
     return m
 
 
-def _paperback(img: np.ndarray, dpi: float, cx: float, cy: float, rot: float) -> None:
+def _paperback(img: np.ndarray, dpi: float, cx: float, cy: float, rot: float) -> np.ndarray:
     ppm = dpi / 25.4
     box = cv2.boxPoints(((cx, cy), (110 * ppm, 178 * ppm), rot))  # aspect 1.62
     cv2.fillConvexPoly(img, box.astype(np.int32), (225, 235, 240), cv2.LINE_AA)
+    return box
 
 
-def background(rng: np.random.Generator, kind: str, dpi: float = 120.0) -> np.ndarray:
+def background(rng: np.random.Generator, kind: str, dpi: float = 120.0
+               ) -> tuple[np.ndarray, dict[str, np.ndarray]]:
     """`page` (text page on a desk), `blank` (page, no text), `wood`, `grey`,
-    `dark` (desk), `paperback` (a lone card-shaped page on a dark desk)."""
+    `dark` (desk), `paperback` (a lone card-shaped page on a dark desk).
+    Also returns the outlines a detector could take for a card: `page` (the
+    paperback page) and `text` (lines from the first one down, as tall as
+    the text width / 1.586)."""
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    info: dict[str, np.ndarray] = {}
     if kind in ("page", "blank"):
         img = np.full((H, W, 3), rng.uniform(60, 110), np.float32)
         px0, py0 = int(rng.uniform(0.02, 0.12) * W), int(rng.uniform(0.0, 0.08) * H)
@@ -96,7 +104,7 @@ def background(rng: np.random.Generator, kind: str, dpi: float = 120.0) -> np.nd
         # 11 pt body text as solid word bars (harsher than real glyphs).
         lh, xh = max(6, int(dpi * 0.19)), max(2, int(dpi * 0.075))
         x0, x1 = px0 + int(dpi * 0.8), px1 - int(dpi * 0.8)
-        y = py0 + int(dpi * 0.8)
+        y = y_top = py0 + int(dpi * 0.8)
         while kind == "page" and y < py1 - int(dpi * 0.8):
             x = x0
             while x < x1:
@@ -104,10 +112,16 @@ def background(rng: np.random.Generator, kind: str, dpi: float = 120.0) -> np.nd
                 cv2.rectangle(img, (x, y), (min(x + ww, x1), y + xh), (70, 70, 70), -1)
                 x += ww + int(dpi * 0.07)
             y += lh
+        if kind == "page":
+            n = max(1, round((x1 - x0) / 1.586 / lh))
+            y_bot = y_top + (n - 1) * lh + xh
+            info["text"] = np.array([[x0, y_top], [x1, y_top], [x1, y_bot], [x0, y_bot]],
+                                    np.float32)
         img = cv2.GaussianBlur(img, (0, 0), 1.2)
     elif kind == "paperback":
         img = np.full((H, W, 3), rng.uniform(35, 60), np.float32)
-        _paperback(img, dpi, rng.uniform(0.4, 0.6) * W, 0.5 * H, rng.uniform(-5, 5))
+        info["page"] = _paperback(img, dpi, rng.uniform(0.4, 0.6) * W, 0.5 * H,
+                                  rng.uniform(-5, 5))
     elif kind == "wood":
         base = np.array([40, 85, 140], np.float32) * rng.uniform(0.7, 1.2)
         grain = np.sin(yy / rng.uniform(6, 14) + 3 * np.sin(xx / 200.0)) * 18
@@ -119,7 +133,7 @@ def background(rng: np.random.Generator, kind: str, dpi: float = 120.0) -> np.nd
     else:  # dark desk
         img = np.full((H, W, 3), rng.uniform(30, 55), np.float32)
         img += cv2.GaussianBlur(rng.normal(0, 6, (H, W)).astype(np.float32), (0, 0), 2)[..., None]
-    return img
+    return img, info
 
 
 def _homography(dpi: float, rot: float, tilt_x: float, tilt_y: float,
@@ -157,7 +171,7 @@ def render(*, seed: int = 0, dpi: float = 120.0, rot: float = 3.0,
     foreshortens). `paperback_at=(x, y)` adds a paperback page (fraction of
     the frame) next to the card."""
     rng = np.random.default_rng(seed)
-    img = background(rng, bg, dpi)
+    img, _info = background(rng, bg, dpi)
     if paperback_at is not None:
         _paperback(img, dpi, paperback_at[0] * W, paperback_at[1] * H, 2.0)
     Ht, Hm = _homography(dpi, rot, tilt_x, tilt_y, u * W, v * H)
@@ -175,7 +189,9 @@ def render(*, seed: int = 0, dpi: float = 120.0, rot: float = 3.0,
 def render_empty(*, seed: int = 0, bg: str = "page", dpi: float = 120.0) -> Frame:
     """A negative: the background alone, no card."""
     rng = np.random.default_rng(seed)
-    return Frame(_finish(rng, background(rng, bg, dpi), 0.0, 2.5), None, None, camera_matrix())
+    img, info = background(rng, bg, dpi)
+    return Frame(_finish(rng, img, 0.0, 2.5), None, None, camera_matrix(),
+                 info.get("page"), info.get("text"))
 
 
 def iou(a: np.ndarray, b: np.ndarray) -> float:

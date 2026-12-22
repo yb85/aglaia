@@ -17,8 +17,12 @@ import cv2
 import numpy as np
 import pytest
 
+import aglaia.workers.CreditCardDPI as card_dpi
 from aglaia.workers.CreditCardDPI import (
     MAX_DISAGREEMENT,
+    MIN_CONTINUITY,
+    MIN_ROUNDNESS,
+    _card_evidence,
     _order_quad,
     detect_card,
     detect_card_dpi,
@@ -112,11 +116,67 @@ def test_coloured_card_found_by_chroma(bg, seed):
 
 # ── rounded corners: a card, not a card-shaped page ────────────────────────
 
+def _vision_returns(monkeypatch, quad):
+    """Stand-in for Apple Vision (macOS): it returns `quad` (or nothing),
+    with full confidence — so the test runs the same on every platform."""
+    def fake(bgr):
+        if quad is None:
+            return []
+        q = _order_quad(np.asarray(quad, np.float32))
+        long_px = max(np.linalg.norm(q[1] - q[0]), np.linalg.norm(q[3] - q[0]))
+        return [(1.0, q, float(long_px))]
+    monkeypatch.setattr(card_dpi, "_vision_candidates", fake)
+
+
+@pytest.mark.parametrize("vision", [False, True])
 @pytest.mark.parametrize("seed", range(4))
-def test_a_lone_paperback_page_is_not_a_card(seed):
-    """Aspect 1.62, a clean outline, but sharp corners."""
+def test_a_lone_paperback_page_is_not_a_card(monkeypatch, seed, vision):
+    """Aspect 1.62, a clean outline, but sharp corners. With `vision`, Apple
+    Vision returns the page's exact outline: it has no contour, and used to
+    skip the rounded-corner check."""
     f = render_empty(seed=seed, bg="paperback", dpi=90)
+    _vision_returns(monkeypatch, f.page if vision else None)
     assert detect_card_dpi(f.bgr)[1] is None
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_a_card_shaped_block_of_text_is_not_a_card(monkeypatch, seed):
+    """A block of text lines, cut to the card's aspect, given as a Vision
+    rectangle: its outline is broken between lines and words."""
+    f = render_empty(seed=seed, bg="page", dpi=(90, 120, 150, 180)[seed])
+    _vision_returns(monkeypatch, f.text)
+    assert detect_card_dpi(f.bgr)[1] is None
+
+
+def test_a_vision_card_is_accepted_and_says_so(monkeypatch):
+    f = render(seed=6, bg="page", card="dark", dpi=130, rot=10)
+    _vision_returns(monkeypatch, f.quad)
+    res = detect_card(f.bgr)
+    assert res is not None and res.source == "vision"
+    assert iou(res.quad, f.quad) > 0.99
+
+
+def test_card_source(monkeypatch):
+    f = render(seed=1, bg="page", card="dark", dpi=130)
+    _vision_returns(monkeypatch, None)
+    res = detect_card(f.bgr)
+    assert res is not None and res.source == "classical"
+    assert measure_quad(res.quad).source == "manual"
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_card_evidence_without_a_contour(seed):
+    """The evidence needs the quad and the image only: rounded corners and
+    an unbroken outline on a card; sharp corners on a page; a broken
+    outline on a block of text."""
+    dpi = (80, 110, 140, 170)[seed]
+    f = render(seed=seed, bg=("page", "grey")[seed % 2], card="dark", dpi=dpi, rot=7 * seed)
+    roundness, continuity = _card_evidence(f.bgr, f.quad)
+    assert roundness >= MIN_ROUNDNESS and continuity >= MIN_CONTINUITY
+    page = render_empty(seed=seed, bg="paperback", dpi=90)
+    assert _card_evidence(page.bgr, page.page)[0] < MIN_ROUNDNESS
+    text = render_empty(seed=seed, bg="page", dpi=dpi)
+    assert _card_evidence(text.bgr, text.text)[1] < MIN_CONTINUITY
 
 
 def test_heavy_blur_keeps_the_rounded_corner_signature():
@@ -183,9 +243,9 @@ def test_card_measured_in_the_capture_geometry():
 
 @pytest.mark.parametrize("seed", range(3))
 def test_a_tilt_about_the_short_axis_is_flagged(seed):
-    """15° about the short axis costs ~3 % on the long side; the opposite
+    """20° about the short axis costs ~5.5 % on the long side; the opposite
     sides stay nearly equal (no trapezoid), but long and short disagree."""
-    f = render(seed=seed, bg="grey", card="colour", tilt_y=15, dpi=130)
+    f = render(seed=seed, bg="grey", card="colour", tilt_y=20, dpi=130)
     res = detect_card(f.bgr)
     assert res is not None and not res.confident
     _dpi, q = refine_and_measure(f.bgr, res.quad)
