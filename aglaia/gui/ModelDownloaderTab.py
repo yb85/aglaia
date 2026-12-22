@@ -87,7 +87,8 @@ class DownloadWorker(QObject):
     (pause/stop) flip booleans the streaming loop polls between chunks.
     """
 
-    progress = Signal(int, int, float)  # downloaded, total, speed_bps
+    # Byte counts exceed a C++ int past 2 GiB (#243): carry Python ints.
+    progress = Signal(object, object, float)  # downloaded, total, speed_bps
     finished = Signal(bool, str)        # ok, message
     paused = Signal()
 
@@ -218,7 +219,8 @@ class SuryaWorker(QObject):
         snapshot_download call.
     """
 
-    progress = Signal(int, int, float)  # downloaded, total, speed_bps
+    # Byte counts exceed a C++ int past 2 GiB (#243): carry Python ints.
+    progress = Signal(object, object, float)  # downloaded, total, speed_bps
     finished = Signal(bool, str)
     paused = Signal()
 
