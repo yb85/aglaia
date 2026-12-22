@@ -22,16 +22,15 @@ import pytest
 pytest.importorskip("PySide6")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QEvent, QPointF, Qt                   # noqa: E402
-from PySide6.QtGui import QMouseEvent, QPixmap                   # noqa: E402
-from PySide6.QtWidgets import QApplication                       # noqa: E402
+from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtGui import QMouseEvent, QPixmap
+from PySide6.QtWidgets import QApplication
 
-from aglaia.gui.DebugEditCanvas import EditCanvas                # noqa: E402
-from aglaia.gui.DebugViewerTab import DebugViewerWidget          # noqa: E402
-from aglaia.ImageBuffer import ImageBuffer                       # noqa: E402
-from aglaia.processors import residual_mesh as rm                # noqa: E402
-from aglaia.processors.PageDewarper import (                     # noqa: E402
-    DewarpOption, PageDewarper)
+from aglaia.gui.DebugEditCanvas import EditCanvas
+from aglaia.gui.DebugViewerTab import DebugViewerWidget
+from aglaia.ImageBuffer import ImageBuffer
+from aglaia.processors import residual_mesh as rm
+from aglaia.processors.PageDewarper import DewarpOption, PageDewarper
 
 FIX = Path(__file__).resolve().parents[1] / "processors" / "fixtures"
 BASE = {"baseline_source": "bottom", "cubic_cost": 0.0, "focal_length": 1.3,
