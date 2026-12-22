@@ -142,3 +142,32 @@ def load_calibration(path=None):
             }
     except Exception:
         return None
+
+
+class CaptureUndistorter:
+    """Undistort a webcam frame into the CAPTURE geometry — exactly what
+    `MainWindow.capture()` stores: `getOptimalNewCameraMatrix(alpha=1)`,
+    which also rescales the image (f_new ≈ 0.93·f for k1 = −0.1).
+
+    Anything measured to set the capture DPI (the ID-1 card, the ruler) must
+    be measured in this geometry, not on the raw frame: the raw frame gave a
+    DPI 3–20 % too high once a camera calibration existed. The remap tables
+    are built once per frame size, so it is cheap enough for a live preview;
+    the result is identical to `cv2.undistort` with the same matrices."""
+
+    def __init__(self, mtx, dist):
+        self.mtx = np.asarray(mtx, dtype=np.float64)
+        self.dist = np.asarray(dist, dtype=np.float64)
+        self._size = None
+        self._maps = None
+        self.new_mtx = None
+
+    def __call__(self, frame: np.ndarray) -> np.ndarray:
+        h, w = frame.shape[:2]
+        if self._size != (w, h):
+            self.new_mtx, _ = cv2.getOptimalNewCameraMatrix(
+                self.mtx, self.dist, (w, h), 1, (w, h))
+            self._maps = cv2.initUndistortRectifyMap(
+                self.mtx, self.dist, None, self.new_mtx, (w, h), cv2.CV_16SC2)
+            self._size = (w, h)
+        return cv2.remap(frame, self._maps[0], self._maps[1], cv2.INTER_LINEAR)

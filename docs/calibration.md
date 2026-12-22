@@ -93,6 +93,14 @@ ID-1 card (85.60 × 53.98 mm: bank, ID, loyalty cards). The live preview runs
 `detect_card_dpi` every 400 ms; a capture runs `refine_and_measure` on the
 frozen frame, and the user confirms the value.
 
+**Measured in the capture geometry.** Once `camera_params.json` exists,
+every capture is undistorted with `getOptimalNewCameraMatrix(alpha=1)`,
+which also rescales the image (f_new ≈ 0.93·f for k1 = −0.1). The dialog
+therefore undistorts every frame it shows and measures with the same
+`CaptureUndistorter` (`aglaia/workers/Calibrator.py`) as `capture()`: on
+the raw frame the DPI came out 3–20 % too high. The ruler method measures
+on the same undistorted frame.
+
 Detection (`detect_card_dpi`):
 
 1. Several binary masks of the frame, downscaled to 1280 px wide: Otsu
@@ -139,10 +147,12 @@ are intersected into sharp corners; DPI = mean long side × 25.4 / 85.6.
 
 ## At capture time
 
-If `<APP_DATA>/camera_params.json` exists, `MainWindow.capture()`:
+If `<APP_DATA>/camera_params.json` exists, `MainWindow.capture()`
+undistorts the frame with `CaptureUndistorter` (`aglaia/workers/Calibrator.py`,
+shared with the DPI dialog):
 
 1. `cv2.getOptimalNewCameraMatrix(mtx, dist, (w, h), 1, (w, h))`.
-2. `cv2.undistort(frame, mtx, dist, None, newcameramtx)`.
+2. The same remap as `cv2.undistort(frame, mtx, dist, None, newcameramtx)`.
 3. Writes the raw frame as `.jpg`.
 4. Stamps DPI EXIF via PIL `.save(dpi=(dpi, dpi))`.
 5. Builds `ImageBuffer(rgb_frame, dpi=current_dpi or args.input_dpi or 100.0, ...)`.

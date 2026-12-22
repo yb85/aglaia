@@ -25,7 +25,9 @@ from aglaia.ImageBuffer import ImageBuffer, ImageType
 from aglaia.gui.ScanItemWidget import ScanItemWidget
 from aglaia.workers.PDFprocessor import (OcrLayerError, create_pdf_from_images,
                                          create_pdf_from_db)
-from aglaia.workers.Calibrator import Calibrator, load_calibration, save_calibration
+from aglaia.workers.Calibrator import (
+    Calibrator, CaptureUndistorter, load_calibration, save_calibration,
+)
 
 from aglaia.workers.Initializer import load_pipeline_def, pipeline_step_descriptions
 from aglaia.storage.db import db_session
@@ -2652,9 +2654,8 @@ class MainWindow(QMainWindow):
             # Use the zoom-scaled effective DPI rather than the raw
             # calibration value, so DPI tracks the live camera zoom.
             current_dpi = self.effective_dpi()
-            h, w = frame.shape[:2]
-            newcameramtx, _ = cv2.getOptimalNewCameraMatrix(mtx, dist, (w, h), 1, (w, h))
-            frame = cv2.undistort(frame, mtx, dist, None, newcameramtx)
+            # Same geometry as the DPI calibration dialog measures in.
+            frame = CaptureUndistorter(mtx, dist)(frame)
 
         input_dpi = self.args.options["general"].get("input_dpi", 100.0)
         capture_dpi = float(current_dpi or input_dpi)
@@ -3340,9 +3341,13 @@ class MainWindow(QMainWindow):
             return
         from aglaia.gui.CalibrationDialogs import DpiCalibrationDialog
         from aglaia.workers.CreditCardDPI import ID1_LONG_MM, ID1_SHORT_MM
+        # Measure in the capture geometry: captures are undistorted (and
+        # rescaled) once a camera calibration exists, so the card must be.
+        cal = self.calibration
         dlg = DpiCalibrationDialog(
             self.webcam_thread,
             id1_long_mm=ID1_LONG_MM, id1_short_mm=ID1_SHORT_MM,
+            undistort=CaptureUndistorter(cal["mtx"], cal["dist"]) if cal else None,
             parent=self,
         )
         dlg.calibration_committed.connect(self._on_dpi_calibration_committed)

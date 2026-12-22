@@ -220,13 +220,21 @@ class DpiCalibrationDialog(QDialog):
     MAX_PERSP_RATIO = 1.25   # opposite-side length ratio above this = oblique
 
     def __init__(self, webcam_thread, *, id1_long_mm: float,
-                 id1_short_mm: float, parent: Optional[QWidget] = None):
+                 id1_short_mm: float,
+                 undistort: Optional[Callable[[np.ndarray], np.ndarray]] = None,
+                 parent: Optional[QWidget] = None):
         super().__init__(parent)
         self.setWindowTitle(self.tr("Calibrate DPI"))
         self.setModal(False)
         self.resize(_DIALOG_W, _DIALOG_H)
 
         self._webcam = webcam_thread
+        # Frames are measured in the CAPTURE geometry: with a camera
+        # calibration, `MainWindow.capture()` undistorts (and rescales) every
+        # frame, so a card measured on the raw frame gave a DPI 3–20 % too
+        # high. Applied to every frame the dialog sees (preview, detect,
+        # capture, trace, ruler) so the overlay and the measure agree.
+        self._undistort = undistort
         self._id1_long_mm = float(id1_long_mm)
         self._id1_short_mm = float(id1_short_mm)
         self._live_frame: Optional[np.ndarray] = None
@@ -548,6 +556,8 @@ class DpiCalibrationDialog(QDialog):
         frame = self._webcam.get_frame()
         if frame is None:
             return
+        if self._undistort is not None:
+            frame = self._undistort(frame)
         self._live_frame = frame
         self._live_preview.set_frame(frame)
 

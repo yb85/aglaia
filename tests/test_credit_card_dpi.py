@@ -13,6 +13,7 @@ pinhole camera, with ground-truth sharp-corner quad and DPI.
 
 from __future__ import annotations
 
+import cv2
 import numpy as np
 import pytest
 
@@ -67,7 +68,6 @@ def test_order_quad_at_45_degrees_keeps_four_corners():
 
 def test_without_approxpolyn_the_approxpolydp_fallback_still_finds_the_card(monkeypatch):
     """`approxPolyN` is OpenCV ≥ 4.11; the base requirement allows older."""
-    import cv2
     monkeypatch.delattr(cv2, "approxPolyN", raising=False)
     f = render(seed=4, bg="grey", card="dark", rot=8, dpi=130)
     _dpi, quad = detect_card_dpi(f.bgr)
@@ -140,3 +140,37 @@ def test_refine_from_noisy_corners_on_a_text_page(seed):
 
     assert _rel(long_side(q), long_side(gt)) < 0.005
     assert np.max(np.linalg.norm(q - gt, axis=1)) < 3.0
+
+
+# ── measured in the capture's undistorted geometry ─────────────────────────
+
+def _distort(ideal: np.ndarray, K: np.ndarray, dist: np.ndarray) -> np.ndarray:
+    """What the lens would show: each distorted pixel takes the ideal
+    pinhole pixel it comes from."""
+    h, w = ideal.shape[:2]
+    grid = np.stack(np.meshgrid(np.arange(w), np.arange(h)), -1).reshape(-1, 1, 2)
+    src = cv2.undistortPoints(grid.astype(np.float32), K, dist, P=K).reshape(h, w, 2)
+    return cv2.remap(ideal, src[..., 0], src[..., 1], cv2.INTER_LINEAR)
+
+
+def test_card_measured_in_the_capture_geometry():
+    """With a camera calibration, captures are undistorted with
+    getOptimalNewCameraMatrix(alpha=1), which also rescales them. The card
+    must be measured in that geometry, or the DPI is off by f/f_new."""
+    from aglaia.workers.Calibrator import CaptureUndistorter
+
+    f = render(seed=2, bg="page", card="dark", dpi=140, rot=4)
+    dist = np.array([-0.1, 0.02, 0.0, 0.0, 0.0])
+    raw = _distort(f.bgr, f.K, dist)
+    und = CaptureUndistorter(f.K, dist)
+    frame = und(raw)
+    assert np.array_equal(frame, cv2.undistort(raw, f.K, dist, None, und.new_mtx))
+    capture_dpi = f.dpi * und.new_mtx[0, 0] / f.K[0, 0]
+
+    _d, quad = detect_card_dpi(frame)
+    assert quad is not None
+    dpi, _q = refine_and_measure(frame, quad)
+    assert _rel(dpi, capture_dpi) < 0.005
+    # On the raw frame the same card reads several % high.
+    _d, rq = detect_card_dpi(raw)
+    assert _rel(refine_and_measure(raw, rq)[0], capture_dpi) > 0.03
