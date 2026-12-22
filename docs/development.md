@@ -147,6 +147,109 @@ drift on repeat runs of an identical configuration is ~0.002 px. Treat
 sub-1% differences as noise and re-run before believing one; the gaps that
 decided anything here (0.92 vs 1.65 px) are far outside it.
 
+## Geometry harness: measure trap + dewarp against ground truth
+
+`ab_pipeline.py` scores one number — how straight the output baselines are —
+and that number is saturated: it barely separates a good dewarp from a bad
+one, is blind to horizontal scale, and false-alarms on dot-leader index pages.
+`scripts/geometry_harness.py` (#251) measures the geometry of
+`TrapezoidalCorrection` + `PageDewarper` itself. **Run it before and after any
+change to either step** (#252 and later):
+
+```bash
+uv run python scripts/geometry_harness.py --json before.json     # on main
+uv run python scripts/geometry_harness.py --compare before.json  # on your branch
+uv run python scripts/geometry_harness.py --set PageDewarper.slope_emphasis=0 \
+    --compare before.json                                        # an option A/B
+uv run python scripts/geometry_harness.py --only synthetic -k curl  # a subset
+```
+
+The default command runs three parts and prints one report:
+
+1. **Synthetic pages, ground truth in mm** (in-process, ~25 s). 13 committed
+   scenes (`default_scenes()`): a text page on a known surface — spine curl,
+   cylinder bow, outer-top corner lift, outer-edge press — photographed by a
+   pinhole at a known pose (pitch 0–12°, yaw 0–5°, one with 1° roll), both
+   bindings, justified / centred / ragged layouts. The renderer ray-casts each
+   crop pixel onto the surface, so it knows the flat page position (u, v) of
+   every pixel. The **real** steps `pages_bw → pages_deskew → pages_trap →
+   pages_dewarp` of the pipeline YAML run on those pixels; every output pixel
+   is then traced back through the transforms the steps stamped
+   (`forward_transform` of their `replay_params` — the geometry replay fuses)
+   to its true (u, v). After the best **similarity** (anything beyond
+   rotation, uniform scale and shift is an error), the report gives RMS and
+   max error in x and y over the text block, the same in its **gutter third**,
+   and the share of the text block that reached the output. Each scene runs on
+   fresh processors (no warm start), so the numbers are deterministic.
+   The two non-cylindrical scenes (`corner_lift`, `edge_press`) are outside the
+   production model's family: they measure graceful degradation.
+2. **Fixture corpus** (the real CLI, ~15 s; needs a layout model — skipped
+   without one, as on CI): the legacy baseline deviation (the regression gate
+   for the "0.923 px" of `docs/processors.md`), plus per page the **margin
+   verticality** (tilt of the justified text margins in the output),
+   **horizontal-scale uniformity inside the text-line support** (`jx`, p98/p2
+   of the dewarp's local x-scale over the cells covered by text lines; ≈ 1.0–1.3
+   healthy), the **review flags** of #249 (T1 implausible quad, D1/D2 weak-page
+   curl or stretch, D3 extreme stretch) and trap / dewarp p50 ms.
+3. **Replay stamps.** A digest of the replay geometry rebuilt from the
+   stamps committed in `tests/fixtures/geometry/replay_stamps.json` (12 trap,
+   3 dewarp, from a fixture run). **An old stamp must replay bit-identically**:
+   if a change moves the digest, already-processed projects will re-render
+   differently. The digest is float bytes, so compare runs on one machine and
+   one lockfile only.
+
+**Real projects (opt-in).** `--real a.agl [b.agl …]` scores your own
+projects with the same per-page metrics, from their **stored** outputs
+(nothing is re-processed). They are opened **read-only** (`?mode=ro`) and are
+never written. Pages carrying a user **manual quad** are the one exception to
+"nothing re-processed": `TrapezoidalCorrection` is re-run in memory on the
+stored trap input, and its automatic keystone is scored against the user's
+(the user's quad is the ground truth), in mm after a similarity. The report
+scores what is stored, so a page the user already corrected scores its
+corrected output and carries no flag. It also lists the flagged pages and a
+stamp digest per project — run `--real`
+with `--json` before a change and `--compare` after it to check that the
+project's old stamps still replay identically. Count ~0.3 s per page.
+
+`AGLAIA_GEOMETRY_HARNESS=1 uv run pytest tests/test_geometry_harness.py`
+adds the opt-in synthetic gate (fails if the mean error rises more than 10 %
+above the baseline below); the default suite only runs the harness's fast
+self-tests (~2 s).
+
+**Baseline** (2026-12-22, `main` at `bf3aa96`, `book_curved_x2`,
+linux-x86_64). Synthetic, mm after similarity:
+
+| scene | rms | max | rms x | rms y | gutter rms | trap |
+|---|---|---|---|---|---|---|
+| flat_frontal | 0.049 | 0.154 | 0.031 | 0.038 | 0.058 | bbox |
+| flat_pitch8_yaw3 | 0.439 | 0.782 | 0.370 | 0.237 | 0.503 | bbox |
+| curl_mild | 0.304 | 0.636 | 0.256 | 0.163 | 0.369 | bbox |
+| curl_default | 0.368 | 0.683 | 0.308 | 0.201 | 0.447 | bbox |
+| curl_strong | 0.528 | 1.702 | 0.468 | 0.246 | 0.650 | bbox |
+| curl_pitch12 | **1.719** | **4.974** | 1.073 | 1.344 | 1.691 | bbox |
+| curl_yaw5_roll1 | 0.387 | 0.702 | 0.324 | 0.211 | 0.454 | bbox |
+| curl_left_page | 0.348 | 0.736 | 0.294 | 0.186 | 0.440 | bbox |
+| bow_cylinder | 0.247 | 0.592 | 0.246 | 0.027 | 0.232 | bbox |
+| corner_lift | 0.431 | 0.885 | 0.351 | 0.249 | 0.508 | bbox |
+| edge_press | 0.338 | 0.677 | 0.287 | 0.179 | 0.422 | bbox |
+| centred_layout | 0.648 | 1.807 | 0.413 | 0.499 | 0.657 | fallback |
+| ragged_layout | 0.576 | 1.605 | 0.372 | 0.440 | 0.589 | bbox |
+| **mean / worst** | **0.491** | **4.974** | | | **0.540** (mean) | |
+
+Fixture corpus: baseline deviation mean **0.970 px**, worst 1.278 (12/12
+pages, none lost); margin tilt median 0.10°, worst 1.52°; `jx` in support
+median 1.11, worst 1.28; 0 review flags; p50 trap 142 ms + dewarp 552 ms
+(synthetic, in-process: 115 + 388 ms).
+Replay-stamp digest `e588e8e4df41950b` (15 stamps).
+
+Read these numbers knowing two things. The fixture mean is **0.970 px here
+against the 0.923 px recorded in `docs/processors.md`** on this unchanged
+code. That figure came from another machine (on macOS `PageDetector` can
+resolve to `apple_vision`, which crops the pages differently), so a baseline
+is per machine: record your own on `main` before judging a branch. And the synthetic flat-frontal
+floor (0.05 mm) is the binarizer and pixel quantisation, not geometry —
+differences below ~0.02 mm on a scene are noise.
+
 ## Headless UI debugging (no display / camera)
 
 Three layers let you inspect + drive the app without a screen, camera, or the
