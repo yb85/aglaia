@@ -771,10 +771,11 @@ only). γ is placed with `_spine_axis`, so it needs a binding side: the
 `binding_side` option, the layout's `page_side`, or the per-page
 `manual_overrides.binding_side` (#272). Without one γ is ignored.
 `processors/curl_tuner.py` is the same solve for the debug view's live preview
-(#273). `CurlTuner` builds the problem once and answers each curl with
-`_solve_lm`, the page dims and zoom of `_finish_dewarp`, and a low-resolution
-remap. A test holds its `replay_params` equal to a real run's: a change to
-how `_finish_dewarp` sizes the page has to be mirrored there.
+(#273). `CurlTuner` builds the problem once and answers each curl with the
+step's own code: `_set_manual_curl` (the priors, cubic and margin anchors a
+rerun with that curl poses), `_solve_lm`, `_page_geometry` (page dims, zoom,
+sampling grid) and `_replay_stamp`, then a low-resolution remap. A test holds
+its `replay_params` equal to a real run's.
 
 ### Justified-margin constraints (#254, `margin_weight`, default off)
 

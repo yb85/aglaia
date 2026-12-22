@@ -173,9 +173,33 @@ def ignore_sigint() -> None:
         pass
 
 
+def exit_cleanly_on_sigterm() -> None:
+    """Leave through Python's normal exit on SIGTERM — `_reap_workers`, or
+    multiprocessing terminating its daemonic children at interpreter exit.
+
+    SIGTERM's default action kills the worker on the spot. If its queue
+    feeder thread is writing to the log queue at that moment, it dies
+    holding the queue's cross-process write lock, which then stays taken:
+    the parent's next `put` never leaves its own feeder, and the parent
+    hangs at exit joining that feeder (multiprocessing's warning about
+    terminating a process that uses a queue). A normal exit runs the
+    queue finalizers instead, which flush the feeders and release the lock.
+    A worker stuck in native code does not run the handler and still gets
+    SIGKILL from `_reap_workers`."""
+    import signal
+
+    def _exit(signum, _frame):
+        raise SystemExit(128 + signum)
+    try:
+        signal.signal(signal.SIGTERM, _exit)
+    except ValueError:          # not the main thread: keep the default
+        pass
+
+
 def install_worker_lifecycle() -> None:
-    """One call for a spawned worker: ignore-SIGINT + parent-death watch +
-    optional QoS."""
+    """One call for a spawned worker: ignore-SIGINT, clean exit on SIGTERM,
+    parent-death watch + optional QoS."""
     ignore_sigint()
+    exit_cleanly_on_sigterm()
     install_parent_death_watch()
     apply_worker_qos()

@@ -2020,17 +2020,11 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                     self.spine_weight_boost, self.spine_weight_zone,
                     spine_right=(binding_side == "right"))
 
-            # Evidence-scaled priors (#248). A hand-set curl is the user's
-            # model, not an estimate — it is left alone.
             manual_curl = manual_value(img_buf, "curl")
             n_spans, cover = _span_evidence(dstpoints, span_counts)
-            weak = manual_curl is None and (
-                n_spans < self.weak_min_spans or cover < self.weak_min_cover)
 
             ctx = _DewarpCtx(
-                manual_curl=manual_curl,
-                n_spans=n_spans, span_cover=cover, weak=weak,
-                slope_emphasis=0.0 if weak else self.slope_emphasis,
+                n_spans=n_spans, span_cover=cover,
                 n_cam=n_cam, binding_side=binding_side, weights=weights,
                 focal=float(focal),
                 img=img, small=small, pad_px=pad_px, is_bw=is_bw,
@@ -2039,16 +2033,11 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                 corners=corners, rough_dims=rough_dims,
                 span_counts=span_counts, params=params, model_dims=model_dims,
                 dstpoints=dstpoints, spans=spans, span_points=span_points)
-            # A hand-set curl was picked on the surface its page was stamped
-            # with; keep that cubic unless it says otherwise.
-            if self.backend == "lm" and self.cubic_normalised and (
-                    manual_curl is None or (isinstance(manual_curl, dict)
-                                            and manual_curl.get("cubic_w"))):
-                ctx.cubic_w = float(model_dims[0])
             ctx.soft_clip = self.backend == "lm" and self.soft_clip
             if self.backend == "lm" and manual_curl is None:
                 ctx.anchors, ctx.anchor_init = self._margin_anchors(
                     span_ends, h_med, small.shape, params, n_cam, span_counts)
+            self._set_manual_curl(ctx, manual_curl)
             return ctx, None
 
         if coward_skip:
@@ -2064,6 +2053,29 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         img_buf.meta["success"] = False
         img_buf.meta["status"] = int(Status.ERROR)
         return None, img_buf
+
+    def _set_manual_curl(self, ctx, manual_curl) -> None:
+        """Pose the problem for `manual_curl` (None = the automatic fit): the
+        evidence priors, the cubic's width and the margin anchors all depend
+        on it. The live curl tuner calls this per solve, so it poses exactly
+        the problem a rerun with that curl would."""
+        ctx.manual_curl = manual_curl
+        # Evidence-scaled priors (#248). A hand-set curl is the user's
+        # model, not an estimate — it is left alone.
+        ctx.weak = manual_curl is None and (
+            ctx.n_spans < self.weak_min_spans
+            or ctx.span_cover < self.weak_min_cover)
+        ctx.slope_emphasis = 0.0 if ctx.weak else self.slope_emphasis
+        # A hand-set curl was picked on the surface its page was stamped
+        # with; keep that cubic unless it says otherwise.
+        ctx.cubic_w = None
+        if self.backend == "lm" and self.cubic_normalised and (
+                manual_curl is None or (isinstance(manual_curl, dict)
+                                        and manual_curl.get("cubic_w"))):
+            ctx.cubic_w = float(ctx.model_dims[0])
+        # Margin anchors (#254) only steer the automatic fit.
+        if manual_curl is not None:
+            ctx.anchors = ctx.anchor_init = None
 
     def _margin_anchors(self, span_ends, h_med, shape, params, n_cam,
                         span_counts):
@@ -2355,26 +2367,19 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         lo, hi = float(xs.min()) - m, float(xs.max()) + m
         return [lo, hi] if hi > lo else None
 
-    def _finish_dewarp(self, img_buf: ImageBuffer, params, ctx) -> ImageBuffer:
-        """Post-solve: build page_dims (with the divergence guard + bspline
-        fallback retry), run the arc-length remap, forward the ROI, gate on
-        OOB and stamp the output buffer + replay params. Reads every build
-        local from ``ctx``; returns the final img_buf."""
+    def _page_geometry(self, params, ctx):
+        """(x_support, page_dims, zoom, grid) of a fitted sheet: the page
+        dims with their divergence guard, the remap scale and the decimated
+        sampling grid (`_sample_grid`'s tuple). Shared by `_finish_dewarp`
+        and the live curl tuner, so the preview sizes the page as the rerun
+        does."""
         from aglaia.processors import sheet_models
 
-        corners = ctx.corners
         rough_dims = ctx.rough_dims
-        model_dims = ctx.model_dims
-        img = ctx.img
-        pad_px = ctx.pad_px
-        char_h_frac = ctx.char_h_frac
-        _orig_buffer = ctx.orig_buffer
-        success = True
         x_support = self._x_support(params, ctx)
-
         with SuppressOutput():
             page_dims = sheet_models.get_page_dims_model(
-                corners, rough_dims, params,
+                ctx.corners, rough_dims, params,
                 focal_length=ctx.focal,
                 n_cam=ctx.n_cam, spine=ctx.spine, x_support=x_support,
                 **ctx.shape_kw)
@@ -2382,28 +2387,72 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         if np.any(page_dims < 0):
             page_dims = rough_dims
         # Divergence guard: a runaway fit explodes page_dims (1e6+) and
-        # then overflows the arc-length remap below. Catch it here and
-        # retry the page with the stable bspline model; if we're already
-        # on a spline model, fall back to a safe near-identity instead.
+        # then overflows the arc-length remap. Bspline_twist, the old retry
+        # model, is retired (it lost to this one on every page of the
+        # corpus), so a diverged fit falls back to the rough dims and the
+        # OOB gate decides.
         if float(np.max(np.abs(page_dims))) > self._PAGE_DIM_SANE:
-            # Used to retry on bspline_twist; that model is retired (it lost
-            # to this one on every page of the corpus), so a diverged fit
-            # falls back to the rough dims and the OOB gate decides.
             print(f"[PageDewarper] fit diverged (page_dims={page_dims}); "
                   f"passing through.", flush=True)
             page_dims = rough_dims
-        # 5. Remapping — shared arc-length grid (same code path replay
-        # uses, so the live remap and a replayed remap are pixel-identical).
+        # Remapping — shared arc-length grid (same code path replay uses, so
+        # the live remap and a replayed remap are pixel-identical).
         zoom = self._scale_zoom(rough_dims, page_dims)
-        decimate = self.cfg.REMAP_DECIMATE
-        image_points, grid_shape, target_w, target_h, _, _ = \
-            self._sample_grid(
-                img.shape[0], img.shape[1], params=params,
-                page_dims_w=page_dims[0], page_dims_h=page_dims[1],
-                decimate=decimate, zoom=zoom, focal=ctx.focal,
-                n_cam=ctx.n_cam, spine=ctx.spine,
-                slope_emphasis=ctx.slope_emphasis, x_support=x_support,
-                **ctx.shape_kw)
+        img = ctx.img
+        grid = self._sample_grid(
+            img.shape[0], img.shape[1], params=params,
+            page_dims_w=page_dims[0], page_dims_h=page_dims[1],
+            decimate=self.cfg.REMAP_DECIMATE, zoom=zoom, focal=ctx.focal,
+            n_cam=ctx.n_cam, spine=ctx.spine,
+            slope_emphasis=ctx.slope_emphasis, x_support=x_support,
+            **ctx.shape_kw)
+        return x_support, page_dims, zoom, grid
+
+    def _replay_stamp(self, params, ctx, page_dims, zoom, x_support) -> dict:
+        """The `replay_params` of a fitted sheet: cubic-sheet remap on the
+        source buffer. The replay engine rebuilds the grid from `params` +
+        `page_dims` against the source image shape and applies one warp."""
+        img, model_dims = ctx.img, ctx.model_dims
+        return {
+            "params": params.tolist(),
+            "page_dims": [float(page_dims[0]), float(page_dims[1])],
+            "src_shape": [int(img.shape[0]), int(img.shape[1])],
+            "pad_px": int(ctx.pad_px),
+            # Stamps before #202 carry 1.0 and replay at that scale.
+            "zoom": float(zoom),
+            "decimate": int(self.cfg.REMAP_DECIMATE),
+            "sheet_model": "cylindrical",
+            "model_dims": [float(model_dims[0]), float(model_dims[1])],
+            "focal_length": float(ctx.focal),
+            # LM camera/objective upgrades (#60): the camera block size (10
+            # means pvec[8:10] is the principal point) and the spine-localized
+            # curl term the fit won on. Replay MUST rebuild the same surface.
+            "camera_np": int(ctx.n_cam),
+            "spine": ctx.spine.as_dict() if ctx.spine is not None else None,
+            # Grid measure weighting (#70) — replay must size the page the
+            # same way the live remap did.
+            "slope_emphasis": float(ctx.slope_emphasis),
+            # Bounded extrapolation (#252): the page-x range over which the
+            # fitted profile is used; tangent continuation outside. None =
+            # unbounded (option off).
+            "x_support": x_support,
+            # Sheet shape (#259). Absent on older stamps → raw-x cubic, hard
+            # clip: the surface they were fitted on.
+            "cubic_w": ctx.cubic_w,
+            "soft_clip": bool(ctx.soft_clip),
+        }
+
+    def _finish_dewarp(self, img_buf: ImageBuffer, params, ctx) -> ImageBuffer:
+        """Post-solve: build page_dims (with the divergence guard + bspline
+        fallback retry), run the arc-length remap, forward the ROI, gate on
+        OOB and stamp the output buffer + replay params. Reads every build
+        local from ``ctx``; returns the final img_buf."""
+        img = ctx.img
+        char_h_frac = ctx.char_h_frac
+        _orig_buffer = ctx.orig_buffer
+        success = True
+        x_support, page_dims, zoom, grid = self._page_geometry(params, ctx)
+        image_points, grid_shape, target_w, target_h, _, _ = grid
 
         im_x_dec = image_points[:, 0, 0].reshape(grid_shape).astype(np.float32)
         im_y_dec = image_points[:, 0, 1].reshape(grid_shape).astype(np.float32)
@@ -2502,43 +2551,14 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         img_buf.meta["success"] = success
         if char_h_frac > 0:
             img_buf.meta["char_h_frac"] = char_h_frac
-        # Replay params: cubic-sheet remap on the source buffer. The
-        # replay engine rebuilds the grid from `params` + `page_dims`
-        # against the source image shape and applies a single warp.
         img_buf.meta["replay_kind"] = "dewarp"
         if ctx.manual_curl is not None:
             # The stamped `params` already carry the frozen alpha/beta and the
             # stamped `spine` the gamma, so replay rebuilds the surface the
             # user chose. This only says WHO chose it.
             stamp_manual(img_buf, "curl")
-        img_buf.meta["replay_params"] = {
-            "params": params.tolist(),
-            "page_dims": [float(page_dims[0]), float(page_dims[1])],
-            "src_shape": [int(img.shape[0]), int(img.shape[1])],
-            "pad_px": int(pad_px),
-            # Stamps before #202 carry 1.0 and replay at that scale.
-            "zoom": float(zoom),
-            "decimate": int(self.cfg.REMAP_DECIMATE),
-            "sheet_model": "cylindrical",
-            "model_dims": [float(model_dims[0]), float(model_dims[1])],
-            "focal_length": float(ctx.focal),
-            # LM camera/objective upgrades (#60): the camera block size (10
-            # means pvec[8:10] is the principal point) and the spine-localized
-            # curl term the fit won on. Replay MUST rebuild the same surface.
-            "camera_np": int(ctx.n_cam),
-            "spine": ctx.spine.as_dict() if ctx.spine is not None else None,
-            # Grid measure weighting (#70) — replay must size the page the
-            # same way the live remap did.
-            "slope_emphasis": float(ctx.slope_emphasis),
-            # Bounded extrapolation (#252): the page-x range over which the
-            # fitted profile is used; tangent continuation outside. None =
-            # unbounded (option off).
-            "x_support": x_support,
-            # Sheet shape (#259). Absent on older stamps → raw-x cubic, hard
-            # clip: the surface they were fitted on.
-            "cubic_w": ctx.cubic_w,
-            "soft_clip": bool(ctx.soft_clip),
-        }
+        img_buf.meta["replay_params"] = self._replay_stamp(
+            params, ctx, page_dims, zoom, x_support)
         # Evidence of the fit (#248), for the review flags of #249: how many
         # spans constrained it, whether it ran under the weak-page priors, and
         # its final robust reprojection cost.
