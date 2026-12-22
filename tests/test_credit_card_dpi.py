@@ -1,0 +1,74 @@
+# Aglaïa — book scanner
+# Copyright (c) 2026 Yann Barbotin <aglaia@bibli.cc>
+# https://aglaia.bibli.cc
+# SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+# Source-available under the PolyForm Shield License 1.0.0; any use except
+# building a competing product. See LICENSE or https://polyformproject.org/licenses/shield/1.0.0/
+
+"""ID-1 card DPI detection on synthetic frames (no Qt).
+
+Frames come from `tests/fixtures/card_synth.py`: a card projected through a
+pinhole camera, with ground-truth sharp-corner quad and DPI.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from aglaia.workers.CreditCardDPI import (
+    _order_quad,
+    detect_card_dpi,
+    refine_and_measure,
+)
+from tests.fixtures.card_synth import iou, render
+
+
+def _rel(a: float, b: float) -> float:
+    return abs(a - b) / b
+
+
+# ── ranking: shape, not size ───────────────────────────────────────────────
+
+def test_card_beside_a_paperback_page_wins_over_the_page():
+    """A paperback page (aspect 1.62, near ID-1's 1.586) is several times
+    the card's area. Ranked by size it won; ranked by shape the card does."""
+    f = render(seed=3, bg="dark", card="colour", dpi=90, u=0.25,
+               paperback_at=(0.72, 0.5))
+    dpi, quad = detect_card_dpi(f.bgr)
+    assert quad is not None
+    assert iou(quad, f.quad) > 0.9
+    assert _rel(dpi, f.dpi) < 0.02
+
+
+@pytest.mark.parametrize("rot", [0, 15, 30, 45, 60, 75, 90])
+def test_rotation_sweep(rot):
+    """Any in-plane rotation, 45° included (where corner ordering by x+y /
+    y−x is degenerate)."""
+    f = render(seed=10 + rot, bg="grey", card="dark", rot=rot, dpi=130)
+    _dpi, quad = detect_card_dpi(f.bgr)
+    assert quad is not None
+    assert iou(quad, f.quad) > 0.9
+    rdpi, rq = refine_and_measure(f.bgr, quad)
+    assert _rel(rdpi, f.dpi) < 0.01
+    assert len({tuple(np.round(p, 3)) for p in rq}) == 4
+
+
+def test_order_quad_at_45_degrees_keeps_four_corners():
+    a, b = 100.0, 63.0
+    u, v = np.array([1, 1]) / np.sqrt(2), np.array([-1, 1]) / np.sqrt(2)
+    pts = np.array([a * u + b * v, a * u - b * v, -a * u - b * v, -a * u + b * v]) + 500
+    q = _order_quad(pts)
+    assert len({tuple(p) for p in q.round(3)}) == 4
+    # Clockwise on screen (y down): positive shoelace area.
+    x, y = q[:, 0], q[:, 1]
+    assert 0.5 * float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))) > 0
+
+
+def test_without_approxpolyn_the_approxpolydp_fallback_still_finds_the_card(monkeypatch):
+    """`approxPolyN` is OpenCV ≥ 4.11; the base requirement allows older."""
+    import cv2
+    monkeypatch.delattr(cv2, "approxPolyN", raising=False)
+    f = render(seed=4, bg="grey", card="dark", rot=8, dpi=130)
+    _dpi, quad = detect_card_dpi(f.bgr)
+    assert quad is not None and iou(quad, f.quad) > 0.9

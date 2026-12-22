@@ -85,6 +85,34 @@ dpi = (avg_px_per_square / square_size_mm) * 25.4
 
 `finalize_calibration` uses **only the last sample's DPI** (the last sample is captured at scanning distance).
 
+## DPI from an ID-1 card
+
+**Calibrate DPI** → *Card* (`aglaia/gui/CalibrationDialogs.py`,
+`aglaia/workers/CreditCardDPI.py`) measures the scale from any ISO/IEC 7810
+ID-1 card (85.60 × 53.98 mm: bank, ID, loyalty cards). The live preview runs
+`detect_card_dpi` every 400 ms; a capture runs `refine_and_measure` on the
+frozen frame, and the user confirms the value.
+
+Detection (`detect_card_dpi`):
+
+1. Several binary masks of the frame, downscaled to 1280 px wide: Otsu
+   bright, Otsu dark, Canny, adaptive threshold.
+2. Each contour in the area range (0.3–60 % of the frame) becomes the quad
+   that **encloses** its convex hull (`cv2.approxPolyN`, OpenCV ≥ 4.11; an
+   `approxPolyDP` sweep on older OpenCV). Its corners are the sharp corners
+   of the card's rounded ones. It must explain the hull (quad/hull area
+   0.97–1.06, solidity ≥ 0.75).
+3. Card shape: aspect within ±12 % of 1.586, opposite sides within 1.25×.
+4. **Ranked by shape, not size**: score = (1 − aspect error / 0.12) ×
+   quad/hull fit. A paperback page (aspect 1.62) or an A4 sheet in view is
+   bigger than the card, and used to win when the area weighed in.
+5. On macOS, Apple Vision's rectangles (aspect window 0.631 ± 0.08) are
+   pooled with the contours and go through the same filter and ranking,
+   with Vision's confidence in place of the hull fit. They no longer return
+   early: on a card lying on an A4 sheet, Vision returns the sheet.
+
+The detected DPI is the quad's long side × 25.4 / 85.6.
+
 ## At capture time
 
 If `<APP_DATA>/camera_params.json` exists, `MainWindow.capture()`:
