@@ -131,8 +131,16 @@ scrolling had no visible effect. Keyed by trait it reads as bands, a plugin
 step included, and consecutive rows of one band (DPIfixer → SkewFinder)
 alternate light/dark so a repeat is still a seam. Thumbnails are small on purpose: at the
 old 200-px portrait thumb a ten-step chain needed ~3700 px of strip, so the
-whole thing was a scroll with no landmarks; a default `book_curved_x2` chain
-now fits a normal window without scrolling.
+whole thing was a scroll with no landmarks; a default chain now fits a normal
+window without scrolling.
+
+One step can take several rows: its class lists them (`debug_rows`), each with
+the fields it edits. `PageRectifier` has two (#322): **keystone**, with the
+quad, and **sheet**, with the dewarp's controls. On a page of the joint fit
+the keystone row shows the outline of the fitted page; dragging a corner
+switches the page to the keystone + dewarp pair, and "Clear override" brings
+the joint fit back. A curl or traced line of the model that is not running is
+kept in the project, but not shown.
 
 **The stage pane** shows the per-processor overlay composite — spans,
 baselines, the fitted quad and grid — rendered in the background by the

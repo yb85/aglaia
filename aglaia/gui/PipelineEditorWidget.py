@@ -79,8 +79,9 @@ def _decimals_for_step(step: Optional[float]) -> int:
 # User-editable pipelines live in APP_DATA, seeded from the bundle on first
 # access (the CLI keeps reading the bundled config/pipelines independently).
 from aglaia.app_data import pipelines_dir as _pipelines_dir
+from aglaia.assets import DEFAULT_PIPELINE
 PIPELINES_DIR = _pipelines_dir()
-DEFAULT_PIPELINE_PATH = PIPELINES_DIR / "book_curved_x2.yaml"
+DEFAULT_PIPELINE_PATH = PIPELINES_DIR / f"{DEFAULT_PIPELINE}.yaml"
 
 
 def load_yaml_text(path: Path) -> str:

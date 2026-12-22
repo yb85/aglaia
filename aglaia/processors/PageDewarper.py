@@ -7,6 +7,7 @@
 
 import os
 import sys
+import threading
 import cv2
 import numpy as np
 import math
@@ -692,16 +693,32 @@ def _parse_gammas(spec) -> tuple[float, ...]:
 
 
 class SuppressOutput:
+    """Silence the process's stdout / stderr. The streams are global, and the
+    debug view solves on one thread while it prepares on another: the first
+    one in swaps them, the last one out restores them. Each block restoring
+    what IT had found left the process on a closed stream (#322)."""
+    _lock = threading.Lock()
+    _depth = 0
+    _saved: ClassVar[tuple] = ()
+
     def __enter__(self):
-        self._original_stdout = sys.stdout
-        self._original_stderr = sys.stderr
-        sys.stdout = open(os.devnull, 'w')
-        sys.stderr = open(os.devnull, 'w')
+        cls = SuppressOutput
+        with cls._lock:
+            if cls._depth == 0:
+                cls._saved = (sys.stdout, sys.stderr)
+                sys.stdout = open(os.devnull, 'w')
+                sys.stderr = open(os.devnull, 'w')
+            cls._depth += 1
+
     def __exit__(self, exc_type, exc_val, exc_tb):
-        sys.stdout.close()
-        sys.stderr.close()
-        sys.stdout = self._original_stdout
-        sys.stderr = self._original_stderr
+        cls = SuppressOutput
+        with cls._lock:
+            cls._depth -= 1
+            if cls._depth == 0:
+                quiet = (sys.stdout, sys.stderr)
+                sys.stdout, sys.stderr = cls._saved
+                for stream in quiet:
+                    stream.close()
 
 
 @dataclass
@@ -801,6 +818,26 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         "binding_side": MetaKind.LABEL, "lines": MetaKind.OPAQUE,
         # "Straighten remaining bends" (#277): {on, lam, pins, out_wh}.
         "residual": MetaKind.OPAQUE}
+    #: The camera frame a hand-set curl or a traced line belongs to: its
+    #: `mode`. None = this step's own input, behind the keystone. "joint" =
+    #: PageRectifier's camera fit (#322). An edit made in the other frame
+    #: describes another surface, so it is dropped, not misread.
+    EDIT_MODE: ClassVar[str | None] = None
+
+    @classmethod
+    def curl_tuner(cls, options, buf, meta: dict):
+        """The live curl preview's solver for a stored node of this step:
+        `options` the step's, `buf` its input, `meta` the node's own."""
+        from aglaia.processors.curl_tuner import CurlTuner
+        return CurlTuner(cls(options), buf)
+
+    def _manual_curl(self, img_buf):
+        """The page's hand-set curl, if it was made in this step's frame."""
+        curl = manual_value(img_buf, "curl")
+        if isinstance(curl, dict) and (curl.get("mode") or None) != self.EDIT_MODE:
+            img_buf.meta.setdefault("manual_dropped", []).append("curl")
+            return None
+        return curl
 
     @classmethod
     def render_debug(cls, img, parent, meta, siblings=None):
@@ -2139,7 +2176,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                            else np.asarray(weights, dtype=np.float64).copy())
                 weights[-n_traced:] *= self.trace_weight
 
-            manual_curl = manual_value(img_buf, "curl")
+            manual_curl = self._manual_curl(img_buf)
             n_spans, cover = _span_evidence(dstpoints, span_counts)
 
             ctx = _DewarpCtx(
@@ -2153,7 +2190,8 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                 span_counts=span_counts, params=params, model_dims=model_dims,
                 dstpoints=dstpoints, spans=spans, span_points=span_points)
             ctx.soft_clip = self.backend == "lm" and self.soft_clip
-            if self.backend == "lm" and manual_curl is None:
+            if self.backend == "lm" and (manual_curl is None
+                                         or self.EDIT_MODE is not None):
                 ctx.auto_anchors = self._margin_anchors(
                     span_ends, h_med, small.shape, params, n_cam, span_counts)
             if self.backend == "lm" and traced["vertical"]:
@@ -2197,7 +2235,8 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                 kind = str(ln.get("kind"))
                 pts = np.asarray(ln.get("pts"), dtype=np.float64).reshape(-1, 2)
                 fwh = ln.get("frame_wh")
-                if fwh and (int(fwh[0]), int(fwh[1])) != (w, h):
+                if ((ln.get("mode") or None) != self.EDIT_MODE
+                        or (fwh and (int(fwh[0]), int(fwh[1])) != (w, h))):
                     dropped = True
                     continue
             except (AttributeError, TypeError, ValueError):
@@ -2237,9 +2276,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         ctx.manual_curl = manual_curl
         # Evidence-scaled priors (#248). A hand-set curl is the user's
         # model, not an estimate — it is left alone.
-        ctx.weak = manual_curl is None and (
-            ctx.n_spans < self.weak_min_spans
-            or ctx.span_cover < self.weak_min_cover)
+        ctx.weak = manual_curl is None and self._sparse(ctx)
         ctx.slope_emphasis = 0.0 if ctx.weak else self.slope_emphasis
         # A hand-set curl was picked on the surface its page was stamped
         # with; keep that cubic unless it says otherwise.
@@ -2253,6 +2290,27 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         ctx.anchors, ctx.anchor_init = self._merge_anchors(
             (None, None) if manual_curl is not None else ctx.auto_anchors,
             ctx.traced_anchors)
+
+    def _sparse(self, ctx) -> bool:
+        """Too little text to identify the full camera + sheet (#248)."""
+        return (ctx.n_spans < self.weak_min_spans
+                or ctx.span_cover < self.weak_min_cover)
+
+    def _manual_sheet(self, ctx):
+        """(alpha, beta, gamma, SpineCurl or None) of the hand-set curl, or
+        None when it cannot be read."""
+        try:
+            alpha = float(ctx.manual_curl.get("alpha", 0.0))
+            beta = float(ctx.manual_curl.get("beta", 0.0))
+            gamma = float(ctx.manual_curl.get("gamma", 0.0) or 0.0)
+        except (AttributeError, TypeError, ValueError):
+            return None
+        axis = self._spine_axis(ctx)
+        spine = None
+        if gamma and axis is not None:
+            from aglaia.processors.lm_solver import SpineCurl
+            spine = SpineCurl(gamma, axis["s_x"], axis["x0"])
+        return alpha, beta, gamma, spine
 
     @staticmethod
     def _merge_anchors(a, b):
@@ -2442,20 +2500,13 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             # around it (iOS `ManualOverrides.Curl`: "pose is re-optimized
             # with curl frozen"). Same `freeze_curl` path the flat rung uses —
             # one frozen-shape solve, not two.
-            try:
-                alpha = float(ctx.manual_curl.get("alpha", 0.0))
-                beta = float(ctx.manual_curl.get("beta", 0.0))
-                gamma = float(ctx.manual_curl.get("gamma", 0.0) or 0.0)
-            except (AttributeError, TypeError, ValueError):
+            sheet = self._manual_sheet(ctx)
+            if sheet is None:
                 ctx.manual_curl = None
             else:
+                alpha, beta, gamma, spine = sheet
                 x0 = np.asarray(ctx.params, dtype=np.float64).copy()
                 x0[6], x0[7] = alpha, beta
-                axis = self._spine_axis(ctx)
-                spine = None
-                if gamma and axis is not None:
-                    from aglaia.processors.lm_solver import SpineCurl
-                    spine = SpineCurl(gamma, axis["s_x"], axis["x0"])
                 fit = _minimize(_objective(spine), x0,
                                          freeze_curl=True)
                 ctx.spine = spine

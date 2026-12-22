@@ -539,9 +539,10 @@ def create_processing_chain(args, log_queue, queue_factory=multiprocessing.Queue
     db_path: path to the project's SQLite file (M0). Required. If None, falls back to
              args.db_path or args.workspace_dir/<slug>.scanproj.sqlite.
     """
+    from aglaia.assets import DEFAULT_PIPELINE
     from aglaia.assets import config_path as _bundled_config_path
     pipeline_path = (args.pipeline if args.pipeline
-                     else _bundled_config_path("pipelines", "book_curved_x2.yaml"))
+                     else _bundled_config_path("pipelines", f"{DEFAULT_PIPELINE}.yaml"))
 
     if db_path is None:
         db_path = getattr(args, "db_path", None)

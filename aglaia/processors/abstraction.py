@@ -413,6 +413,13 @@ class AbstractImageProcessor(ABC):
         return type(self).describe_options(self.options, verbosity)
 
     @classmethod
+    def debug_rows(cls, meta: dict) -> list[dict]:
+        """For a step the debug view shows as SEVERAL rows: one
+        ``{"label", "meta", "edits"}`` per `render_debug` pane, ``edits`` the
+        `EDITABLE` fields that row edits. Default [] = one row, all fields."""
+        return []
+
+    @classmethod
     def render_debug(cls, img: np.ndarray, parent: np.ndarray | None,
                      meta: dict, siblings: list | None = None) -> list:
         """The debug view's panes for one stored node of this step:

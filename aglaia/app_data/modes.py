@@ -44,12 +44,12 @@ class PipelineMode:
 # Order = display order in the picker.
 MODES: tuple[PipelineMode, ...] = (
     PipelineMode(
-        key="book_curved_x2",
+        key="book_curved_joint",
         name="Book — curved pages",
         description="Open book with pages that bulge near the spine. Two "
                     "pages per photo, deskewed and flattened (dewarp). Best "
                     "for thick or tightly-bound books.",
-        pipeline="book_curved_x2.yaml",
+        pipeline="book_curved_joint.yaml",
         icon="book_curved_x2",
     ),
     PipelineMode(
@@ -75,6 +75,14 @@ MODES: tuple[PipelineMode, ...] = (
                     "the facing page is discarded.",
         pipeline="book_flat_x1.yaml",
         icon="book_flat_x1_reject",
+    ),
+    PipelineMode(
+        key="book_curved_x2",
+        name="Book — curved pages (classic)",
+        description="The earlier method for curved pages: perspective first, "
+                    "then dewarp, as two separate steps.",
+        pipeline="book_curved_x2.yaml",
+        icon="book_curved_x2",
     ),
 )
 

@@ -243,9 +243,11 @@ def tuner_for_node(conn, node_id: int, *, options=None,
 
     from aglaia.ImageBuffer import ImageBuffer, ImageType
     from aglaia.processors.PageDewarper import PageDewarper
+    from aglaia.processors.registry import get_processor
 
     node = conn.execute(
-        "SELECT parent_id, step_name, pipeline_version_id FROM nodes "
+        "SELECT parent_id, step_name, pipeline_version_id, processor_name, "
+        "meta_json FROM nodes "
         "WHERE id = ?", (int(node_id),)).fetchone()
     if node is None or node["parent_id"] is None:
         raise TunerUnavailable("no input node")
@@ -269,7 +271,11 @@ def tuner_for_node(conn, node_id: int, *, options=None,
     if options is None:
         options = _options_from_pipeline(conn, node["pipeline_version_id"],
                                          node["step_name"])
-    return CurlTuner(PageDewarper(options), buf)
+    info = get_processor(node["processor_name"] or "")
+    cls = info.processor_cls if info is not None else PageDewarper
+    if not issubclass(cls, PageDewarper):
+        raise TunerUnavailable(f"{cls.__name__} has no page curl")
+    return cls.curl_tuner(options, buf, json.loads(node["meta_json"] or "{}"))
 
 
 def _options_from_pipeline(conn, pipeline_version_id, step_name):

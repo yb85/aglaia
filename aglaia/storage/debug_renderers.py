@@ -797,6 +797,27 @@ def _dewarp_renderer(img: np.ndarray, parent: Optional[np.ndarray],
                            output_rect=output_rect)}]
 
 
+def _joint_keystone_renderer(src: np.ndarray, meta: dict) -> list[dict]:
+    """PageRectifier's keystone row on a joint page (#322): the outline the
+    fitted page has on the step's input, as a quad the user can take over.
+    Dragging it sends the page to the keystone + dewarp pair."""
+    canvas = _to_bgr(src).copy()
+    h, w = canvas.shape[:2]
+    quad = None
+    rp = meta.get("replay_params") or {}
+    if rp.get("params") and rp.get("page_dims"):
+        g = dewarp_grid_lattice(rp, 2, 2)
+        quad = np.clip(np.array([g[0, 0], g[0, 1], g[1, 1], g[1, 0]]),
+                       0, [w - 1, h - 1])
+        cv2.polylines(canvas, [quad.astype(np.int32)], True, (60, 220, 60), 2,
+                      cv2.LINE_AA)
+    canvas = _label_bar(canvas, "Page outline of the joint fit | drag a "
+                                "corner to set the keystone by hand")
+    return [{"url": _png_data_url(canvas), "label": "page outline",
+             "geom": _geom(src, origin=(0, _bar_h(w)), composite=canvas,
+                           quad=None if quad is None else quad.tolist())}]
+
+
 def _default_renderer(img: np.ndarray, parent: Optional[np.ndarray],
                       meta: dict) -> list[dict]:
     canvas = _to_bgr(img)

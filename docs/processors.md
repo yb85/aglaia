@@ -1126,12 +1126,13 @@ When `debug: true` or `--debug`, writes intermediate visualizations to `<workspa
 
 JAX cache lives at `./.jax_cache/` (auto-created). Persisting compilation across runs saves ~5s startup.
 
-## PageRectifier (`aglaia/processors/PageRectifier.py`, experimental, #257)
+## PageRectifier (`aglaia/processors/PageRectifier.py`, #257)
 
 One step in place of TrapezoidalCorrection → PageDewarper: the keystone and
 the curl are fitted together, as **one pinhole camera looking at one curled
-sheet**. Shipped in the opt-in pipeline `book_curved_joint`; the default
-pipeline does not use it.
+sheet**. It is the geometry step of the default pipeline, `book_curved_joint`
+(#322). The pair stays inside it as the fallback, and as its own pipeline
+(`book_curved_x2`).
 
 *Why.* Everything upstream of it (DPI resample, deskew rotation, page crop) is
 a similarity, so the deskewed page crop is still a true pinhole image: square
@@ -1181,10 +1182,17 @@ with the options of `fallback_pipeline`'s `pages_trap` / `pages_dewarp` steps
 | `no_margins` | no justified margin, and too few separate letters to measure | no |
 | `weak` | a sparse page (#248) | no |
 | `manual_quad` | the page carries a manual quad | no |
+| `manual_pair` | it carries a curl or a traced line made on the pair's dewarp | no |
 | `joint_failed` / `joint_review` | the joint dewarp failed, or raised its own review reason | yes |
 | `focal` | fitted f outside [1/`focal_max_ratio`, `focal_max_ratio`] × prior (1.6) | yes |
 | `margins` | margin line ends off the fitted vertical page lines by more than `margin_max_rms_char` (0.5) char heights, RMS | yes |
-| `pose` | page tilt from the optical axis over `max_tilt_deg` (25°) | yes |
+| `pose` | tilt of the page's mean plane from the optical axis over `max_tilt_deg` (25°) | yes |
+
+`focal` is checked after the first stage, `margins` and `pose` after the
+solve: a refused fit never pays for the remap (#322). The tilt is that of the
+sheet's mean plane over the text, not of the model's z = 0 plane: a slope of
+the sheet and a turn of the camera cancel, and sound right-hand pages read
+25–35° on the latter for a page tilted 3–7°.
 
 "Flagged" = `review_reasons` gets `rectify:<reason>` and the status is
 REVIEW (#249): the joint model was tried and judged implausible.
@@ -1196,8 +1204,23 @@ dewarp, mid_wh}`, and `replay_transform` returns the composite backward map
 (dewarp map, then H⁻¹) — the fold the engine would make of the two steps, so
 replay still resamples once. The page's coordinate meta (roi, erase, …) is
 carried through that same composite. Meta: `rectify_mode` (`joint` | `pair`),
-`rectify_focal`, `rectify_fallback`. Manual edits are PageDewarper's (curl,
-force, binding side); a manual curl skips stage 1.
+`rectify_focal`, `rectify_fallback`.
+
+*Manual edits (#322).* The step edits a quad and everything PageDewarper
+edits. A curl or a traced line belongs to the camera frame it was made in, and
+says so: `mode: "joint"` for the joint fit, no `mode` for a dewarp behind a
+keystone (the pair's, or a trap + dewarp pipeline's). An edit without `mode`
+runs the pair; one of the other frame is dropped (`manual_dropped`), never
+misread. A hand-set curl freezes the sheet and still fits the camera: focal
+free, margins and letter sizes kept, no plausibility check. The live preview
+runs that same solve (`curl_tuner`), on either model.
+
+*Measured on raw captures (#322, Dec 2026; `--ab`, 178 pages of 18 books).*
+167 pages go joint; 3 are tried and refused (focal 2, margins 1), 8 are not
+tried or not fittable. Against the pair: median horizontal error 0.275 →
+0.097 mm (p90 0.547 → 0.172), better on 90 % of pages and worse on 1 %;
+margin tilt 0.27 → 0.30°; time 0.91 → 1.46 s per page with 16 processes. The
+three refused pages cost 1.4–1.7× the pair (2.2–2.8× before #322).
 
 *Measured with letter sizes (#321, Dec 2026).* Synthetic mean RMS 0.158 →
 0.070 mm: centred_layout 0.653 → 0.057 and ragged_layout 0.570 → 0.040 now go
@@ -1214,7 +1237,7 @@ justified scene goes joint (curl_pitch12 1.71 → 0.03, curl_default 0.40 →
 at its max (1.59 → 2.27 mm). Geometry p50 404 ms vs 524 ms for the pair.
 Fixture corpus (12 real pages): mixed — margin verticality worst 1.52° →
 0.71°, median baseline curvature 0.97 → 1.02 px, x-scale worst 1.24 → 1.39;
-one page falls back on `pose`. Hence opt-in. Its limits: an old project
+one page falls back on `pose`. Its limits: an old project
 without `principal_point` mostly falls back (a wrong axis makes the joint
 fit implausible); a page that tries the joint fit and falls back costs both
 solves; the pipeline preview panel does not draw a `rectify` stamp.
