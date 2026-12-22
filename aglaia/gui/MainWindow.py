@@ -5,6 +5,7 @@
 # Source-available under the PolyForm Shield License 1.0.0; any use except
 # building a competing product. See LICENSE or https://polyformproject.org/licenses/shield/1.0.0/
 
+import json
 import os
 import sys
 import time
@@ -22,6 +23,7 @@ from PySide6.QtGui import QKeySequence, QPixmap
 from aglaia.gui.WebcamThread import WebcamThread
 from aglaia.workers.ProcessMonitor import ProcessMonitor
 from aglaia.ImageBuffer import ImageBuffer, ImageType
+from aglaia.Status import Status
 from aglaia.gui.ScanItemWidget import ScanItemWidget
 from aglaia.workers.PDFprocessor import (OcrLayerError, create_pdf_from_images,
                                          create_pdf_from_db)
@@ -222,6 +224,21 @@ class ThumbLoader(QObject):
             self._conn.close()
         except Exception:
             pass
+
+
+def _restored_review_meta(row) -> Optional[dict]:
+    """The slice of a stored node's meta a restored card needs (#249): its
+    status and review reasons, for a REVIEW node only. Every other node is
+    restored without meta, as before — parsing every node's JSON at boot
+    would cost seconds on a large project for nothing the card shows."""
+    if int(row["status_int"] or 0) != int(Status.REVIEW):
+        return None
+    try:
+        meta = json.loads(row["meta_json"]) if row["meta_json"] else {}
+    except ValueError:
+        meta = {}
+    return {"status": int(Status.REVIEW),
+            "review_reasons": list(meta.get("review_reasons") or [])}
 
 
 class MainWindow(QMainWindow):
@@ -954,7 +971,7 @@ class MainWindow(QMainWindow):
                         image_id=n["image_id"],
                         step_name=n["step_name"] or "",
                         filestem=n["filestem"],
-                        meta=None,
+                        meta=_restored_review_meta(n),
                     )
                 # Restore per-page hidden state from `branches.trashed_at`
                 # (a branch's nodes share one filestem, so the chosen
@@ -1053,6 +1070,8 @@ class MainWindow(QMainWindow):
         widget.set_processing(True)
         # Append: oldest scans stay at the top, newest at the bottom.
         self.scroll_layout.insertWidget(self.scroll_layout.count(), widget)
+        if getattr(self, "_review_filter_on", False):
+            widget.set_review_filter(True)
         self.scan_widgets_by_scan[scan_id] = widget
         self.history.append(scan_id)
         # FlowLayout needs to lay out the new row before the scrollbar
@@ -5237,6 +5256,24 @@ class MainWindow(QMainWindow):
         slider.setFixedHeight(20)
         h.addWidget(slider, 0, Qt.AlignmentFlag.AlignVCenter)
         self._thumb_slider = slider
+        # "Flagged for review only" (#249): a step that doubts its output
+        # flags the page; this narrows the grid to the cards carrying one.
+        self._review_filter_on = False
+        rbtn = QToolButton()
+        rbtn.setIcon(QPixmap(lucide_pixmap("flag", color=COLOR_FONT_PLACEHOLDER, size=14)))
+        rbtn.setIconSize(_QSize(14, 14))
+        rbtn.setCheckable(True)
+        rbtn.setFixedSize(26, 26)
+        rbtn.setToolTip(self.tr("Show only the scans with a page flagged for review"))
+        rbtn.setStyleSheet(
+            "QToolButton{background:transparent; border:1px solid transparent; "
+            "border-radius:4px; padding:0px; margin:0px;}"
+            f"QToolButton:hover{{background:{COLOR_BG_SURFACE_ALT};}}"
+            f"QToolButton:checked{{background:{COLOR_PRIMARY_BG_SOFT}; border-color:{COLOR_PRIMARY};}}"
+        )
+        rbtn.toggled.connect(self.set_review_filter)
+        h.addWidget(rbtn, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._btn_review_filter = rbtn
         # Gallery-only "Show selected" toggle. Lives in the same slot as
         # the slider; visibility flips with the active view mode.
         self._icon_lbl_search = icon_lbl
@@ -5270,6 +5307,14 @@ class MainWindow(QMainWindow):
         # exactly one alt view.
         self.set_view_mode(getattr(self, "_view_mode", "grid"))
 
+    def set_review_filter(self, on: bool) -> None:
+        """Grid view: show only the scan cards with a page flagged for
+        review (#249). Each card re-applies it when its flags change."""
+        self._review_filter_on = bool(on)
+        for w in self.scan_widgets_by_scan.values():
+            w.set_review_filter(self._review_filter_on)
+        self.scroll_layout.invalidate()
+
     def _on_tab_changed_corner(self, idx: int) -> None:
         host = getattr(self, "_tab_corner_host", None)
         if host is None:
@@ -5286,6 +5331,10 @@ class MainWindow(QMainWindow):
             w.setVisible(not is_gallery)
         # "Show selected" mode retired with exit-stage nav — always hidden.
         self._chk_show_selected.setVisible(False)
+        # The review filter (#249) narrows the card grid only.
+        btn = getattr(self, "_btn_review_filter", None)
+        if btn is not None:
+            btn.setVisible(mode == "grid")
 
     def _on_view_mode_clicked(self, btn) -> None:
         self.set_view_mode(btn.property("view_mode"))

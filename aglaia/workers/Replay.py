@@ -243,6 +243,18 @@ def _run_coordinate_group(buf, mask, steps, fuse=True):
     return buf, mask
 
 
+def trail_review_reasons(nodes) -> list:
+    """The page's review reasons (#249), gathered from its whole node trail:
+    each step writes its own prefix, and a step that does not carry meta must
+    not lose an upstream one. Order of first appearance."""
+    out: list = []
+    for n in nodes:
+        for r in (n.get("meta") or {}).get("review_reasons") or []:
+            if r not in out:
+                out.append(r)
+    return out
+
+
 def replay_branch(conn: sqlite3.Connection, scan_id: int,
                   branch_path: Optional[str] = None,
                   *, dpi: float = 300.0) -> tuple[np.ndarray, dict]:
@@ -407,6 +419,7 @@ def replay_branch(conn: sqlite3.Connection, scan_id: int,
         i += 1
 
     return buf, {
+        "review_reasons": trail_review_reasons(nodes),
         "replay_applied": applied,
         "replay_erase": len(erase_polys),
         "replay_erase_note": erase_note,

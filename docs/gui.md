@@ -445,6 +445,32 @@ memoised per scan like `cell_disable_states` — the views ask on every repaint
 and it is one SQLite round-trip each — and the cache is dropped on
 `branch_ready` and on every edit the editor writes.
 
+## Pages flagged for review
+
+A geometric step that doubts its output (an implausible keystone, a dewarp
+that stretches a sparse page) flags the page instead of reporting plain
+success (#249; codes and semantics in [imagebuffer.md](imagebuffer.md#review-flags)).
+The card grid makes those pages easy to find:
+
+- **Badge** — `widgets.ReviewBadge`, a `flag` glyph in the warning colour on
+  the layout's thumbnail, bottom edge just right of the eye toggle (the hand
+  mark has the bottom centre, the OCR badge the bottom right). Its tooltip
+  reads the reasons in words ("Check this page: keystone sheared; dewarp
+  stretches a sparse page"). Absent on an unflagged or hidden page. Unlike the
+  hand mark this is a call to action, hence the warning colour.
+- **Filter** — a `flag` toggle in the Scans tab corner (grid view only):
+  checked, the grid shows only the scans with a flagged page
+  (`MainWindow.set_review_filter` → `ScanItemWidget.set_review_filter`). A
+  filtered-out card gives up its slot in the `FlowLayout`; each card
+  re-applies the filter whenever its flags change, so a page that gets
+  flagged (or fixed) during a reprocess appears (or leaves) on its own.
+
+The card reads the reasons from its nodes' meta: live events carry the full
+meta, and at boot `load_existing_scans` restores, for REVIEW nodes only, their
+status and `review_reasons` (`_restored_review_meta`) — the other nodes are
+still restored without meta, so a large project does not parse every node's
+JSON at startup. A REVIEW stage also gets the status-coloured border.
+
 ## Calibration buttons
 
 - **Full Calibration** — guides the user through capturing `calnum` (default 10) chessboard frames. Last sample is taken with board flat at "book distance" → its measured px-per-square sets the DPI. Calls `Calibrator.finalize_calibration` → `save_calibration(...)` → writes `<APP_DATA>/camera_params.json`. Restart capture to pick up the new calibration.

@@ -29,7 +29,7 @@ import numpy as np
 
 from aglaia.ImageBuffer import ImageBuffer, ImageType
 from aglaia.processors import text_metrics as _tm
-from aglaia.Status import Status
+from aglaia.Status import Status, flag_for_review
 from aglaia.meta_schema import MetaKind
 from aglaia.processors.abstraction import AbstractImageProcessor, AbstractProcessorOption, ReplayTrait
 from aglaia.processors.geometry import (
@@ -220,6 +220,9 @@ class TrapezoidalCorrection(AbstractImageProcessor):
         "keystone_plausible", "keystone_refusal", "keystone_review",
         "keystone_shear_deg",
         "keystone_convergence_deg", "keystone_tb_ratio", "keystone_lr_ratio",
+        # review flags (#249): the gate's refusal / review checks, as
+        # "trap:<check>" codes on the page's list
+        "review_reasons",
     })
     # page_side: binding side on a spread (absent on a single page → the
     # spine features stay off). line_boxes: only with line_source=meta, and
@@ -761,6 +764,10 @@ class TrapezoidalCorrection(AbstractImageProcessor):
             )
             out.meta["n_full_width"] = int(quad_info["n_full_width"])
             out.meta.update(gate_meta)
+            # Review flag (#249): a refused keystone is a page to look at —
+            # "keystone skipped" must be visible, not silent.
+            flag_for_review(out.meta, gate_meta["keystone_refusal"],
+                            owner="trap", inherited=buf.meta)
             return out
 
         out = self._rectify(buf, quad, quad_info, W_src=W_src,
@@ -768,6 +775,13 @@ class TrapezoidalCorrection(AbstractImageProcessor):
                             baselines=baselines)
         if gate_meta is not None:
             out.meta.update(gate_meta)
+            # Kept, but with a check that only flags (shear on strong
+            # support): the warp is applied AND the page goes to review.
+            # Only a rectified output — a later self-check fallback inside
+            # `_rectify` already passed the page through.
+            if out.meta.get("trapezoid_success"):
+                flag_for_review(out.meta, gate_meta["keystone_review"],
+                                owner="trap", inherited=buf.meta)
         return out
 
     def _keystone_gate(self, quad: np.ndarray,

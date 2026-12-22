@@ -35,6 +35,7 @@ from aglaia.gui.colors import (
     COLOR_OUTLINE,
     COLOR_OUTLINE_BUTTON_STRONG,
     COLOR_PRIMARY,
+    COLOR_WARNING,
     qcolor,
 )
 
@@ -88,6 +89,52 @@ class ManualPip(QLabel):
         try:
             from aglaia.gui.theme import lucide_pixmap
             self.setPixmap(lucide_pixmap("hand", color=COLOR_PRIMARY,
+                                         size=self.SIZE))
+        except Exception:
+            pass
+
+
+#: What each review code (#249, `meta["review_reasons"]`) means, in words a
+#: user can act on. An unknown code (a plugin's) is shown as is.
+REVIEW_REASON_LABELS = {
+    "trap:full_width": "keystone skipped — too few full-width lines",
+    "trap:shear": "keystone sheared",
+    "trap:convergence": "keystone skipped — implausible convergence",
+    "trap:side_ratio": "keystone skipped — implausible side ratio",
+    "dewarp:curl_railed": "dewarp curl at its limit on a sparse page",
+    "dewarp:stretch_weak": "dewarp stretches a sparse page",
+    "dewarp:stretch_extreme": "dewarp stretches the page strongly",
+}
+
+
+def review_tooltip(reasons) -> str:
+    """"Check this page: keystone sheared; …" — or "" when not flagged."""
+    names = [REVIEW_REASON_LABELS.get(r, r) for r in (reasons or ())]
+    if not names:
+        return ""
+    return "Check this page: " + "; ".join(names)
+
+
+class ReviewBadge(QLabel):
+    """The mark on a page a step flagged for review (#249).
+
+    Unlike the hand mark this IS a call to action — the step produced an
+    output it doubts — so it takes the warning colour; still a glyph and no
+    text, so a book with a few flagged pages does not turn into a wall of
+    badges. The tooltip says which step doubts what."""
+
+    SIZE = 18
+
+    def __init__(self, reasons, parent=None):
+        super().__init__(parent)
+        self._reasons = list(reasons or [])
+        self.setFixedSize(self.SIZE, self.SIZE)
+        self.setScaledContents(True)
+        self.setStyleSheet("background: transparent; border: none;")
+        self.setToolTip(review_tooltip(self._reasons))
+        try:
+            from aglaia.gui.theme import lucide_pixmap
+            self.setPixmap(lucide_pixmap("flag", color=COLOR_WARNING,
                                          size=self.SIZE))
         except Exception:
             pass

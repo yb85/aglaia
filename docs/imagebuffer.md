@@ -51,6 +51,7 @@ and checks this table lists every declared key — neither the code nor this pag
 | `column_edge_source` | label — copied | TrapezoidalCorrection |
 | `keystone_refusal` | label (list) — copied | TrapezoidalCorrection: the plausibility-gate checks that refused the quad (`full_width`, `shear`, `convergence`, `side_ratio`); empty when it was kept |
 | `keystone_review` | label (list) — copied | TrapezoidalCorrection: gate checks that only flag the page for review, quad kept (`shear` on ≥ `keystone_weak_support_full_width` full-width lines) |
+| `review_reasons` | label (list) — copied | TrapezoidalCorrection, PageDewarper, Replay: why the page is flagged for review (#249), as `"<step>:<check>"` codes — see [Review flags](#review-flags) |
 | `line_source` | label — copied | TrapezoidalCorrection |
 | `mode_used` | label — copied | TrapezoidalCorrection |
 | `skew_angle` | scalar — copied | SkewFinder |
@@ -67,6 +68,7 @@ and checks this table lists every declared key — neither the code nor this pag
 | `dewarp_weak` | scalar — copied | PageDewarper: the page was fitted under the weak-page priors (#248) |
 | `dewarp_cost` | scalar — copied | PageDewarper: final robust reprojection cost per keypoint, priors excluded (#248) |
 | `dewarp_spine_axis` | opaque — copied | PageDewarper: `{s_x, x0}` of the spine term a hand-set γ would use (model page-x), `None` when the binding side is unresolved (#271) |
+| `dewarp_jx` | scalar — copied | PageDewarper: horizontal scale ratio of the remap, p98 / p2 over the central 90 % (#249) |
 | `oob_pct` | scalar — copied | PageDewarper / manual quad path |
 | `status` | scalar — copied | chain / PageDewarper |
 | `blank_page` | scalar — copied | PageDetector (white page for a textless side, #196) |
@@ -92,6 +94,29 @@ and checks this table lists every declared key — neither the code nor this pag
 | `frame_wh` | opaque — copied, never interpreted in transit | debug renderers |
 | `erase_frame_wh` | opaque — copied, never interpreted in transit | debug viewer (erase edits) |
 | `layouts_frame_wh` | opaque — copied, never interpreted in transit | debug viewer (layout edits) |
+
+### Review flags
+
+A step that produced its output but doubts it says so (#249): it sets its **own** node's `status` to
+`Status.REVIEW` (4) and adds reasons to `review_reasons`, through `aglaia.Status.flag_for_review`. The list
+describes the **page**: it is a label, so it rides downstream, and each step rewrites only its own prefix
+(`trap:`, `dewarp:`), so re-running one step replaces its reasons and keeps the others'. The replay node
+gathers the whole trail's reasons and is REVIEW when there are any, so the page's final node carries the
+flag. Codes:
+
+| Code | Set when |
+|---|---|
+| `trap:full_width`, `trap:convergence`, `trap:side_ratio`, `trap:shear` | the keystone gate refused the quad (the page passed through) — or, for `trap:shear` on strong support, only flagged it (quad kept); see the keystone plausibility gate in [processors.md](processors.md) |
+| `dewarp:curl_railed` | `\|α\|` or `\|β\|` ≥ `review_curl_rail` on a weak page |
+| `dewarp:stretch_weak` | `dewarp_jx` > `review_weak_stretch` on a weak page |
+| `dewarp:stretch_extreme` | `dewarp_jx` > `review_max_stretch` on any page |
+
+**A flag never changes the output.** REVIEW is a status like the others to the chain, the persister
+(`nodes.status_int`), the replay and every export: a flagged page is replayed, exported and OCR'd exactly as
+it would be with SUCCESS. Only the views read it — a flag badge on the page in the scan grid with the reasons
+in its tooltip, a "flagged only" filter in the grid's corner, and the list printed at the end of
+`aglaia run`. A REVIEW node *without* reasons (a trap passthrough for too few lines, which predates the
+flags) does not flag the page.
 
 Undeclared/private in the wild: `_dewarp_*` (PageDewarper solver state, OPAQUE by the `_` rule).
 

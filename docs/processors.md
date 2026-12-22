@@ -448,7 +448,9 @@ The gate judges the **estimated** quad only (a manual quad is the user's call an
 
 A refused page passes through unchanged (it is already deskewed; the dewarp handles the rest) with `Status.REVIEW` and `fallback_reason: "implausible keystone: …"`.
 
-**On strong support, shear only flags.** After deskew a camera converges the verticals rather than leaning them together, so a shear is suspect; on weak support it refuses (above). With ≥ 5 full-width lines, though, the shear cases are mostly handheld captures not yet validated by eye, so the quad is **kept** and the page only gets a review reason (`keystone_review: ["shear"]`). Issue #249 turns that into a REVIEW status.
+**On strong support, shear only flags.** After deskew a camera converges the verticals rather than leaning them together, so a shear is suspect; on weak support it refuses (above). With ≥ 5 full-width lines, though, the shear cases are mostly handheld captures not yet validated by eye, so the quad is **kept** and the page only gets a review reason (`keystone_review: ["shear"]`), and the step's status is REVIEW.
+
+**Review flags (#249).** Both outcomes flag the page: a refusal adds `trap:<check>` for each refusing check, a kept-but-sheared quad adds `trap:shear`, to the page's `review_reasons` (see [imagebuffer.md](imagebuffer.md#review-flags)). The flag never changes the output; the GUI badges the page and `aglaia run` lists it.
 
 `keystone_gate: false` turns the gate off. Whatever the decision, the step meta records it and the measures: `keystone_plausible` (bool), `keystone_refusal` (refusing checks by stable name — `full_width`, `shear`, `convergence`, `side_ratio` — empty when kept), `keystone_review` (flag-only checks — `shear` on strong support), `keystone_shear_deg`, `keystone_convergence_deg`, `keystone_tb_ratio`, `keystone_lr_ratio`, plus `n_full_width`. The keys are absent when the gate did not run (gate off, manual quad, or an earlier fallback).
 
@@ -805,6 +807,31 @@ little worse on G1/G6 (jx 1.06 → 1.09, 1.14 → 1.19); G2–G4 have no qualify
 margin; D07's two-column index gets none either. Hence off by default. The
 review's large gain belongs to the camera-frame fit (#257): after the keystone
 homography the camera the dewarp models is not the real one.
+
+### Review flags (`review_*`, #249)
+
+Only the OOB gate fails a fit, so a sparse-page runaway that stays in bounds
+used to be reported SUCCESS. The step now sets its status to **REVIEW** and
+adds a `dewarp:<check>` reason to the page's `review_reasons` (see
+[imagebuffer.md](imagebuffer.md#review-flags)) when, after a successful fit:
+
+| option | default | reason | fires when |
+|---|---|---|---|
+| `review_curl_rail` | 0.45 | `curl_railed` | \|α\| or \|β\| ≥ 0.45 (the clip is 0.5) on a weak page |
+| `review_weak_stretch` | 1.4 | `stretch_weak` | `dewarp_jx` > 1.4 on a weak page |
+| `review_max_stretch` | 2.5 | `stretch_extreme` | `dewarp_jx` > 2.5 on any page |
+
+`dewarp_jx` (stamped on every fitted page) is the p98 / p2 ratio of the
+remap's local horizontal scale — source px per output px along a row — over
+the central 90 % of the output grid: ≈ 1.0–1.15 for a uniform
+rectification, > 1.4 for a local bulge or a squeezed column. It is noisy off
+weak pages (gutter decompression and the extrapolated margins inflate it),
+hence the high threshold there. The review's `|γ| ≥ 0.099 × weak` signal is
+not implemented: since the weak-page rule a weak page gets no γ grid, so it
+cannot fire. A hand-set curl is never flagged, and `review_flags: false` turns
+the checks off. The output is unchanged either way. The thresholds come from
+the Dec 2026 review (20 pages + a 7,714-page meta screen): starting values, to
+re-measure with `scripts/geometry_harness.py`.
 
 ### Failure ladder
 

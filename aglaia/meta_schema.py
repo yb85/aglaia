@@ -84,6 +84,7 @@ META_SCHEMA: dict[str, MetaKind] = {
     "column_edge_source": MetaKind.LABEL,
     "keystone_refusal": MetaKind.LABEL,  # TrapezoidalCorrection gate: failed checks (#247)
     "keystone_review": MetaKind.LABEL,   # … and checks that only flag the page
+    "review_reasons": MetaKind.LABEL,    # "<step>:<check>" codes of a page to review (#249)
     # scalars
     "skew_angle": MetaKind.SCALAR,
     "skew": MetaKind.SCALAR,             # SkewFinder writes the GUI's name directly
@@ -99,6 +100,7 @@ META_SCHEMA: dict[str, MetaKind] = {
     "dewarp_weak": MetaKind.SCALAR,      # PageDewarper: fitted under weak-page priors
     "dewarp_cost": MetaKind.SCALAR,      # PageDewarper: robust reprojection cost / keypoint
     "dewarp_spine_axis": MetaKind.OPAQUE,  # PageDewarper: where a spine γ would sit ({s_x, x0} | None)
+    "dewarp_jx": MetaKind.SCALAR,        # PageDewarper: horizontal scale ratio p98/p2 (#249)
     "oob_pct": MetaKind.SCALAR,
     "status": MetaKind.SCALAR,
     "blank_page": MetaKind.SCALAR,       # PageDetector: white page for a textless side (#196)

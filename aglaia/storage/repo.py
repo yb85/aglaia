@@ -518,6 +518,47 @@ class BranchRepo:
         """).fetchall()
 
 
+    def review_pages(self) -> list[dict]:
+        """Pages flagged for review (#249), in export order: one dict per
+        live layout — ``scan_id``, ``idx``, ``branch_path``, ``filestem``,
+        ``reasons`` (the ordered union of `review_reasons` over the layout's
+        REVIEW nodes). A step flags its OWN node REVIEW, so the union over
+        those nodes is the page's list whether or not the replay node carried
+        it (replay off, or a project written before #249). A REVIEW node with
+        no reasons — a trap passthrough, which predates the flags — does not
+        make a page flagged on its own."""
+        rows = self.conn.execute("""
+            SELECT s.id AS scan_id, s.idx, b.branch_path, n.filestem,
+                   m.meta_json
+            FROM branches b
+            JOIN scans s ON s.id = b.scan_id
+            JOIN nodes n ON n.id = b.chosen_node_id
+            JOIN nodes m ON m.scan_id = n.scan_id AND m.filestem = n.filestem
+                        AND m.status_int = 4
+            WHERE s.deleted_at IS NULL
+              AND b.trashed_at IS NULL
+            ORDER BY s.idx ASC, b.branch_path ASC, m.step_idx ASC
+        """).fetchall()
+        pages: dict = {}
+        for r in rows:
+            try:
+                meta = json.loads(r["meta_json"]) if r["meta_json"] else {}
+            except ValueError:
+                continue
+            reasons = meta.get("review_reasons") or []
+            if not reasons:
+                continue
+            key = (r["scan_id"], r["branch_path"])
+            page = pages.setdefault(key, {
+                "scan_id": int(r["scan_id"]), "idx": int(r["idx"]),
+                "branch_path": r["branch_path"] or "",
+                "filestem": r["filestem"], "reasons": []})
+            for reason in reasons:
+                if reason not in page["reasons"]:
+                    page["reasons"].append(reason)
+        return list(pages.values())
+
+
 class StepOverrideRepo:
     """Per-page-layout processor disable.
 

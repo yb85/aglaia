@@ -257,6 +257,10 @@ class FlowLayout(QLayout):
         line_h = 0
         for item in self._items:
             w = item.widget()
+            # A card a view filter hides (the review filter, #249) gives up
+            # its slot; any other hidden card keeps it, as before.
+            if w is not None and w.property("filtered_out"):
+                continue
             sp_x = self._h_space
             sp_y = self._v_space
             hint = item.sizeHint()
