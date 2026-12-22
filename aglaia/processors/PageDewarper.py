@@ -419,6 +419,18 @@ class DewarpOption(AbstractProcessorOption):
     # changes only horizontal scale. Stamps written before this option carry
     # no key and replay at 0.0, i.e. exactly the surface they were fitted on.
     slope_emphasis: float = 1.0
+    # Bounded extrapolation (#252). The sheet is fitted on the text lines
+    # only, but the remap samples it over the whole crop: a side column of
+    # short lines (dates, marginalia — dropped by min_span_width_ratio) or a
+    # folio beside the lines sat where the cubic extrapolates freely, and
+    # came out squeezed or moved. On: the remap uses the fitted profile only
+    # over the page-x range of the spans (± support_margin) and continues it
+    # along its tangent beyond (C1 at the boundary, a plane outside). Stamped
+    # into replay_params as `x_support`; stamps without it replay unbounded.
+    bound_extrapolation: bool = True
+    # Margin added on each side of the spans' x-range before the tangent
+    # continuation starts, as a fraction of the page width.
+    support_margin: float = 0.0
     # Which page edge carries the binding/gutter. auto = read the
     # PageDetector page_side meta (left page → binding right, and vice
     # versa); explicit left/right for single-page scans. Unresolvable auto
@@ -590,6 +602,20 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                              "arc-length geometry). The effect scales with "
                              "z'², so it is negligible on a flat page and "
                              "large on a strongly curled one.", advanced=True),
+        "bound_extrapolation": _b(True,
+                                  "Use the fitted sheet only over the "
+                                  "page-x range the text lines cover, and "
+                                  "continue it along its tangent beyond. "
+                                  "Without it a side column of short lines "
+                                  "(dates, marginalia) or a folio outside "
+                                  "the lines is squeezed or moved by "
+                                  "curvature extrapolated from the cubic.",
+                                  advanced=True),
+        "support_margin": _f(0.0, 0.0, 0.5, 0.01,
+                             "Bounded extrapolation: margin added on each "
+                             "side of the lines' x-range before the tangent "
+                             "continuation, as a fraction of the page width.",
+                             advanced=True),
         "binding_side": _e("auto", ["auto", "left", "right"],
                            "Page edge carrying the binding. auto reads the "
                            "PageDetector page_side meta (left page of a spread "
@@ -810,7 +836,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
     @staticmethod
     def _sample_grid(ref_h, ref_w, *, params, page_dims_w, page_dims_h,
                      decimate, zoom, focal, n_cam=8, spine=None,
-                     slope_emphasis: float = 0.0):
+                     slope_emphasis: float = 0.0, x_support=None):
         """The arc-length-uniform backward sampling grid, shared by the
         forward remap and by replay so both build pixel-identical geometry.
 
@@ -818,7 +844,9 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         h_small)`` — the projected sample points (still at decimated grid
         resolution) plus the output sizing. Each caller does its own
         reshape/resize tail (their float dtypes differ at the LSB). ``ref_h,
-        ref_w`` is the (padded) reference size for sizing + norm→pixel."""
+        ref_w`` is the (padded) reference size for sizing + norm→pixel.
+        ``x_support`` bounds the sheet's extrapolation (#252, see
+        `sheet_models.cylindrical_z`); None = the unbounded cubic."""
         from page_dewarp.dewarp import norm2pix, round_nearest_multiple
 
         from aglaia.processors.sheet_models import arclength_x, project_xy_model
@@ -834,7 +862,8 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         # Arc-length-uniform x grid: width sized from the sheet's arc length,
         # x samples spaced uniformly in s (else the steep gutter side comes
         # out horizontally stretched by sqrt(1+z'^2)).
-        arc_xs, arc_s = arclength_x(params, page_dims_w, spine=spine)
+        arc_xs, arc_s = arclength_x(params, page_dims_w, spine=spine,
+                                    x_support=x_support)
         # …and optionally weight that measure toward the steep zones, so the
         # gutter's foreshortened glyphs get output pixels of their own.
         arc_s = PageDewarper._emphasise(arc_xs, arc_s, slope_emphasis)
@@ -849,7 +878,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                              gy.flatten().reshape((-1, 1)))).astype(np.float32)
         image_points = project_xy_model(
             page_xy, params.astype(np.float32), focal_length=focal,
-            n_cam=n_cam, spine=spine)
+            n_cam=n_cam, spine=spine, x_support=x_support)
         image_points = norm2pix((ref_h, ref_w), image_points, False)
         return image_points, gx.shape, target_w, target_h, w_small, h_small
 
@@ -885,7 +914,10 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             n_cam=int(params.get("camera_np", 8)),
             spine=SpineCurl.from_dict(params.get("spine")),
             # Absent on pre-#70 stamps → 0.0, i.e. the grid they were built on.
-            slope_emphasis=float(params.get("slope_emphasis", 0.0) or 0.0))
+            slope_emphasis=float(params.get("slope_emphasis", 0.0) or 0.0),
+            # Absent on pre-#252 stamps → None: the unbounded cubic they
+            # were remapped with, so their replay stays bit-identical.
+            x_support=params.get("x_support"))
         im_x = image_points[:, 0, 0].reshape(shp)
         im_y = image_points[:, 0, 1].reshape(shp)
         if coarse:
@@ -933,6 +965,10 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         # neutralised on the other backends below.
         self.slope_emphasis = max(
             float(getattr(options, "slope_emphasis", 1.0) or 0.0), 0.0)
+        self.bound_extrapolation = bool(
+            getattr(options, "bound_extrapolation", True))
+        self.support_margin = max(
+            float(getattr(options, "support_margin", 0.0) or 0.0), 0.0)
         self.binding_side = str(getattr(options, "binding_side", "auto")
                                 or "auto").lower()
         if self.binding_side not in ("auto", "left", "right"):
@@ -1875,6 +1911,21 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         except Exception:
             return None
 
+    def _x_support(self, params, ctx) -> list[float] | None:
+        """Page-x range the fitted sheet is trusted over (#252): the span
+        keypoints' fitted x (pvec past the camera block and the per-span y),
+        widened by `support_margin` × the rough page width. None when the
+        option is off or there is nothing to bound by."""
+        if not self.bound_extrapolation:
+            return None
+        n_head = int(ctx.n_cam) + len(ctx.span_counts)
+        xs = np.asarray(params, dtype=np.float64)[n_head:]
+        if xs.size != int(sum(ctx.span_counts)) or xs.size < 2:
+            return None
+        m = self.support_margin * float(ctx.rough_dims[0])
+        lo, hi = float(xs.min()) - m, float(xs.max()) + m
+        return [lo, hi] if hi > lo else None
+
     def _finish_dewarp(self, img_buf: ImageBuffer, params, ctx) -> ImageBuffer:
         """Post-solve: build page_dims (with the divergence guard + bspline
         fallback retry), run the arc-length remap, forward the ROI, gate on
@@ -1890,12 +1941,13 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         char_h_frac = ctx.char_h_frac
         _orig_buffer = ctx.orig_buffer
         success = True
+        x_support = self._x_support(params, ctx)
 
         with SuppressOutput():
             page_dims = sheet_models.get_page_dims_model(
                 corners, rough_dims, params,
                 focal_length=self.focal_length,
-                n_cam=ctx.n_cam, spine=ctx.spine)
+                n_cam=ctx.n_cam, spine=ctx.spine, x_support=x_support)
 
         if np.any(page_dims < 0):
             page_dims = rough_dims
@@ -1920,7 +1972,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                 page_dims_w=page_dims[0], page_dims_h=page_dims[1],
                 decimate=decimate, zoom=zoom, focal=self.focal_length,
                 n_cam=ctx.n_cam, spine=ctx.spine,
-                slope_emphasis=ctx.slope_emphasis)
+                slope_emphasis=ctx.slope_emphasis, x_support=x_support)
 
         im_x_dec = image_points[:, 0, 0].reshape(grid_shape).astype(np.float32)
         im_y_dec = image_points[:, 0, 1].reshape(grid_shape).astype(np.float32)
@@ -2047,6 +2099,10 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             # Grid measure weighting (#70) — replay must size the page the
             # same way the live remap did.
             "slope_emphasis": float(ctx.slope_emphasis),
+            # Bounded extrapolation (#252): the page-x range over which the
+            # fitted profile is used; tangent continuation outside. None =
+            # unbounded (option off).
+            "x_support": x_support,
         }
         # Evidence of the fit (#248), for the review flags of #249: how many
         # spans constrained it, whether it ran under the weak-page priors, and
