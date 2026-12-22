@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any
 
 import cv2
 import numpy as np
@@ -45,7 +45,7 @@ class CurlFit:
     #: `debug_renderers.dewarp_grid_lattice` for the grid on the source.
     replay_params: dict
     #: Final robust reprojection cost per keypoint (`dewarp_cost`).
-    cost: Optional[float]
+    cost: float | None
     #: Output size (w, h) at full resolution.
     out_wh: tuple[int, int]
     #: Worst out-of-bounds reach of the remap, in px (the `max_oob` gate).
@@ -250,7 +250,7 @@ class CurlTuner:
 
 
 def tuner_for_node(conn, node_id: int, *, options=None,
-                   overrides: Optional[dict] = None) -> CurlTuner:
+                   overrides: dict | None = None) -> CurlTuner:
     """A `CurlTuner` for the dewarp node `node_id` of an open project.
 
     The input is the node's PARENT, decoded exactly as a branch rerun decodes

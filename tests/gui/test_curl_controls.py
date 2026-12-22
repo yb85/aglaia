@@ -22,9 +22,9 @@ import pytest
 pytest.importorskip("PySide6")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import Qt                                     # noqa: E402
+from PySide6.QtCore import Qt
 
-from aglaia.gui.DebugViewerTab import DebugViewerWidget          # noqa: E402
+from aglaia.gui.DebugViewerTab import DebugViewerWidget
 
 STAMPS = (Path(__file__).resolve().parents[1]
           / "fixtures" / "geometry" / "replay_stamps.json")

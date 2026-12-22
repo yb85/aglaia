@@ -31,7 +31,7 @@ def harness():
     return gh
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _built(binding: str):
     gh = harness()
     sc = gh.Scene("manual_curl", lift_mm=14, pitch_deg=4, yaw_deg=2,
@@ -77,8 +77,14 @@ def dewarp_project(path: str, *, overrides: dict | None = None) -> dict:
     from aglaia.assets import config_path
     from aglaia.storage.db import open_db
     from aglaia.storage.persister import encode_image
-    from aglaia.storage.repo import (ImageRepo, ManualOverrideRepo, NodeRepo,
-                                     PipelineRepo, ProjectRepo, ScanRepo)
+    from aglaia.storage.repo import (
+        ImageRepo,
+        ManualOverrideRepo,
+        NodeRepo,
+        PipelineRepo,
+        ProjectRepo,
+        ScanRepo,
+    )
 
     yaml_text = Path(config_path("pipelines", "book_curved_x2.yaml")).read_text()
     gh = harness()
