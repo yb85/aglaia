@@ -574,6 +574,11 @@ class DewarpOption(AbstractProcessorOption):
     # looked, the detector did not find it, so it counts for more than one
     # detected line. LM only (the other backends take no weights).
     trace_weight: float = 8.0
+    # A traced vertical edge (#280: a margin, a column rule, the page edge;
+    # kind "vertical") is a margin anchor (#254) on every text line that
+    # ends near it, whatever `margin_weight` says; `trace_edge_weight` is
+    # their weight (64 is the setting measured for detected margins).
+    trace_edge_weight: float = 64.0
     # Small geometric fixes (#259, LM only). `cubic_normalised`: the cubic
     # z = W·c(x / W), whose zeros and edge slopes α, β sit at the page edges
     # x = 0 and x = W (W = model page width ≈ 1.2) — the raw-x cubic put its
@@ -724,6 +729,11 @@ class _DewarpCtx:
     # and the start value of each margin's page-x.
     anchors: Any = None
     anchor_init: Any = None
+    # The two sources of those anchors, (anchors, init) each: the detected
+    # justified margins (automatic fit only) and the user's traced vertical
+    # edges (#280, always). `_set_manual_curl` composes `anchors` from them.
+    auto_anchors: Any = (None, None)
+    traced_anchors: Any = (None, None)
     # The sheet's shape options (#259): the cubic's page width (None = raw
     # x) and the soft clip. Passed to every surface builder via `shape_kw`.
     cubic_w: Any = None
@@ -893,6 +903,10 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                            "LM only: residual weight of a text line traced by "
                            "hand on the debug view (#279), against 1 for a "
                            "detected line.", advanced=True),
+        "trace_edge_weight": _f(64.0, 0.0, 1000.0, 4.0,
+                                "LM only: weight of a margin anchor from a "
+                                "vertical edge traced by hand (#280).",
+                                advanced=True),
         "cubic_normalised": _b(False,
                                "LM only: fit the cubic on x / page width, so "
                                "its zeros sit at the page edges (#259).",
@@ -1273,6 +1287,8 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         self.margin_min_frac = float(getattr(options, "margin_min_frac", 0.3))
         self.margin_shear_cost = float(getattr(options, "margin_shear_cost", 4.0))
         self.trace_weight = max(float(getattr(options, "trace_weight", 8.0)), 1.0)
+        self.trace_edge_weight = max(
+            float(getattr(options, "trace_edge_weight", 64.0)), 0.0)
         #: Last-resort mode, set only by `_retry_flat` for one page: fit pose
         #: and page dims around a FLAT sheet (curl frozen at 0). Never a user
         #: option — it is the bottom rung of the failure ladder, not a model.
@@ -2060,8 +2076,12 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                 dstpoints=dstpoints, spans=spans, span_points=span_points)
             ctx.soft_clip = self.backend == "lm" and self.soft_clip
             if self.backend == "lm" and manual_curl is None:
-                ctx.anchors, ctx.anchor_init = self._margin_anchors(
+                ctx.auto_anchors = self._margin_anchors(
                     span_ends, h_med, small.shape, params, n_cam, span_counts)
+            if self.backend == "lm" and traced["vertical"]:
+                ctx.traced_anchors = self._edge_anchors(
+                    traced["vertical"], span_ends, pad_px, small.shape,
+                    img.shape, params, n_cam, span_counts)
             self._set_manual_curl(ctx, manual_curl)
             return ctx, None
 
@@ -2150,9 +2170,97 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                 manual_curl is None or (isinstance(manual_curl, dict)
                                         and manual_curl.get("cubic_w"))):
             ctx.cubic_w = float(ctx.model_dims[0])
-        # Margin anchors (#254) only steer the automatic fit.
-        if manual_curl is not None:
-            ctx.anchors = ctx.anchor_init = None
+        # Detected margin anchors (#254) only steer the automatic fit; the
+        # user's traced edges (#280) steer every fit.
+        ctx.anchors, ctx.anchor_init = self._merge_anchors(
+            (None, None) if manual_curl is not None else ctx.auto_anchors,
+            ctx.traced_anchors)
+
+    @staticmethod
+    def _merge_anchors(a, b):
+        """Two (MarginAnchors, init) pairs as one; either may be (None, _).
+        Margin indices of `b` follow those of `a`; weights become per
+        anchor."""
+        if a[0] is None or b[0] is None:
+            return a if b[0] is None else b
+        from aglaia.processors.lm_solver import MarginAnchors
+        A, B = a[0], b[0]
+        w = np.r_[np.broadcast_to(np.asarray(A.weight, float), (A.n,)),
+                  np.broadcast_to(np.asarray(B.weight, float), (B.n,))]
+        return (MarginAnchors(np.r_[A.span, B.span],
+                              np.r_[A.margin, B.margin + A.n_margin],
+                              np.vstack([A.dst, B.dst]),
+                              n_margin=A.n_margin + B.n_margin, weight=w),
+                np.r_[a[1], b[1]])
+
+    #: A traced edge anchors a line whose nearer end lies within this
+    #: fraction of the page width of it: the margin or page edge it is the
+    #: edge OF, not the other column's.
+    _EDGE_REACH = 0.2
+
+    def _edge_anchors(self, edges, span_ends, pad_px, small_shape, img_shape,
+                      params, n_cam, span_counts):
+        """Margin anchors (#254) from the user's traced vertical edges
+        (#280), and each edge's start page-x — or (None, None).
+
+        Each detected text line is extended along the straight line through
+        its two ends until it meets the edge (three fixed-point steps: the
+        edge is near-vertical, the line near-horizontal), and that point is
+        an anchor of the edge's margin: on the page, the line's end and the
+        edge share one page-x. A line is anchored when the meeting point is
+        within the traced length, its nearer end within `_EDGE_REACH` of the
+        page width, and the edge does not cross the line itself. An edge
+        needs two anchored lines."""
+        if self.trace_edge_weight <= 0.0 or not span_ends:
+            return None, None
+        from aglaia.processors.lm_solver import MarginAnchors
+        k = small_shape[1] / float(img_shape[1])
+        E = np.asarray(span_ends, dtype=np.float64)
+        reach = self._EDGE_REACH * small_shape[1]
+        tol = 0.01 * small_shape[0]
+        xs = np.asarray(params, dtype=np.float64)[n_cam + len(span_counts):]
+        first = np.concatenate([[0], np.cumsum(span_counts)[:-1]]).astype(int)
+        last = np.cumsum(span_counts).astype(int) - 1
+        span_i, marg_i, dst, init = [], [], [], []
+        for pts in edges:
+            q = (np.asarray(pts, dtype=np.float64) + pad_px) * k
+            q = q[np.argsort(q[:, 1])]
+            ey, ex = q[:, 1], q[:, 0]
+            if ey[-1] - ey[0] < 4.0 * tol:
+                continue                       # not an edge: too short in y
+            members, at, starts = [], [], []
+            for i, (xl, yl, xr, yr) in enumerate(E):
+                xe = float(np.interp(0.5 * (yl + yr), ey, ex))
+                for _ in range(3):
+                    ye = yl + (yr - yl) * (xe - xl) / max(xr - xl, 1e-6)
+                    xe = float(np.interp(ye, ey, ex))
+                if not ey[0] - tol <= ye <= ey[-1] + tol:
+                    continue
+                if xl + tol < xe < xr - tol:
+                    continue                   # the edge cuts this line
+                side = 0 if abs(xe - xl) <= abs(xe - xr) else 1
+                if min(abs(xe - xl), abs(xe - xr)) > reach:
+                    continue
+                members.append(i)
+                at.append((xe, ye))
+                starts.append(xs[(last if side else first)[i]])
+            if len(members) < 2:
+                continue
+            m = len(init)
+            span_i += members
+            marg_i += [m] * len(members)
+            dst += at
+            init.append(float(np.median(starts)))
+        if not init:
+            return None, None
+        dst_n = pix2norm(small_shape,
+                         np.asarray(dst, dtype=np.float32).reshape((-1, 1, 2)))
+        return (MarginAnchors(np.asarray(span_i, dtype=int),
+                              np.asarray(marg_i, dtype=int),
+                              np.asarray(dst_n, dtype=np.float64).reshape((-1, 2)),
+                              n_margin=len(init),
+                              weight=self.trace_edge_weight),
+                np.asarray(init, dtype=np.float64))
 
     def _margin_anchors(self, span_ends, h_med, shape, params, n_cam,
                         span_counts):

@@ -165,7 +165,7 @@ slider from).
 | SkewFinder | a rotation handle on the image and a slider, both on the same angle |
 | PageDetector | the ROI polygon — drag a vertex, double-click an edge to add one |
 | TrapezoidalCorrection | the column quad — drag a corner. **Four corners, no more**: a keystone is a projective map from exactly four points, so this polygon refuses insertion. When the step fell back and found no quad, the corners are seeded from the frame — that is precisely the page a user wants to draw one on |
-| PageDewarper | sliders for **arch**, **tilt** and the spine γ, the **spine handle** on the image, **Trace a text line**, a **Binding** selector, **Find a better fit**, plus **Force dewarp**. The grid and the output preview the real result live |
+| PageDewarper | sliders for **arch**, **tilt** and the spine γ, the **spine handle** on the image, **Trace a text line** / **Trace an edge**, a **Binding** selector, **Find a better fit**, plus **Force dewarp**. The grid and the output preview the real result live |
 
 **Arch and tilt are not the fitted parameters.** The solver fits α and β, the
 sheet's slopes at its two fixed points: model x = 0 (the left edge) and
@@ -271,6 +271,12 @@ on and reruns the page; the fit then uses it, weighted above a detected line
 badge; **Clear override** drops them with the curl. With a stored curl the
 live preview re-solves on the new evidence; an automatic fit shows it on the
 rerun.
+
+**Trace an edge (#280)** works the same way for a straight vertical edge — a
+text margin, a column rule, the paper's edge — drawn in orange. The lines
+that end on it are held to one vertical line of the page, which is the only
+control that corrects a leaning margin (pitch, shear): the sliders set the
+curl, not the camera.
 
 **Tune the keystone first.** A stored curl is frozen, but the pose is
 re-fitted around it on every run, from the dewarp's input. A quad edit (or a
