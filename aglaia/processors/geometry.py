@@ -895,7 +895,7 @@ def fit_margin_line_clustered(points: np.ndarray, *, side: str,
     the anchor box can't distinguish perspective drift from indentation
     in raw x, and unconstrained RANSAC prefers a *tilted* band mixing
     body-margin and blockquote endpoints over the true near-vertical
-    margin cluster (athanase 070 B / 256 A / 198 B / 191 B / 161 A).
+    margin cluster (book A p. 070 B / 256 A / 198 B / 191 B / 161 A).
 
     1. Global slope b via bounded Theil-Sen over ALL endpoints (slope
        is consensus-stable across parallel sub-populations).
@@ -994,7 +994,7 @@ def _envelope_intercept(line: np.ndarray, pts: np.ndarray, outer_sign: int,
 
     `_fit_line_lstsq` returns the cluster *centerline*, so roughly half of a
     justified column's endpoints fall outside it and get clipped by the warp
-    ROI (athanase 014_A / 046_B: body text shaved on the right). Keep the TLS
+    ROI (book A p. 014_A / 046_B: body text shaved on the right). Keep the TLS
     slope but move the intercept to the outer percentile of the member
     residuals (+ a small margin) so the edge envelopes the body text instead
     of bisecting it. A high percentile (not max) ignores a lone over-extended
@@ -1135,7 +1135,7 @@ def block_justified_mask(all_left: np.ndarray, all_right: np.ndarray,
 
     Used to pick which baselines vote for the horizontal vanishing point:
     short/biased non-block lines were rotating the quad on blockquote-heavy
-    pages (athanase 055 A)."""
+    pages (book A p. 055 A)."""
     lx = np.asarray(all_left, dtype=np.float64)[:, 0]
     rx = np.asarray(all_right, dtype=np.float64)[:, 0]
     return (_supported_x_mask(lx, gap_px=gap_px, min_support=min_support)
@@ -1195,7 +1195,7 @@ def split_block_by_left_margin(
 
     `segment_baselines_vblocks` splits on vertical GAPS, so a block can mix
     columns that abut with no gap — e.g. an indented blockquote directly
-    followed by full-width body (athanase 100: the quote's 8 lines + 5
+    followed by full-width body (book A p. 100: the quote's 8 lines + 5
     body-after lines land in one block, whose median left margin is
     quote-dominated, so the body-after never re-merges with the body above
     and the column quad is fit on the top half only → a rotated warp).
@@ -1381,7 +1381,7 @@ def detect_column_quad_from_baselines(
     # margin; a line counts only if BOTH endpoints sit on a shared margin
     # — its own block's). Running heads, page numbers and paragraph-final
     # short lines have one-off endpoints and are dropped. This is the key
-    # robustness step for blockquote-heavy pages: on athanase 055 A the
+    # robustness step for blockquote-heavy pages: on book A p. 055 A the
     # page number "118" + italic running head tilted the L/R margin fit
     # into a phantom ~6° rotation and biased the VP. Everything below —
     # VP, margins, top/bottom anchors — then runs on real block lines
@@ -1418,7 +1418,7 @@ def detect_column_quad_from_baselines(
     # CONCENTRATES the outermost endpoints (the justification margin is a
     # tight cluster), not the one that rakes in the most. A wide band let a
     # wrong slant gather short / indented stragglers and win on raw count,
-    # tilting the edge (athanase 062 B: rightmost ends are clustered to ~2 px
+    # tilting the edge (book A p. 062 B: rightmost ends are clustered to ~2 px
     # std yet the fit tilted +2.5°). A tight band is the L1/L0 criterion —
     # the densest concentration wins, the stragglers fall outside.
     bw = max(6.0, 0.008 * W_est)
@@ -1514,7 +1514,7 @@ def detect_column_quad_from_baselines(
     # (margin convergence) — never re-introduce rotation. On multi-width
     # pages the clustered fit can lock both margins onto a shared NON-zero
     # tilt (parallel = pure rotation) that disagrees with the near-
-    # horizontal baselines (athanase 055 A: baselines ~0°, margins +5.9° →
+    # horizontal baselines (book A p. 055 A: baselines ~0°, margins +5.9° →
     # the page got rotated 6°). Re-centre the margins' MEAN tilt onto the
     # baseline tilt while preserving their RELATIVE convergence (the true
     # keystone signal). base_ang (baseline tilt from horizontal) equals the

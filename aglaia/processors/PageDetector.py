@@ -166,8 +166,8 @@ def ink_contrast(gray, pages, boxes):
     turned it into a density proxy. A sparse layout is mostly paper, so p5
     lands on paper too and the range collapses however black the ink: a title
     page, two chapter openings and two chronology date columns were deleted
-    on `delbrel-oc9` at 0.12-0.35, where the ink measure puts the worst page
-    of the whole book at 0.68.
+    on a 276-page reference book at 0.12-0.35, where the ink measure puts
+    the worst page of the whole book at 0.68.
     """
     g_h, g_w = gray.shape[:2]
     ranges = []
@@ -807,8 +807,8 @@ class PageDetector(AbstractImageProcessor):
         # 2026-09, made the metric a density proxy: a sparse layout is
         # mostly paper, so p5 lands on paper too and the range collapses
         # however black its ink. It deleted real content on 5 of the 141
-        # spreads of `delbrel-oc9` — a title page, two chapter openings and
-        # two chronology date columns, scoring 0.12-0.35 — while under the
+        # spreads of the reference book — a title page, two chapter openings
+        # and two chronology date columns, scoring 0.12-0.35 — while under the
         # ink metric the worst page of the whole book scores 0.68. A
         # bleed-through ghost is pale WHERE ITS INK IS, which is exactly
         # what the box pixels measure and the bbox pixels dilute.

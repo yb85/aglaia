@@ -95,7 +95,7 @@ Estimates the skew, then rotates. Two estimators, chosen by `method`.
 ### `method: lines` (default, #184)
 
 Built for a camera capture where the book is a small, low-contrast part of a
-cluttered frame (a table, hands, a remote, a sun patch). On `delbrel oc 14`,
+cluttered frame (a table, hands, a remote, a sun patch). On book B,
 five scans needed a hand-set angle before `PageDetector` split them; the Postl
 estimate returned +0.2°/+0.3° on four of them whatever the page did. With
 `lines`, every spread of the seven test scans splits into its two pages

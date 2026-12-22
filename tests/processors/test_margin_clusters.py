@@ -9,7 +9,7 @@
 
 Failure modes covered:
 - blockquote-heavy pages where indented lines OUTNUMBER body lines
-  (athanase 070 B / 256 A / 198 B / 191 B / 161 A — old anchor-box +
+  (book A p. 070 B / 256 A / 198 B / 191 B / 161 A — old anchor-box +
   max-cardinality RANSAC tilted into the indent cluster);
 - page-edge ink noise (scan-44 A — killed the old p95 extremal seeds);
 - clean pages (parity with the straight TLS answer).

@@ -6,7 +6,7 @@
 # building a competing product. See LICENSE or https://polyformproject.org/licenses/shield/1.0.0/
 
 """Block-justified VP filtering + rotation-consistency in the trap quad
-detector (athanase 055 A failure: invented ~6° rotation on a blockquote-
+detector (book A p. 055 A failure: invented ~6° rotation on a blockquote-
 heavy upright page)."""
 
 import numpy as np
