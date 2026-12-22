@@ -540,14 +540,12 @@ def dewarp_grid_lattice(rp: dict, n_grid_x: int,
     """
     from aglaia.processors.lm_solver import SpineCurl
     from aglaia.processors.PageDewarper import PageDewarper
-    from aglaia.processors.sheet_models import arclength_x, project_xy_model
+    from aglaia.processors.sheet_models import arclength_x
 
     pw, ph = float(rp["page_dims"][0]), float(rp["page_dims"][1])
     params = np.asarray(rp["params"], dtype=np.float64)
-    focal = float(rp.get("focal_length", 1.2))
-    # Pre-#60 stamps carry neither key: the 8-param pinhole with no spine
-    # term is exactly the surface they were fitted on.
-    n_cam = int(rp.get("camera_np", 8))
+    # Pre-#60 stamps carry neither `camera_np` nor `spine`: the 8-param
+    # pinhole with no spine term is exactly the surface they were fitted on.
     spine = SpineCurl.from_dict(rp.get("spine"))
     # Arc-length-uniform x, weighted toward the steep zones, as the remap
     # builds it. Absent on pre-#70 stamps -> 0.0, i.e. plain arc length.
@@ -563,10 +561,27 @@ def dewarp_grid_lattice(rp: dict, n_grid_x: int,
     gx = np.interp(np.linspace(0.0, float(asd[-1]), n_grid_x), asd, axs)
     gy = np.linspace(0, ph, n_grid_y)
     xs, ys = np.meshgrid(gx, gy)
-    xy = np.column_stack([xs.ravel(), ys.ravel()]).astype(np.float32)
-    proj_norm = project_xy_model(xy, params, focal_length=focal,
-                                 n_cam=n_cam, spine=spine,
-                                 x_support=x_support, **shape).reshape(-1, 2)
+    xy = np.column_stack([xs.ravel(), ys.ravel()])
+    return dewarp_project_page(rp, xy).reshape(n_grid_y, n_grid_x, 2)
+
+
+def dewarp_project_page(rp: dict, xy) -> np.ndarray:
+    """Model page points ``(N, 2)`` (page-x, page-y) of the sheet stamped in
+    `rp`, projected onto the step's un-padded INPUT image: ``(N, 2)`` px.
+    The projection `dewarp_grid_lattice` draws its grid with; the debug view
+    places the spine handle with it too (#278)."""
+    from aglaia.processors.lm_solver import SpineCurl
+    from aglaia.processors.sheet_models import project_xy_model
+
+    params = np.asarray(rp["params"], dtype=np.float64)
+    shape = {"cubic_w": rp.get("cubic_w"),
+             "soft_clip": bool(rp.get("soft_clip", False))}
+    xy = np.asarray(xy, dtype=np.float32).reshape(-1, 2)
+    proj_norm = project_xy_model(
+        xy, params, focal_length=float(rp.get("focal_length", 1.2)),
+        n_cam=int(rp.get("camera_np", 8)),
+        spine=SpineCurl.from_dict(rp.get("spine")),
+        x_support=rp.get("x_support"), **shape).reshape(-1, 2)
     # norm2pix: scale is 0.5 * max(h, w), offset is the image centre.
     src_h, src_w = int(rp["src_shape"][0]), int(rp["src_shape"][1])
     half_max = max(src_h, src_w) / 2.0
@@ -574,7 +589,7 @@ def dewarp_grid_lattice(rp: dict, n_grid_x: int,
     pixel = np.empty_like(proj_norm)
     pixel[:, 0] = proj_norm[:, 0] * half_max + src_w / 2.0 - pad_px
     pixel[:, 1] = proj_norm[:, 1] * half_max + src_h / 2.0 - pad_px
-    return pixel.reshape(n_grid_y, n_grid_x, 2)
+    return pixel
 
 
 def _dewarp_renderer(img: np.ndarray, parent: Optional[np.ndarray],

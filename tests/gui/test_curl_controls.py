@@ -388,3 +388,78 @@ def test_the_arch_tooltip_says_where_the_sheet_is_pinned(viewer):
     tip = viewer._sliders["arch"].toolTip()
     assert "52 % of the page width" in tip
     assert "%" not in viewer._slider_labels["arch"].text()
+
+
+# ── the spine handle (#278) ───────────────────────────────────────────
+
+def _mouse(kind, pt):
+    from PySide6.QtCore import QEvent, QPointF
+    from PySide6.QtGui import QMouseEvent
+    p = QPointF(float(pt.x()), float(pt.y()))
+    return QMouseEvent(getattr(QEvent.Type, kind), p, p,
+                       Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton,
+                       Qt.KeyboardModifier.NoModifier)
+
+
+def _drag_knob(canvas, i, dx_view):
+    from PySide6.QtCore import QPoint
+    k = canvas._to_view(*canvas._handles[i]["knob"]).toPoint()
+    canvas.mousePressEvent(_mouse("MouseButtonPress", k))
+    for t in range(1, 11):
+        canvas.mouseMoveEvent(_mouse("MouseMove",
+                                     k + QPoint(int(dx_view * t / 10), 0)))
+    canvas.mouseReleaseEvent(_mouse("MouseButtonRelease",
+                                    k + QPoint(int(dx_view), 0)))
+
+
+def test_the_spine_handle_places_the_fold_and_stores_it(project_viewer):
+    from aglaia.storage.db import db_session
+    from aglaia.storage.repo import ManualOverrideRepo
+    v = project_viewer
+    v.resize(1400, 1000)
+    names = [h["name"] for h in v.canvas._handles]
+    assert names == ["x0", "s"]                  # a bound page: both lines
+    _drag_knob(v.canvas, 0, 60)                  # the fold, inward
+    _wait(lambda: v._solve_job is None and v._live_pending is None)
+    sid = v._row_keys[0][0]
+    with db_session(v.db_path) as c:
+        curl = ManualOverrideRepo(c).get(sid, "A")["curl"]
+    assert 0.0 < curl["x0"] < 0.5 and "s" not in curl
+    for k in ("alpha", "beta", "gamma"):
+        assert k in curl
+    _drag_knob(v.canvas, 1, 40)                  # the width, wider
+    _wait(lambda: v._solve_job is None and v._live_pending is None)
+    with db_session(v.db_path) as c:
+        curl2 = ManualOverrideRepo(c).get(sid, "A")["curl"]
+    assert curl2["x0"] == curl["x0"] and curl2["s"] > 0.15
+    # The live result is the rerun of that curl, spine included.
+    w_m = v._tuner.ctx.model_dims[0]
+    sp = v._tuner.solve(curl2).replay_params["spine"]
+    assert sp is None or sp["x0"] == pytest.approx(curl2["x0"] * w_m)
+    # A slider move keeps the placed spine.
+    sl = v._sliders["arch"]
+    sl.setValue(sl.value() + 5)
+    assert v._pending_slider["curl"]["x0"] == curl2["x0"]
+    assert v._pending_slider["curl"]["s"] == curl2["s"]
+    _wait(lambda: v._solve_job is None and v._live_pending is None
+          and not v._live_timer.isActive())
+
+
+def test_no_spine_handle_without_a_binding(viewer):
+    viewer.add_row(_single_page_meta())
+    assert viewer.canvas._handles == []
+
+
+def test_a_placed_spine_enables_gamma_on_a_single_page(viewer):
+    from aglaia.storage.db import db_session
+    from aglaia.storage.repo import ManualOverrideRepo
+    rp = _plain_cubic_stamp()
+    viewer.add_row(_single_page_meta())
+    sid = viewer._row_keys[0][0]
+    with db_session(viewer.db_path) as c:
+        ManualOverrideRepo(c).set(sid, "A", {"curl": dict(
+            _curl(rp, 0.05), x0=0.0)})
+        c.commit()
+    viewer._configure_editor(0)
+    assert viewer._sliders["gamma"].isEnabled()
+    assert [h["name"] for h in viewer.canvas._handles] == ["x0", "s"]

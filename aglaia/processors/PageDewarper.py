@@ -2426,11 +2426,43 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         Stamped (`dewarp_spine_axis`) so the debug view can put a hand-set γ
         on a page whose automatic fit chose the plain cubic (#271): there the
         stamped `spine` is None, and the γ slider had nothing to act on."""
-        if ctx.binding_side not in ("left", "right"):
-            return None
         w_m = float(ctx.model_dims[0])
-        return {"s_x": float(self.spine_gamma_scale * w_m),
-                "x0": w_m if ctx.binding_side == "right" else 0.0}
+        axis = None
+        if ctx.binding_side in ("left", "right"):
+            axis = {"s_x": float(self.spine_gamma_scale * w_m),
+                    "x0": w_m if ctx.binding_side == "right" else 0.0}
+        # The spine handle (#278): a hand-set curl may place the fold itself,
+        # `x0` and `s` in units of the model page width (0 = left edge, 1 =
+        # right edge). A fold sharper than the default decay, or a crop not
+        # flush with the gutter, is out of reach otherwise. A placed `x0`
+        # needs no binding side — it says where the binding is.
+        mc = getattr(ctx, "manual_curl", None)
+        if not isinstance(mc, dict):
+            return axis
+        x0, s = self._curl_frac(mc, "x0"), self._curl_frac(mc, "s")
+        if x0 is not None:
+            axis = {"s_x": (axis or {}).get(
+                        "s_x", float(self.spine_gamma_scale * w_m)),
+                    "x0": float(np.clip(x0, *self._SPINE_X0_RANGE)) * w_m}
+        if s is not None and axis is not None:
+            axis["s_x"] = float(np.clip(s, *self._SPINE_S_RANGE)) * w_m
+        return axis
+
+    #: Where a hand-placed spine may sit, and how wide it may be, × the model
+    #: page width (#278). x0 a little past either edge: a crop that cut the
+    #: gutter off puts the fold outside it.
+    _SPINE_X0_RANGE = (-0.25, 1.25)
+    _SPINE_S_RANGE = (0.02, 1.0)
+
+    @staticmethod
+    def _curl_frac(curl: dict, key: str):
+        """`curl[key]` as a finite float, or None (absent or unreadable)."""
+        try:
+            v = curl.get(key)
+            v = None if v is None else float(v)
+        except (TypeError, ValueError):
+            return None
+        return v if v is not None and np.isfinite(v) else None
 
     def _robust_cost(self, params, ctx) -> float | None:
         """Final reprojection cost of the fitted sheet, per keypoint (#248).

@@ -165,7 +165,7 @@ slider from).
 | SkewFinder | a rotation handle on the image and a slider, both on the same angle |
 | PageDetector | the ROI polygon — drag a vertex, double-click an edge to add one |
 | TrapezoidalCorrection | the column quad — drag a corner. **Four corners, no more**: a keystone is a projective map from exactly four points, so this polygon refuses insertion. When the step fell back and found no quad, the corners are seeded from the frame — that is precisely the page a user wants to draw one on |
-| PageDewarper | sliders for **arch**, **tilt** and the spine γ, a **Binding** selector, **Find a better fit**, plus **Force dewarp**. The grid and the output preview the real result live |
+| PageDewarper | sliders for **arch**, **tilt** and the spine γ, the **spine handle** on the image, a **Binding** selector, **Find a better fit**, plus **Force dewarp**. The grid and the output preview the real result live |
 
 **Arch and tilt are not the fitted parameters.** The solver fits α and β, the
 sheet's slopes at its two fixed points: model x = 0 (the left edge) and
@@ -252,6 +252,16 @@ disabled and says why, and **Binding** (auto / left edge / right edge) sets the
 side for the page (`manual_overrides.binding_side`). The note beside it shows
 what auto found. Setting a side changes the automatic fit too (spine weights,
 curl seeds, γ grid), exactly as the step's `binding_side` option would (#272).
+
+**The spine handle (#278).** Two dashed yellow page lines on the source: the
+fold (where γ lifts the sheet) and, inside it, the line one decay length away
+(how wide the fold is). Drag a knob sideways to move a line; the live result
+follows as for a slider, and the release stores the curl's `x0` or `s`
+(fractions of the model page width, see processors.md). The lines are page
+lines of the current fit, so they bend with the sheet. They appear when γ has
+somewhere to go — a binding side, or an `x0` already placed — and a placed
+`x0` enables γ on a single page without a Binding choice. A slider move
+keeps the placed spine; a "Find a better fit" pick, a plain curl, drops it.
 
 **Tune the keystone first.** A stored curl is frozen, but the pose is
 re-fitted around it on every run, from the dewarp's input. A quad edit (or a

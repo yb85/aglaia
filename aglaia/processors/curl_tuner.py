@@ -88,7 +88,8 @@ class CurlTuner:
         self._small: dict[float, np.ndarray] = {}
 
     def solve(self, curl: dict) -> CurlFit:
-        """The rerun's frozen-curl fit for `curl` = {alpha, beta, gamma}."""
+        """The rerun's frozen-curl fit for `curl` = {alpha, beta, gamma}, and
+        the spine's optional `x0` / `s` (#278)."""
         from aglaia.processors.PageDewarper import SuppressOutput
 
         pdw, ctx = self.pdw, self.ctx
@@ -97,6 +98,9 @@ class CurlTuner:
                 for k in ("alpha", "beta", "gamma")}
         if asked.get("cubic_w"):
             curl["cubic_w"] = asked["cubic_w"]   # which cubic (#259)
+        for k in ("x0", "s"):                    # the spine handle (#278)
+            if asked.get(k) is not None:
+                curl[k] = float(asked[k])
         # Pose the problem as a rerun with this curl would — priors, cubic,
         # anchors — then run its solve, sizing and stamp.
         pdw._set_manual_curl(ctx, dict(curl))
