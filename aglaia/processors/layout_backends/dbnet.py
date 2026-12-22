@@ -158,6 +158,22 @@ class DbnetBackend(LayoutBackend):
         self.min_area_px = float(min_area_px)
         # Probe for a GPU backend (CUDA-built OpenCV).
         self.uses_gpu = _try_enable_gpu(self.net)
+        self._model_path = path
+        self._net_lo = None
+
+    def _second_net(self):
+        """The net of the AUTO_MIN_SIDE pass: a second instance, loaded on
+        first use. cv2.dnn reallocates a net on every change of input
+        shape, so one net alternating between the two sizes paid that on
+        both passes of every frame (the 960 pass cost ~3x its own run
+        time); two nets keep one shape each."""
+        if getattr(self, "_net_lo", None) is None:
+            try:
+                self._net_lo = cv2.dnn.readNetFromONNX(str(self._model_path))
+                _try_enable_gpu(self._net_lo)
+            except cv2.error:
+                self._net_lo = self.net
+        return self._net_lo
 
     def input_side(self, H: int, W: int) -> int:
         """Long side of the network input for an H×W image: `target_size`,
@@ -185,11 +201,14 @@ class DbnetBackend(LayoutBackend):
         if side > AUTO_MIN_SIDE:
             def touches(a, b):
                 return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
-            out += [b for b in self._detect_at(img_rgb, AUTO_MIN_SIDE)
+            out += [b for b in self._detect_at(img_rgb, AUTO_MIN_SIDE,
+                                               net=self._second_net())
                     if not any(touches(b, o) for o in out)]
         return out
 
-    def _detect_at(self, img_rgb: np.ndarray, side: int) -> List[BBox]:
+    def _detect_at(self, img_rgb: np.ndarray, side: int,
+                   net=None) -> List[BBox]:
+        net = self.net if net is None else net
         H, W = img_rgb.shape[:2]
         scale = side / max(H, W)
         newH = _round32(int(H * scale))
@@ -201,8 +220,8 @@ class DbnetBackend(LayoutBackend):
 
         resized = cv2.resize(img_rgb, (newW, newH), interpolation=cv2.INTER_LINEAR)
         blob = _normalize(resized)
-        self.net.setInput(blob)
-        pred = self.net.forward()  # (1, 1, newH, newW) typically
+        net.setInput(blob)
+        pred = net.forward()  # (1, 1, newH, newW) typically
         prob = pred[0, 0] if pred.ndim == 4 else pred[0]
 
         binary = (prob > self.bin_thr).astype(np.uint8) * 255
