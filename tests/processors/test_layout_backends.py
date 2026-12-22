@@ -243,8 +243,10 @@ def test_dbnet_high_resolution_pass_is_completed_at_960():
     hi = [(100, 100, 900, 130), (100, 140, 900, 170)]
     lo = [(98, 98, 902, 132),            # same line, coarser
           (480, 20, 520, 40)]            # the folio only 960 sees
-    b._detect_at = lambda img, side: list(hi if side > 960 else lo)
+    b._detect_at = lambda img, side: [(x, (side, 1)) for x in
+                                      (hi if side > 960 else lo)]
     img = np.zeros((1080, 1920, 3), np.uint8)
     assert b.detect(img) == hi + [(480, 20, 520, 40)]
+    assert b.kernel_sizes == [(1920, 1)] * 2 + [(960, 1)]   # index-aligned
     b.target_size = 960
     assert b.detect(img) == lo

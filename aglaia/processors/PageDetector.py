@@ -352,6 +352,54 @@ def tall_lines(boxes, *, ratio=TALL_BOX_RATIO):
             and (b[2] - b[0]) >= 2 * (b[3] - b[1])]
 
 
+def unclip_distance(size, ratio):
+    """PaddleOCR's unclip offset for a text kernel of `size` = (length,
+    thickness): D = A · ratio / L, with A and L the area and perimeter of the
+    kernel rect (DBnet is trained on kernels shrunk by D' = A (1 − 0.4²) / L,
+    which ratio = 1.5 undoes)."""
+    w, h = size
+    if w <= 0 or h <= 0:
+        return 0.0
+    return w * h * ratio / (2.0 * (w + h))
+
+
+def unclip_kernels(boxes, *, ratio, keep=0.0, sizes=None, frame_wh=None):
+    """The ink extent of each box: `boxes` with their text kernels unclipped,
+    for a margin of `max(keep, D)` once the caller pads them by `keep`.
+
+    A DBnet box is the network's shrunk text kernel, not the ink: it falls
+    short of the glyphs by D, which grows with their height. The constant
+    hull pad (`keep`, 2 mm) covers that for body text, not for a title,
+    which lost its first and last letters. So each box grows by `D - keep`
+    when that is positive: in practice the titles, display lines and large
+    print only — body text, whose D is under 2 mm, is untouched, and so are
+    the fingers next to it. (Unclipping every box ON TOP of the pad grew the
+    ROI by ~5 % and took them in.)
+
+    D is computed on the kernel's rotated rect, `sizes[i]` = (length,
+    thickness), when the backend reports it, else on the box itself. A body
+    line slanted by the page curl has a tall axis-aligned box but a body-thick
+    kernel; its box would overstate D.
+
+    Only after grouping: the caller keeps the raw boxes for `xy_cut`, since
+    widened boxes bridged narrow gutters and fused two pages. `ratio` 0 (a
+    backend whose boxes already cover the ink) returns the boxes unchanged."""
+    if ratio <= 0.0:
+        return list(boxes)
+    if sizes is None or len(sizes) != len(boxes):
+        sizes = [(b[2] - b[0], b[3] - b[1]) for b in boxes]
+    w_max, h_max = frame_wh if frame_wh else (None, None)
+    out = []
+    for b, sz in zip(boxes, sizes):
+        d = int(round(unclip_distance(sz, ratio) - keep))
+        if d > 0:
+            b = (max(0, b[0] - d), max(0, b[1] - d),
+                 b[2] + d if w_max is None else min(w_max, b[2] + d),
+                 b[3] + d if h_max is None else min(h_max, b[3] + d))
+        out.append(b)
+    return out
+
+
 def tighten_x(inner, *, rect_x, gap_frac=0.10,
               spine_side=None, gutter_x=None):
     """Horizontal bounds of one page: `(tight_x1, tight_x2)`.
@@ -864,6 +912,13 @@ class PageDetector(AbstractImageProcessor):
 
         # Detect
         boxes = self.detector.detect(img_proc)
+        # Kernel (length, thickness) per box, from a backend that reports
+        # them (DBnet); in full-resolution pixels like the boxes.
+        kernel_sizes = getattr(self.detector, "kernel_sizes", None)
+        if kernel_sizes is not None and len(kernel_sizes) == len(boxes or []):
+            kernel_sizes = [(ln / scale, th / scale) for ln, th in kernel_sizes]
+        else:
+            kernel_sizes = None
         
         # Scale back if needed
         if scale != 1.0 and boxes:
@@ -877,6 +932,16 @@ class PageDetector(AbstractImageProcessor):
                     int(by2 * inv_scale)
                 ))
             boxes = scaled_boxes
+
+        # The ink extent of each box, for the page bounds, the band and the
+        # hull: DBnet's kernels unclipped (`unclip_kernels`). Grouping and the
+        # contrast test keep the raw `boxes`. Index-aligned with `boxes`.
+        roi_pad = int((self.roi_margin_mm / 25.4) * dpi)
+        hull_pad = min(float(roi_pad), (self.HULL_PAD_MM / 25.4) * dpi)
+        ink_boxes = unclip_kernels(
+            boxes or [],
+            ratio=float(getattr(self.detector, "unclip_ratio", 0.0) or 0.0),
+            keep=hull_pad, sizes=kernel_sizes, frame_wh=(w_orig, h_orig))
 
         if self.debug_enabled():
             vis = to_rgb(img_cv).copy() if img_cv.ndim == 2 else img_cv.copy()
@@ -1072,11 +1137,15 @@ class PageDetector(AbstractImageProcessor):
             hand_poly = (manual_layouts[idx]
                          if manual_layouts is not None
                          and idx < len(manual_layouts) else None)
-            inner = [b for b in boxes
+            inner = [b for b in ink_boxes
                      if lx1 <= (b[0] + b[2]) / 2 <= lx2
                      and ly1 <= (b[1] + b[3]) / 2 <= ly2]
+            # The page rect bounds the raw boxes; an unclipped title may
+            # reach past it, and the crease clamp must not cut it back.
+            ink_x = (min([lx1] + [b[0] for b in inner]),
+                     max([lx2] + [b[2] for b in inner]))
             tight_lx1, tight_lx2 = tighten_x(
-                inner, rect_x=(lx1, lx2),
+                inner, rect_x=ink_x,
                 spine_side=spine_side, gutter_x=spread_gutter)
             # Extend the vertical extent to include a running head above / a
             # page number below the merged body rect: boxes inside the page's
@@ -1085,7 +1154,7 @@ class PageDetector(AbstractImageProcessor):
             tight_ly1, tight_ly2 = ly1, ly2
             band_y1 = max(0, ly1 - margin_px)
             band_y2 = min(h_orig, ly2 + margin_px)
-            xcol = [b for b in boxes
+            xcol = [b for b in ink_boxes
                     if lx1 <= (b[0] + b[2]) / 2 <= lx2
                     and band_y1 <= (b[1] + b[3]) / 2 <= band_y2]
             if xcol:
@@ -1097,7 +1166,6 @@ class PageDetector(AbstractImageProcessor):
             # on the EXTENDED ROI, so the ROI is never clamped by the crop:
             # roi_margin_mm directly sets the kept page margin at ANY value,
             # independent of margin_mm.
-            roi_pad = int((self.roi_margin_mm / 25.4) * dpi)
             roi_lx1 = max(0, tight_lx1 - roi_pad)
             roi_ly1 = max(0, tight_ly1 - roi_pad)
             roi_lx2 = min(w_orig, tight_lx2 + roi_pad)
@@ -1128,10 +1196,9 @@ class PageDetector(AbstractImageProcessor):
                              for x, y in hand_poly]
             elif self.roi_hull:
                 hull = self._hull_roi(
-                    boxes,
+                    ink_boxes,
                     rect=(tight_lx1, tight_ly1, tight_lx2, tight_ly2),
-                    pad=min(float(roi_pad),
-                            (self.HULL_PAD_MM / 25.4) * dpi),
+                    pad=hull_pad,
                     crop=(fx1, fy1, fx2, fy2),
                     clamp_to=(roi_x1, roi_y1, roi_x2, roi_y2),
                 )

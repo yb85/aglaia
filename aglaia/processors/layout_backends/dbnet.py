@@ -139,11 +139,18 @@ class DbnetBackend(LayoutBackend):
 
     Output of the network is a probability map. We threshold, find contours,
     fit minAreaRects and return axis-aligned bboxes scaled back to original
-    image coordinates. Unclip (PaddleOCR's Vatti polygon dilation) is omitted
-    — `PageDetector.margin_mm` already pads the merged-column crop.
+    image coordinates. The boxes are the network's shrunk text KERNELS: no
+    unclip (PaddleOCR's Vatti polygon dilation) here, since widened boxes
+    bridge narrow gutters before page grouping. PageDetector unclips them
+    after grouping, with `unclip_ratio` (`unclip_kernels`).
     """
 
     name = "dbnet"
+    unclip_ratio = 1.5
+    # After each detect(): (length, thickness) of each returned box's kernel
+    # rotated rect, index-aligned. The thickness is the text's, whatever the
+    # slant: the axis-aligned height of a line bent by the page curl is not.
+    kernel_sizes: List[tuple] = []
 
     def __init__(self, target_size: int = 0, bin_thr: float = 0.3,
                  box_thr: float = 0.5, min_area_px: float = 16.0):
@@ -177,19 +184,25 @@ class DbnetBackend(LayoutBackend):
         ~1e-9 at 1600 px against 1.0 at 960 (10 pages in 306 lost one that
         way). So the 960 pass runs too, at a quarter of the pixels, and adds
         each box of its own that touches none of the high-resolution boxes."""
+        self.kernel_sizes = []
         if self.net is None or img_rgb is None or img_rgb.size == 0:
             return []
         H, W = img_rgb.shape[:2]
         side = self.input_side(H, W)
-        out = self._detect_at(img_rgb, side)
+        found = self._detect_at(img_rgb, side)
         if side > AUTO_MIN_SIDE:
             def touches(a, b):
                 return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
-            out += [b for b in self._detect_at(img_rgb, AUTO_MIN_SIDE)
-                    if not any(touches(b, o) for o in out)]
-        return out
+            hi = [b for b, _ in found]
+            found += [(b, k) for b, k in self._detect_at(img_rgb, AUTO_MIN_SIDE)
+                      if not any(touches(b, o) for o in hi)]
+        self.kernel_sizes = [k for _, k in found]
+        return [b for b, _ in found]
 
-    def _detect_at(self, img_rgb: np.ndarray, side: int) -> List[BBox]:
+    def _detect_at(self, img_rgb: np.ndarray, side: int):
+        """[(bbox, (length, thickness))] at one input size: the axis-aligned
+        box, and the sides of the kernel's rotated rect (`kernel_sizes`), in
+        `img_rgb` pixels."""
         H, W = img_rgb.shape[:2]
         scale = side / max(H, W)
         newH = _round32(int(H * scale))
@@ -208,7 +221,7 @@ class DbnetBackend(LayoutBackend):
         binary = (prob > self.bin_thr).astype(np.uint8) * 255
         contours, _ = cv2.findContours(binary, cv2.RETR_LIST,
                                        cv2.CHAIN_APPROX_SIMPLE)
-        out: List[BBox] = []
+        out = []
         for c in contours:
             if len(c) < 3:
                 continue
@@ -235,5 +248,7 @@ class DbnetBackend(LayoutBackend):
             y1 = int(min(H, box[:, 1].max()))
             if x1 - x0 < 4 or y1 - y0 < 4:
                 continue
-            out.append((x0, y0, x1, y1))
+            k = 0.5 * (rW + rH)
+            out.append(((x0, y0, x1, y1),
+                        (max(rect[1]) * k, min(rect[1]) * k)))
         return out
