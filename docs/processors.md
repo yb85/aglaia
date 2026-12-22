@@ -625,6 +625,27 @@ pinhole, so these options are forced off on those backends:
   and 17/20 pages give the exact cold-start output, the rest move by < 1 % of
   the objective (G2 α −0.561 → −0.624, the value of the stored warm run);
   dewarp time +1 LM solve (in-process p50 359 → 376 ms, ≈ +5 %).
+- **Grid multi-start (#275, `multistart_grid`, default on).** The two seeds
+  leave some pages in a basin whose objective is 15–30× a point the manual
+  sliders reach (D12; a second page of the same book). After them, the sheet
+  is solved with the curl **frozen** at each (α, β) of the candidate
+  gallery's grid (`CurlTuner.CANDIDATE_SLOPES`², {−0.1, 0, 0.1}², pose
+  re-fitted, ≤ 15 LM iterations each — a screen), the cheapest frozen fit is
+  released (one free solve), and it replaces the seeds' fit only if it
+  **halves** the objective and the page it implies stays within 0.5–2× the
+  keystone's rough page on each side with its **aspect** within 1.25× — the
+  output aspect, since the remap height is pinned to the rough page. The
+  factor 2 is what keeps good pages as they are: the objective is flat along
+  the x-scale, so grid starts end at the seeds' cost with another page width
+  (G1: up to 1.9× wider). The spine search then starts from the winning
+  start, as for a seed. Weak pages skip it; a hand-set curl never runs it.
+
+  *Measured (Dec 2026).* D12 objective 1.08e-2 → 3.65e-4 (keypoint
+  straightness rms 0.335 → 0.048 mm), the second stuck page 8.18e-3 →
+  4.63e-4 (0.250 → 0.053 mm), output aspect within 0.3 % / 2 %. G1–G6:
+  bit-identical. Over 400 distinct pages of eight books (every 3rd page of two, every 25th of six), re-solved in-process: only those
+  two change. Solve p50 +~50 ms; geometry harness dewarp p50 340 → ~430 ms (noisy box),
+  synthetic scores and replay stamps identical.
 
 `binding_side: auto` reads the `page_side` meta the PageDetector stamps on
 two-page spreads; single-page scans need it set explicitly or the spine
@@ -941,6 +962,7 @@ options:
   spine_gamma_max: 0.1          #   refuse a larger fitted |γ|
   spine_gamma_scale: 0.15       # LM: spine-curl decay length, fraction of page width
   binding_side: auto            # LM spine features: auto | left | right
+  multistart_grid: true         # LM: frozen-curl grid starts, kept if 2× better (#275)
   bound_extrapolation: true     # tangent continuation outside the lines' x-range (#252)
   margin_weight: 0.0            # LM: justified-margin constraints (#254); 64 = measured
   margin_tol_char: 0.6          #   line end within this × char height of the margin

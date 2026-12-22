@@ -540,6 +540,12 @@ class DewarpOption(AbstractProcessorOption):
     # along its tangent beyond (C1 at the boundary, a plane outside). Stamped
     # into replay_params as `x_support`; stamps without it replay unbounded.
     bound_extrapolation: bool = True
+    # Grid multi-start (#275, LM only). The two curl seeds of #250 leave some
+    # pages in a basin whose objective is 15-30x a reachable point (D12). On:
+    # the sheet is also solved FROZEN at the candidate gallery's (α, β) grid,
+    # the cheapest of those released, and that fit kept only if it at least
+    # halves the objective and the page keeps its aspect.
+    multistart_grid: bool = True
     # Margin added on each side of the spans' x-range before the tangent
     # continuation starts, as a fraction of the page width.
     support_margin: float = 0.0
@@ -798,6 +804,12 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                                   "the lines is squeezed or moved by "
                                   "curvature extrapolated from the cubic.",
                                   advanced=True),
+        "multistart_grid": _b(True,
+                              "LM only: also start the fit from a grid of "
+                              "frozen curls and keep that fit if it halves "
+                              "the objective without changing the page's "
+                              "aspect — escapes the poor optimum some "
+                              "curled pages stick in.", advanced=True),
         "support_margin": _f(0.0, 0.0, 0.5, 0.01,
                              "Bounded extrapolation: margin added on each "
                              "side of the lines' x-range before the tangent "
@@ -1229,6 +1241,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             float(getattr(options, "slope_emphasis", 1.0) or 0.0), 0.0)
         self.bound_extrapolation = bool(
             getattr(options, "bound_extrapolation", True))
+        self.multistart_grid = bool(getattr(options, "multistart_grid", True))
         self.support_margin = max(
             float(getattr(options, "support_margin", 0.0) or 0.0), 0.0)
         self.binding_side = str(getattr(options, "binding_side", "auto")
@@ -2235,6 +2248,9 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             fit = _fit(None, seed)
             if best is None or fit.fun < best.fun:
                 best, x_seed = fit, seed
+        if not weak and self.multistart_grid:
+            best, x_seed = self._grid_start(ctx, best, x_seed,
+                                            _objective, _minimize)
         # No spine term on a weak page (#248): with a few short lines any γ
         # that lowers the robust cost by ε wins, and lands on the grid
         # edge (D09, D10).
@@ -2265,6 +2281,77 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                   + (f" cx,cy=({best.x[8]:+.4f}, {best.x[9]:+.4f})"
                      if ctx.n_cam > 8 else ""), flush=True)
         return best.x.astype(np.float32)
+
+    #: A grid start (#275) must divide the objective by this to replace the
+    #: seeds' fit. On a good page the objective is flat along the x-scale
+    #: (review W0'): starts from the grid end at the same cost with another
+    #: page width (G1: 1.05 → 1.92 × the rough page), so a tie must keep the
+    #: seeds' answer. The stuck pages it is for gain 15-30x.
+    _GRID_GAIN = 2.0
+    #: Page-size sanity of a grid fit, against the keystone's rough page:
+    #: each side within this factor, and its aspect (= the output's, the
+    #: remap height being pinned to the rough page) within `_GRID_ASPECT`.
+    _GRID_DIMS = (0.5, 2.0)
+    _GRID_ASPECT = 1.25
+    _GRID_ITERATIONS = 15
+
+    def _grid_start(self, ctx, best, x_seed, objective, minimize):
+        """Escape a poor optimum with the candidate gallery's seeds (#275).
+
+        The sheet is solved with the curl FROZEN at each (α, β) of
+        `CurlTuner.CANDIDATE_SLOPES`² — the pose re-fitted around it, as a
+        hand-set curl is — and the cheapest of those is released (one free
+        solve). Its fit replaces `best` only if it divides the objective by
+        `_GRID_GAIN` and the page it implies keeps a sane size and aspect
+        (`_grid_dims_ok`): the objective does not see the x-scale, so a
+        cheaper fit can still be a stretched page. Returns (fit, its start)
+        — the start is where the spine search then begins, as for a seed.
+        D12: 1.08e-2 → 3.7e-4. Cost: nine frozen solves (capped at
+        `_GRID_ITERATIONS` — a screen, not a fit),
+        plus one free solve on a page where a frozen fit already beats the
+        seeds (most good pages: none does)."""
+        from aglaia.processors.curl_tuner import CurlTuner
+        frozen = None
+        for a in CurlTuner.CANDIDATE_SLOPES:
+            for b in CurlTuner.CANDIDATE_SLOPES:
+                x0 = np.asarray(ctx.params, dtype=np.float64).copy()
+                x0[6], x0[7] = a, b
+                fit = minimize(objective(None), x0, freeze_curl=True,
+                               max_iterations=self._GRID_ITERATIONS)
+                if np.isfinite(fit.fun) and (frozen is None
+                                             or fit.fun < frozen.fun):
+                    frozen = fit
+        if frozen is None or not frozen.fun < best.fun:
+            return best, x_seed
+        fit = minimize(objective(None), frozen.x)
+        if not (np.isfinite(fit.fun) and fit.fun * self._GRID_GAIN < best.fun
+                and self._grid_dims_ok(ctx, fit.x)):
+            return best, x_seed
+        print(f"[PageDewarper] grid start ({frozen.x[6]:+.2f}, "
+              f"{frozen.x[7]:+.2f}): obj {best.fun:.4g} → {fit.fun:.4g}.",
+              flush=True)
+        return fit, frozen.x
+
+    def _grid_dims_ok(self, ctx, params) -> bool:
+        """The page a grid fit implies (plain cubic) is within
+        `_GRID_DIMS` of the rough page on each side, and its aspect within
+        `_GRID_ASPECT` of the rough page's."""
+        from aglaia.processors import sheet_models
+        p = np.asarray(params, dtype=np.float32)
+        try:
+            with SuppressOutput():
+                pw, ph = (float(v) for v in sheet_models.get_page_dims_model(
+                    ctx.corners, ctx.rough_dims, p, focal_length=ctx.focal,
+                    n_cam=ctx.n_cam, spine=None,
+                    x_support=self._x_support(p, ctx), **ctx.shape_kw))
+        except Exception:  # noqa: BLE001 — an unsizable page is not sane
+            return False
+        rw, rh = (float(v) for v in ctx.rough_dims)
+        lo, hi = self._GRID_DIMS
+        if not (pw > 0 and ph > 0 and lo < pw / rw < hi and lo < ph / rh < hi):
+            return False
+        aspect = (pw / ph) / (rw / rh)
+        return 1.0 / self._GRID_ASPECT < aspect < self._GRID_ASPECT
 
     #: Narrowest spine decay a free fit may keep, × page width (#256). The
     #: corpus sample fitted micro-folds of s ≈ 0.005 with γ ≈ 0.003 — a
