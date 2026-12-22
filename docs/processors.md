@@ -596,6 +596,48 @@ Set `slope_emphasis: 0` to recover the exact pre-#70 arc-length geometry.
 Projects stamped before this option carry no key and replay at 0 regardless of
 the current default — they render exactly as they were fitted.
 
+### Sparse pages: priors scaled to the evidence (#248)
+
+`min_spans` (3) lets a handful of short lines fit an 8-plus-DOF camera and
+sheet, and nothing in the objective scales with how much text there is: the γ
+grid and `slope_emphasis` add freedom regardless, `cubic_cost` is 0, and only
+pitch is regularised (`shear_cost`) — **yaw and roll are free**. On a short
+index page or a title page the fit runs away: glyphs magnified ~2×, a column
+squeezed to ~60 %, a title arched, all at a remap the OOB gate passes. Yaw, not
+curl alone, drives it: a prototype with curl priors only still squeezed D10.
+
+A page is **weak** when it has fewer than `weak_min_spans` (10) spans, or when
+its mean span width is below `weak_min_cover` (0.45) of the keypoint x-range
+(two short index columns, a centred title block). A weak page gets:
+
+- no γ grid (one solve instead of seven), and `slope_emphasis` 0 for its remap
+  (stamped as such, so replay rebuilds the same grid);
+- `cubic_cost` = `weak_cubic_cost` (2e-3);
+- an L2 prior `weak_pose_cost` (40) on yaw² + roll² — the weight `shear_cost`
+  already puts on pitch;
+- below `flat_below_spans` (6) spans, the curl frozen at 0: pose and page dims
+  are fitted around a flat sheet. That curl is not a measurement, so it is not
+  recorded in the warm-start ring.
+
+A hand-set curl (`manual_overrides.curl`) is never weak. Set
+`weak_min_spans: 0` and `weak_min_cover: 0` to turn the rule off.
+
+**Backends.** The weak flag and the slope-emphasis switch apply on every
+backend; the priors and the flat fit live in the LM objective, so they apply
+only when the backend is `lm` — which is what `auto` resolves to. On `mlx`,
+`jax` and `powell` a weak page is flagged but fitted as before.
+
+Measured on the review's page set (production trap → dewarp, rule off → on),
+p98/p2 ratio of the remap's local horizontal scale (≈ 1.0–1.3 on a healthy
+page): D09 2.65 → 1.20, D10 1.43 → 1.00, D11 1.63 → 1.00, D01 1.62 → 1.15,
+D02 1.88 → 1.04. G1–G6 are not weak (15–44 spans) and fit bit-for-bit as
+before.
+
+Every fitted page records its evidence in the meta, for review flags:
+`dewarp_n_spans`, `dewarp_weak`, and `dewarp_cost` — the final robust
+reprojection cost per keypoint, priors excluded (evaluated with the LM
+objective whatever the backend).
+
 ### Failure ladder
 
 A fit is judged by the `max_oob` gate on its remap, not by its objective — the
@@ -686,6 +728,11 @@ options:
   focal_length: 1.3             # Overridden by camera calibration if loaded
   processing_dpi: 150.0         # Span analysis downscale
   min_spans: 3
+  weak_min_spans: 10            # fewer spans → weak page (priors below)
+  weak_min_cover: 0.45          # mean span width / x-range below → weak page
+  weak_cubic_cost: 0.002        # LM: curl prior on a weak page
+  weak_pose_cost: 40.0          # LM: yaw²+roll² prior on a weak page
+  flat_below_spans: 6           # LM: fewer spans → flat sheet (curl frozen)
   min_span_width_ratio: 0.5     # drop partial-width spans (footers, page numbers)
   kernel_char_mult: 2.0
   thickness_char_mult: 3.0

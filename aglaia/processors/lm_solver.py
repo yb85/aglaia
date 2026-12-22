@@ -133,9 +133,15 @@ class Objective:
     def __init__(self, span_counts, dstpoints, *, focal: float,
                  shear_cost: float = 0.0, cubic_cost: float = 0.0,
                  huber_delta: float = 0.0, weights=None,
-                 spine: SpineCurl | None = None, n_cam: int = 8):
+                 spine: SpineCurl | None = None, n_cam: int = 8,
+                 yaw_roll_cost: float = 0.0):
         self.focal = float(focal)
         self.shear_cost = float(shear_cost)
+        # L2 prior on rvec[1]² + rvec[2]² (yaw, roll) — the companion of
+        # `shear_cost`, which pins only rvec[0] (pitch). 0 on a normal page;
+        # PageDewarper sets it on a weak page (#248), where a few short lines
+        # leave yaw free to trade against curl and the fit squeezes a column.
+        self.yaw_roll_cost = float(yaw_roll_cost)
         self.cubic_cost = float(cubic_cost)
         self.huber_delta = float(huber_delta)
         self.spine = spine
@@ -214,6 +220,8 @@ class Objective:
         p = np.asarray(pvec, dtype=np.float64)
         if self.shear_cost > 0.0:
             err += self.shear_cost * float(p[0]) ** 2
+        if self.yaw_roll_cost > 0.0:
+            err += self.yaw_roll_cost * (float(p[1]) ** 2 + float(p[2]) ** 2)
         if self.cubic_cost > 0.0:
             err += self.cubic_cost * (float(p[6]) ** 2 + float(p[7]) ** 2)
         return err
@@ -364,6 +372,10 @@ def minimize(objective: Objective, x0, *, max_iterations: int = 60,
           # shear penalty: E += λs·p₀² → U₀₀ += λs, g₀ += λs·p₀
           U[0, 0] += objective.shear_cost
           gg[0] += objective.shear_cost * float(p[0])
+          # yaw/roll prior, same form on rvec[1], rvec[2]
+          for c in (1, 2):
+              U[c, c] += objective.yaw_roll_cost
+              gg[c] += objective.yaw_roll_cost * float(p[c])
           if objective.cubic_cost > 0.0 and not freeze_curl:
               # L2 on the RAW slopes — the clamp does not gate this penalty
               # (it is what pulls a railed coefficient back inside).
