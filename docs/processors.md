@@ -845,6 +845,16 @@ carries the mesh only when it is applied, so a refused page stamps exactly
 what it stamped before, and a stamp without the key (every pre-#276 one)
 replays unchanged. `dewarp_grid_lattice` adds the same D to the overlay grid.
 
+The page's `manual_overrides.residual` (#277, the debug view's **Straighten
+remaining bends** box and drag-to-pin — [gui.md](gui.md)) replaces the gate:
+`on: false` never applies the mesh, `on: true` always does (over a hand-set
+curl too), with an optional `lam` and `pins`. A pin `[u, v_from, v_to]`
+(output px of the mesh-free dewarp) becomes a target D(x(u), Y(v_to)) =
+Y(v_from) − Y(v_to) of weight 200 (a keypoint weighs 1), exempt from the
+Huber down-weighting; pins drawn on an output of another size are dropped
+(`manual_dropped`). The node records `manual: residual`; the mesh is stamped
+and replayed like an automatic one.
+
 Measured on the Dec 2026 review set (in-process re-runs, forced), held-out
 RMS in mm: D12 0.335 → 0.114 (applied, max shift 2.7 mm), a second curled
 page of the same book 0.250 → 0.064, G2 0.062 → 0.037 and G3 0.118 → 0.055

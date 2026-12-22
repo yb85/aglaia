@@ -51,6 +51,8 @@ _PREVIEW_LINE = QColor(255, 90, 200)
 #: composite underneath already tints each crop from its own list.
 _LAYOUT_LINES = (QColor(60, 220, 60), QColor(80, 190, 255),
                  QColor(255, 190, 60), QColor(240, 120, 220))
+#: Pins of the residual mesh (#277), drawn on the output picture.
+_PIN_LINE = QColor(255, 120, 40)
 _BADGE_BG = QColor(20, 20, 24, 150)
 _BADGE_FG = QColor(255, 255, 255, 230)
 #: Radius of the barycentre trash badge and the top-right add badge, in view
@@ -82,6 +84,9 @@ class EditCanvas(ZoomCanvas):
     #: ``("add", None)``. Separate from `edited` because the host answers it
     #: by rewriting the whole set, not by moving a point (#118).
     layout_action = Signal(str, object)
+    #: A drag on the dewarp OUTPUT picture (#277): (u, v_from, v_to) in
+    #: output pixels — the point grabbed at row v_from belongs on row v_to.
+    pin_dragged = Signal(float, float, float)
 
     def __init__(self, parent: Optional[QWidget] = None, **kw):
         super().__init__(parent, **kw)
@@ -116,6 +121,13 @@ class EditCanvas(ZoomCanvas):
         self._layouts: list = []
         self._layout_labels: list = []
         self._drag_layout: Optional[int] = None
+        # Drag-to-pin on the dewarp output (#277): the output picture's
+        # rectangle in the composite ([x, y, w, h], full-resolution composite
+        # px — its pixels ARE output pixels), the stored pins' targets
+        # [[u, v], …] to draw, and the drag in progress (u, v_from, v_now).
+        self._pin_rect: Optional[list] = None
+        self._pins: list = []
+        self._pin_drag: Optional[list] = None
 
     # ── public API ────────────────────────────────────────────────
     def set_editable(self, *, polygon=None, rotation_deg=None,
@@ -256,6 +268,36 @@ class EditCanvas(ZoomCanvas):
                                else (image, [float(v) for v in rect]))
         self.update()
 
+    def set_pin_area(self, rect=None, pins=None) -> None:
+        """Accept pin drags over the output picture `rect` = ``[x, y, w,
+        h]`` (composite px), drawing `pins` = ``[[u, v], …]`` (output px) —
+        or turn it off with None."""
+        self._pin_rect = [float(v) for v in rect] if rect else None
+        self._pins = [[float(u), float(v)] for u, v in (pins or [])]
+        self._pin_drag = None
+        self.update()
+
+    def _view_to_output(self, pos) -> Optional[tuple[float, float]]:
+        """A view position → output px, or None off the output picture (or
+        while a live preview covers it: that picture is not the output)."""
+        if (self._pin_rect is None or self._pix is None
+                or self._preview_image is not None):
+            return None
+        fit = self._fit_rect()
+        if fit.isEmpty():
+            return None
+        sc = self._scale or 1.0
+        cx = (pos.x() - fit.x()) * self._pix.width() / fit.width() / sc
+        cy = (pos.y() - fit.y()) * self._pix.height() / fit.height() / sc
+        x, y, w, h = self._pin_rect
+        if not (x <= cx < x + w and y <= cy < y + h):
+            return None
+        return cx - x, cy - y
+
+    def _output_to_view(self, u: float, v: float) -> QPointF:
+        x, y, _w, _h = self._pin_rect
+        return self._composite_to_view(x + u, y + v)
+
     def _composite_to_view(self, x: float, y: float) -> QPointF:
         fit = self._fit_rect()
         return QPointF(fit.x() + x * self._scale * fit.width() / self._pix.width(),
@@ -275,7 +317,8 @@ class EditCanvas(ZoomCanvas):
         p.drawRect(box)
 
     def is_editing(self) -> bool:
-        return self._drag_vertex is not None or self._drag_rot
+        return (self._drag_vertex is not None or self._drag_rot
+                or self._pin_drag is not None)
 
     def _frame(self) -> tuple[int, int]:
         """Size of the STAGE frame the geometry lives in. Falls back to the
@@ -346,11 +389,21 @@ class EditCanvas(ZoomCanvas):
                     _, self._drag_vertex = near
                     self.update()
                     return
+            out = self._view_to_output(pos)
+            if out is not None:
+                self._pin_drag = [out[0], out[1], out[1]]
+                return
         # Not on a handle — let the base class do its pin/unpin PiP thing.
         super().mousePressEvent(ev)
 
     def mouseMoveEvent(self, ev: QMouseEvent) -> None:  # noqa: N802
         pos = ev.position().toPoint() if hasattr(ev, "position") else ev.pos()
+        if self._pin_drag is not None:
+            out = self._view_to_output(pos)
+            if out is not None:
+                self._pin_drag[2] = out[1]      # y only: the mesh is y-only
+                self.update()
+            return
         if self._drag_rot:
             src = self._to_src(pos)
             if src is not None and self._pix is not None:
@@ -388,6 +441,13 @@ class EditCanvas(ZoomCanvas):
         super().mouseMoveEvent(ev)
 
     def mouseReleaseEvent(self, ev: QMouseEvent) -> None:  # noqa: N802
+        if self._pin_drag is not None:
+            u, v0, v1 = self._pin_drag
+            self._pin_drag = None
+            self.update()
+            if abs(v1 - v0) >= 1.0:
+                self.pin_dragged.emit(u, v0, v1)
+            return
         if self._drag_rot or self._drag_vertex is not None:
             self._drag_rot = False
             self._drag_vertex = None
@@ -506,7 +566,8 @@ class EditCanvas(ZoomCanvas):
         super().paintEvent(ev)
         if self._pix is None or (self._poly is None and self._rot_deg is None
                                  and not self._preview and not self._layouts
-                                 and self._preview_image is None):
+                                 and self._preview_image is None
+                                 and not self._pins and self._pin_drag is None):
             return
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -546,6 +607,18 @@ class EditCanvas(ZoomCanvas):
                 p.setPen(QPen(_POLY_LINE, 2))
                 p.setBrush(c)
                 p.drawEllipse(self._to_view(x, y), 5, 5)
+        if self._pin_rect is not None and self._preview_image is None:
+            p.setPen(QPen(_PIN_LINE, 2))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            for u, v in self._pins:
+                c = self._output_to_view(u, v)
+                p.drawLine(c - QPointF(6, 0), c + QPointF(6, 0))
+                p.drawEllipse(c, 3, 3)
+            if self._pin_drag is not None:
+                u, v0, v1 = self._pin_drag
+                p.drawLine(self._output_to_view(u, v0),
+                           self._output_to_view(u, v1))
+                p.drawEllipse(self._output_to_view(u, v1), 4, 4)
         if self._rot_deg is not None:
             end = self._rot_end()
             if end is not None:

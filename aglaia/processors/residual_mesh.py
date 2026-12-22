@@ -62,8 +62,9 @@ class ResidualMesh:
 
         `n` knot intervals per axis (n + 3 basis functions), `lam` the
         roughness weight per data point (the "strength": larger = stiffer,
-        a smaller correction), `w` optional per-point weights (the pins of
-        #277 come in with a large one)."""
+        a smaller correction), `w` optional per-point weights. A point
+        weighted above 1 is a pin (#277): the user's target, exempt from the
+        robust down-weighting the keypoints get."""
         x = np.asarray(x, dtype=np.float64)
         Y = np.asarray(Y, dtype=np.float64)
         d = np.asarray(d, dtype=np.float64)
@@ -79,13 +80,17 @@ class ResidualMesh:
         P = (np.kron(Dx.T @ Dx, np.eye(mesh.nby))
              + np.kron(np.eye(mesh.nbx), Dy.T @ Dy) + 1e-6 * np.eye(nb))
         w = np.ones_like(d) if w is None else np.asarray(w, dtype=np.float64)
+        robust = w <= 1.0
+        n_data = max(int(robust.sum()), 1)
         # Huber scale from the data: 3 × the median |offset|.
-        delta = 3.0 * float(np.median(np.abs(d))) + 1e-9
+        delta = 3.0 * float(np.median(np.abs(d[robust]))
+                            if robust.any() else 0.0) + 1e-9
         c = np.zeros(nb)
         for _ in range(huber_iters):
             r = np.abs(d - A @ c)
-            W = w * np.minimum(1.0, delta / np.maximum(r, 1e-12))
-            M = A.T @ (A * W[:, None]) + lam * len(d) * P
+            W = w * np.where(robust,
+                             np.minimum(1.0, delta / np.maximum(r, 1e-12)), 1.0)
+            M = A.T @ (A * W[:, None]) + lam * n_data * P
             c = np.linalg.solve(M, A.T @ (W * d))
         mesh.c = c.reshape(mesh.nbx, mesh.nby)
         return mesh
@@ -233,3 +238,75 @@ def fit_residual(x, y, sid, *, lam=1e-3, n=6, w_pins=None, pins=None):
     if not (box[1] > box[0] and box[3] > box[2]):
         return None
     return ResidualMesh.fit(X, Ys, D, box=box, n=n, lam=lam, w=W)
+
+
+# ── the output frame (#277: pins are drawn on the output) ────────────────────
+def output_axes(rp: dict):
+    """Page x of each output column and page y of each output row of the
+    dewarp a stamp describes, the mesh left out: `(page_x, page_y)`.
+
+    The remap builds a decimated grid (`PageDewarper._sample_grid`) and
+    resizes it to the output; this applies the same resize mapping to the
+    grid's own page coordinates, so output pixel (u, v) shows page point
+    (page_x[u], page_y[v] + D) — to well under a pixel."""
+    from page_dewarp.dewarp import round_nearest_multiple
+
+    from aglaia.processors.lm_solver import SpineCurl
+    from aglaia.processors.PageDewarper import PageDewarper
+    from aglaia.processors.sheet_models import arclength_x
+
+    pw, ph = float(rp["page_dims"][0]), float(rp["page_dims"][1])
+    dec = int(rp["decimate"])
+    ref_h, ref_w = (int(v) for v in rp["src_shape"])
+    target_h = round_nearest_multiple(
+        0.5 * ph * float(rp["zoom"]) * max(ref_h, ref_w), dec)
+    arc_xs, arc_s = arclength_x(
+        np.asarray(rp["params"], dtype=np.float64), pw,
+        spine=SpineCurl.from_dict(rp.get("spine")),
+        x_support=rp.get("x_support"), cubic_w=rp.get("cubic_w"),
+        soft_clip=bool(rp.get("soft_clip", False)))
+    arc_s = PageDewarper._emphasise(
+        arc_xs, arc_s, float(rp.get("slope_emphasis", 0.0) or 0.0))
+    target_w = round_nearest_multiple(target_h * float(arc_s[-1]) / ph, dec)
+    h_small, w_small = int(target_h / dec), int(target_w / dec)
+
+    def resized(n_small, n_out):     # cv2.resize's source coordinate
+        u = (np.arange(n_out) + 0.5) * n_small / n_out - 0.5
+        return np.clip(u, 0.0, n_small - 1) / max(n_small - 1, 1)
+
+    page_x = np.interp(resized(w_small, target_w) * float(arc_s[-1]),
+                       arc_s, arc_xs)
+    page_y = resized(h_small, target_h) * ph
+    return page_x, page_y
+
+
+def pins_on_page(rp: dict, pins, out_wh):
+    """Pins `[[u, v_from, v_to], …]` (output px of the mesh-free dewarp:
+    the content at (u, v_from) must land on row v_to) → `(x, Y, d)` targets
+    D(x, Y) = d, or None when the stamp's output is not `out_wh` (the pins
+    were drawn on another fit)."""
+    page_x, page_y = output_axes(rp)
+    if [len(page_x), len(page_y)] != [int(v) for v in out_wh]:
+        return None
+    p = np.asarray(pins, dtype=np.float64).reshape(-1, 3)
+    cols = np.arange(len(page_x), dtype=np.float64)
+    rows = np.arange(len(page_y), dtype=np.float64)
+    x = np.interp(p[:, 0], cols, page_x)
+    y_from = np.interp(p[:, 1], rows, page_y)
+    y_to = np.interp(p[:, 2], rows, page_y)
+    return x, y_to, y_from - y_to
+
+
+def mesh_free_row(rp: dict, u: float, v: float) -> float:
+    """The row of the mesh-free output showing what row `v` (column `u`) of
+    this stamp's output shows: `v` itself without a stamped mesh. What the
+    debug view turns a drag on the displayed output into (#277)."""
+    mesh = ResidualMesh.from_dict(rp.get("residual"))
+    if mesh is None:
+        return float(v)
+    page_x, page_y = output_axes(rp)
+    rows = np.arange(len(page_y), dtype=np.float64)
+    x = float(np.interp(u, np.arange(len(page_x), dtype=np.float64), page_x))
+    Y = float(np.interp(v, rows, page_y))
+    y = Y + float(mesh(np.array([x]), np.array([Y]))[0])
+    return float(np.interp(y, page_y, rows))
