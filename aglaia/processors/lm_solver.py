@@ -122,13 +122,15 @@ class MarginAnchors:
     foreshortening (yaw, pitch, the x-scale along the page) is weakly
     observable. A justified margin is a straight ruling of the sheet; the
     line ends on it pin those down. `weight` multiplies the anchor's
-    squared residual (one anchor stands against a whole line of keypoints)."""
+    squared residual (one anchor stands against a whole line of keypoints);
+    a scalar, or one per anchor when detected margins and traced edges (#280)
+    are fitted together."""
 
     span: np.ndarray        # (M,) int: span index of each anchor
     margin: np.ndarray      # (M,) int: margin index of each anchor
     dst: np.ndarray         # (M, 2) observed line end, pix2norm
     n_margin: int
-    weight: float = 1.0
+    weight: float | np.ndarray = 1.0
 
     @property
     def n(self) -> int:

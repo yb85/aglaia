@@ -899,7 +899,8 @@ class DebugViewerWidget(QWidget):
             f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
         bind_row.addWidget(self._binding_note, 1)
         curl_layout.addLayout(bind_row)
-        # Traced evidence (#279): a line the fit should use, drawn by hand.
+        # Traced evidence (#279, #280): a text line or a vertical edge the
+        # fit should use, drawn by hand.
         trace_row = QHBoxLayout()
         trace_row.setContentsMargins(0, 0, 0, 0)
         self._trace_btns: dict[str, QPushButton] = {}
@@ -907,7 +908,13 @@ class DebugViewerWidget(QWidget):
                 ("text", self.tr("Trace a text line"), self.tr(
                     "Drag along a line of text on the source — one the "
                     "detector missed, or one that comes out bent. The fit "
-                    "then uses it, weighted above a detected line.")),):
+                    "then uses it, weighted above a detected line.")),
+                ("vertical", self.tr("Trace an edge"), self.tr(
+                    "Drag along a straight vertical edge of the page — a "
+                    "text margin, a column rule, the paper's edge. The lines "
+                    "ending on it are held to one vertical line of the page: "
+                    "the only control that corrects a leaning margin "
+                    "(pitch, shear)."))):
             b = QPushButton(label)
             b.setCheckable(True)
             b.setToolTip(tip)

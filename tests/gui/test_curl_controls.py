@@ -526,3 +526,20 @@ def test_a_traced_line_is_stored_with_its_frame_and_cleared(viewer):
     viewer._clear_override()
     with db_session(viewer.db_path) as c:
         assert ManualOverrideRepo(c).get(sid, "A") == {}
+
+
+def test_an_edge_is_traced_as_a_vertical_line(viewer):
+    """#280: the second trace button stores kind "vertical"; one trace mode
+    at a time."""
+    from aglaia.storage.db import db_session
+    from aglaia.storage.repo import ManualOverrideRepo
+    viewer.add_row(_single_page_meta())
+    viewer._trace_btns["text"].click()
+    viewer._trace_btns["vertical"].click()
+    assert not viewer._trace_btns["text"].isChecked()
+    assert viewer.canvas._trace_kind == "vertical"
+    viewer.canvas.traced.emit("vertical", [[20.0, 10.0], [22.0, 140.0]])
+    sid = viewer._row_keys[0][0]
+    with db_session(viewer.db_path) as c:
+        lines = ManualOverrideRepo(c).get(sid, "A")["lines"]
+    assert [ln["kind"] for ln in lines] == ["vertical"]

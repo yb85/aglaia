@@ -129,7 +129,7 @@ estimated. Same keying, so the worker loads both alike.
 | `curl` | PageDewarper | `{alpha, beta, gamma}`, optionally `x0` / `s` (the spine handle, #278: the fold's position and width × the model page width) — the sheet is frozen there and the pose, principal point and page size are re-fitted on every run. γ acts only where a binding side is known (`binding_side` below). The curl is tied to the dewarp's **input**: an upstream edit (`quad`, `skew_deg`, `roi`) changes that input, the pose re-fits around the same curl, and a curl tuned before the edit may no longer suit the page |
 | `binding_side` | PageDewarper | `"left"` / `"right"`: the page edge at the spine, over the `binding_side` option and the layout's `page_side`. A spine γ needs one; a single-page capture has none (#272) |
 | `force` | PageDewarper | Run the fit past the span-count guard and the OOB gate |
-| `lines` | PageDewarper | Traced evidence (#279): `[{kind, pts, frame_wh}, …]`, `pts` a polyline in the dewarp's input pixels and `frame_wh` the frame it was drawn on (checked per line). `kind: "text"` = a text line, added to the fit as a weighted span |
+| `lines` | PageDewarper | Traced evidence (#279): `[{kind, pts, frame_wh}, …]`, `pts` a polyline in the dewarp's input pixels and `frame_wh` the frame it was drawn on (checked per line). `kind: "text"` = a text line, added to the fit as a weighted span; `kind: "vertical"` = a margin / column rule / page edge, a margin anchor on the lines that end on it (#280) |
 | `frame_wh` | validation | `[w, h]` of the stage frame the spatial edits were drawn on |
 
 A "Find a better fit" pick (#274) is stored as a plain `curl`: the search

@@ -811,8 +811,8 @@ its `replay_params` equal to a real run's.
 
 ### Traced evidence (#279)
 
-Which text lines the fit uses is automatic. On a sparse or busy page the user
-can add one: `manual_overrides.lines` is a list of `{kind, pts, frame_wh}`,
+Which text lines the fit uses is automatic, and the fit has no vertical
+evidence at all. On a sparse or busy page the user can add a line: `manual_overrides.lines` is a list of `{kind, pts, frame_wh}`,
 `pts` a polyline in the step's **input** pixels, `frame_wh` the frame it was
 drawn on (a line drawn on a frame of another size is dropped and named in
 `manual_dropped`, like any spatial override). A `kind: "text"` line is
@@ -834,6 +834,28 @@ the good basin — keypoint row deviation 0.335 → 0.061 mm, bottom third
 slider point gives, without the slider search. A trace along a short line
 the detector missed, in a region the fit already explains, changes nothing
 measurable, as it should.
+
+A `kind: "vertical"` line (#280) is a straight vertical edge of the page — a
+text margin, a column rule, the paper's edge — and becomes a margin of the
+justified-margin term below, whatever `margin_weight` says
+(`_edge_anchors`). Each detected text line is extended along the straight
+line through its two ends to where it meets the edge; that point is an
+anchor of the edge's margin, weighted `trace_edge_weight` (64). A line is
+anchored when the meeting point lies within the traced length, its nearer
+end within 0.2 of the page width (the edge of THIS column, not the next one),
+and the edge does not cut the line; an edge needs two anchored lines. Unlike
+the detected margins, which steer only the automatic fit, a traced edge
+steers every fit, a hand-set curl's included; and as with them, a page with
+anchors has its pitch prior lowered to `margin_shear_cost`, so pitch and
+shear become reachable — nothing else the user sets reaches them. Detected
+and traced margins are fitted together (one unknown page-x each, a weight
+per anchor).
+
+Measured on D06 (a two-column index page whose right column leans): one
+three-click trace of that column's left margin turns its slope on the output
+from −1.12° to −0.08° (headword residual about the fitted margin 7.6 →
+1.8 px); the left column moves from −0.18° to +0.39°. Tracing the left
+margin too gives −0.04° and −0.28°.
 
 ### Justified-margin constraints (#254, `margin_weight`, default off)
 
@@ -1008,6 +1030,7 @@ options:
   margin_min_frac: 0.3
   margin_shear_cost: 4.0        #   pitch prior on a page with margins
   trace_weight: 8.0             # LM: weight of a hand-traced text line (#279)
+  trace_edge_weight: 64.0       # LM: anchor weight of a hand-traced edge (#280)
   cubic_normalised: false       # LM: cubic on x / page width (#259)
   soft_clip: true               # LM: tanh bound on α, β instead of a hard clip
   support_margin: 0.0           # widen that range, fraction of page width
