@@ -17,10 +17,10 @@ import pytest
 pytest.importorskip("PySide6")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication                     # noqa: E402
+from PySide6.QtWidgets import QApplication
 
-from aglaia.gui.CalibrationDialogs import DpiCalibrationDialog  # noqa: E402
-from aglaia.workers.CreditCardDPI import ID1_LONG_MM, ID1_SHORT_MM  # noqa: E402
+from aglaia.gui.CalibrationDialogs import DpiCalibrationDialog
+from aglaia.workers.CreditCardDPI import ID1_LONG_MM, ID1_SHORT_MM
 
 
 @pytest.fixture(scope="module")
@@ -63,6 +63,57 @@ def test_without_calibration_frames_pass_through(qapp):
     try:
         dlg._tick_preview()
         assert np.array_equal(dlg._live_frame, raw)
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
+# ── confidence gate ────────────────────────────────────────────────────────
+
+def _quad_with_side_ratio(r):
+    """A card-aspect quad whose left side is `r` times its right side."""
+    w, h = 300.0, 300.0 / 1.586
+    return np.array([[100, 100], [100 + w, 100 + (h - h / r) / 2],
+                     [100 + w, 100 + (h + h / r) / 2], [100, 100 + h]], np.float32)
+
+
+def test_assess_quad_rejects_a_1_06_side_ratio(qapp):
+    dlg = _dialog(np.zeros((600, 800, 3), np.uint8))
+    try:
+        dlg._live_frame = np.zeros((600, 800, 3), np.uint8)
+        assert dlg._assess_quad(_quad_with_side_ratio(1.02))[0] is True
+        assert dlg._assess_quad(_quad_with_side_ratio(1.06))[0] is False
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
+@pytest.mark.parametrize("manual", [False, True])
+def test_a_tilted_capture_cannot_be_confirmed_unless_traced(qapp, manual):
+    """A captured frame whose long and short sides disagree > 2 % is not
+    committed; a manual trace may be, with the warning."""
+    from tests.fixtures.card_synth import render
+    f = render(seed=0, bg="grey", card="colour", tilt_y=15, dpi=130)
+    dlg = _dialog(f.bgr)
+    try:
+        dlg._captured_frame = f.bgr
+        dlg._finalize(f.quad.astype(np.float32), manual=manual)
+        assert dlg._btn_confirm.isEnabled() is manual
+        assert "disagree" in dlg._status.text()
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
+def test_a_flat_capture_can_be_confirmed(qapp):
+    from tests.fixtures.card_synth import render
+    f = render(seed=1, bg="grey", card="colour", dpi=130)
+    dlg = _dialog(f.bgr)
+    try:
+        dlg._captured_frame = f.bgr
+        dlg._finalize(f.quad.astype(np.float32))
+        assert dlg._btn_confirm.isEnabled()
+        assert dlg._pending_dpi == pytest.approx(f.dpi, rel=0.01)
     finally:
         dlg.reject()
         dlg.deleteLater()

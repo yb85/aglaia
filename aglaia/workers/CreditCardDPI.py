@@ -27,6 +27,8 @@ through the same filter and the same ranking, as extra candidates.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import cv2
 import numpy as np
 
@@ -65,6 +67,10 @@ WORK_W = 1280
 # hull, not enclosing it, so it covers less: lower quad/hull floor.
 EPS_SWEEP = (0.005, 0.01, 0.015, 0.02, 0.03, 0.04, 0.05, 0.06)
 QUAD_HULL_MIN_INSCRIBED = 0.90
+# Confidence gate: the long and short sides give two DPI estimates; a tilt
+# about either axis, a finger on an edge or a wrong outline shows up as a
+# disagreement. Above this the measure is not trusted (2 % ≈ a 11° tilt).
+MAX_DISAGREEMENT = 0.02
 # Apple Vision aspect window (min_side / max_side): ID-1 is 0.631.
 VISION_ASPECT_HALF_WIDTH = 0.08
 
@@ -505,6 +511,47 @@ def _vision_candidates(bgr: np.ndarray) -> list[tuple[float, np.ndarray, float]]
             continue
         out.append((_shape_score(aspect_err, max(conf, 1e-6)), ordered, long_px))
     return out
+
+
+@dataclass(frozen=True)
+class CardResult:
+    """A measured card quad. `dpi_long` (from the long side) is THE estimate:
+    the short edges are the weak ones on a text page. `dpi_short` serves only
+    as the consistency check — `disagreement`, the confidence."""
+
+    quad: np.ndarray        # (4, 2) ordered tl, tr, br, bl
+    dpi_long: float
+    dpi_short: float
+
+    @property
+    def dpi(self) -> float:
+        return self.dpi_long
+
+    @property
+    def disagreement(self) -> float:
+        """|dpi_long − dpi_short| / dpi_long."""
+        return abs(self.dpi_long - self.dpi_short) / max(self.dpi_long, 1e-9)
+
+    @property
+    def confident(self) -> bool:
+        return self.disagreement <= MAX_DISAGREEMENT
+
+
+def measure_quad(quad: np.ndarray) -> CardResult:
+    """Both side estimates of a card quad (any corner order)."""
+    q = _order_quad(np.asarray(quad, dtype=np.float32))
+    tl, tr, br, bl = q
+    a = (np.linalg.norm(tr - tl) + np.linalg.norm(br - bl)) / 2.0
+    b = (np.linalg.norm(bl - tl) + np.linalg.norm(br - tr)) / 2.0
+    return CardResult(q, float(max(a, b)) * 25.4 / ID1_LONG_MM,
+                      float(min(a, b)) * 25.4 / ID1_SHORT_MM)
+
+
+def detect_card(bgr: np.ndarray) -> CardResult | None:
+    """Detect the card; None if no convincing card-shaped quad is found.
+    Unrefined (live tick): `refine_and_measure` is the precise measure."""
+    _dpi, quad = detect_card_dpi(bgr)
+    return None if quad is None else measure_quad(quad)
 
 
 def detect_card_dpi(bgr: np.ndarray) -> tuple[float | None, np.ndarray | None]:

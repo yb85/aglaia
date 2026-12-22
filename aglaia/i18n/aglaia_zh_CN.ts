@@ -671,8 +671,8 @@ Waiting on %s:%d…
     </message>
     <message>
         <location filename="../gui/CalibrationDialogs.py" line="401"/>
-        <source>Hold an ISO ID-1 credit-card-sized object flat in the frame. The green outline is the auto-detected card.</source>
-        <translation>将一个 ISO ID-1 信用卡大小的物体平放在画面中。绿色轮廓为自动检测到的卡片。</translation>
+        <source>Lay an ISO ID-1 card (bank or ID card) flat on the page, and take your hand away. A coloured or dark card is easiest to see. The green outline is the auto-detected card.</source>
+        <translation>将一张 ISO ID-1 卡片（银行卡或身份证）平放在书页上，然后把手移开。彩色或深色的卡片最容易识别。绿色轮廓为自动检测到的卡片。</translation>
     </message>
     <message>
         <location filename="../gui/CalibrationDialogs.py" line="276"/>
@@ -777,8 +777,8 @@ Waiting on %s:%d…
     </message>
     <message>
         <location filename="../gui/CalibrationDialogs.py" line="454"/>
-        <source>Hold an ISO ID-1 card in the scan plane — auto-detected.</source>
-        <translation>在扫描平面内放置一张 ISO ID-1 卡片 — 自动检测。</translation>
+        <source>Lay an ISO ID-1 card on the page — auto-detected.</source>
+        <translation>将一张 ISO ID-1 卡片放在书页上 — 自动检测。</translation>
     </message>
     <message>
         <location filename="../gui/CalibrationDialogs.py" line="457"/>
@@ -812,8 +812,23 @@ Waiting on %s:%d…
     </message>
     <message>
         <location filename="../gui/CalibrationDialogs.py" line="573"/>
-        <source>Looking for a card — hold an ID-1 card flat in the frame.</source>
-        <translation>正在寻找卡片 — 请将 ID-1 卡片平放在画面中。</translation>
+        <source>Looking for a card — lay an ID-1 card flat on the page.</source>
+        <translation>正在寻找卡片 — 请将 ID-1 卡片平放在书页上。</translation>
+    </message>
+    <message>
+        <location filename="../gui/CalibrationDialogs.py" line="595"/>
+        <source>Card looks tilted or partly hidden — lay it flat on the page and take your hand away.</source>
+        <translation>卡片似乎倾斜或被部分遮挡 — 请将其平放在书页上并把手移开。</translation>
+    </message>
+    <message>
+        <location filename="../gui/CalibrationDialogs.py" line="790"/>
+        <source>Measured ≈ &lt;b&gt;{dpi:.0f} dpi&lt;/b&gt;, but the long and short sides disagree by {pct:.1f} % — check the corners. Click &lt;b&gt;Use this DPI&lt;/b&gt; anyway, or &lt;b&gt;Recapture&lt;/b&gt;.</source>
+        <translation>测得 ≈ &lt;b&gt;{dpi:.0f} dpi&lt;/b&gt;，但长边与短边相差 {pct:.1f} % — 请检查角点。仍可点击&lt;b&gt;使用此 DPI&lt;/b&gt;，或&lt;b&gt;重新拍摄&lt;/b&gt;。</translation>
+    </message>
+    <message>
+        <location filename="../gui/CalibrationDialogs.py" line="797"/>
+        <source>Not reliable: the long and short sides disagree by {pct:.1f} %. Lay the card flat on the page, take your hand away, and click &lt;b&gt;Recapture&lt;/b&gt;.</source>
+        <translation>测量不可靠：长边与短边相差 {pct:.1f} %。请将卡片平放在书页上，把手移开，然后点击&lt;b&gt;重新拍摄&lt;/b&gt;。</translation>
     </message>
     <message>
         <location filename="../gui/CalibrationDialogs.py" line="593"/>

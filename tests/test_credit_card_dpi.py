@@ -18,8 +18,11 @@ import numpy as np
 import pytest
 
 from aglaia.workers.CreditCardDPI import (
+    MAX_DISAGREEMENT,
     _order_quad,
+    detect_card,
     detect_card_dpi,
+    measure_quad,
     refine_and_measure,
 )
 from tests.fixtures.card_synth import iou, render, render_empty
@@ -174,3 +177,23 @@ def test_card_measured_in_the_capture_geometry():
     # On the raw frame the same card reads several % high.
     _d, rq = detect_card_dpi(raw)
     assert _rel(refine_and_measure(raw, rq)[0], capture_dpi) > 0.03
+
+
+# ── confidence: long vs short side ─────────────────────────────────────────
+
+@pytest.mark.parametrize("seed", range(3))
+def test_a_tilt_about_the_short_axis_is_flagged(seed):
+    """15° about the short axis costs ~3 % on the long side; the opposite
+    sides stay nearly equal (no trapezoid), but long and short disagree."""
+    f = render(seed=seed, bg="grey", card="colour", tilt_y=15, dpi=130)
+    res = detect_card(f.bgr)
+    assert res is not None and not res.confident
+    _dpi, q = refine_and_measure(f.bgr, res.quad)
+    assert measure_quad(q).disagreement > MAX_DISAGREEMENT
+
+
+def test_a_flat_card_is_confident():
+    f = render(seed=1, bg="page", card="dark", dpi=130)
+    res = detect_card(f.bgr)
+    assert res is not None and res.confident
+    assert detect_card_dpi(f.bgr)[0] == pytest.approx(res.dpi)

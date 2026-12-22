@@ -145,6 +145,25 @@ the well-supported lines the one nearest the seed wins — on a text page a
 text line is as straight as the card edge, but farther away. The 4 lines
 are intersected into sharp corners; DPI = mean long side × 25.4 / 85.6.
 
+**Confidence.** `detect_card` / `measure_quad` return a `CardResult` with
+`dpi_long`, `dpi_short` (short side × 25.4 / 53.98) and their
+`disagreement`. The long side stays THE estimate — on a text page the short
+edges are the weak ones — and the short side is the check: a tilt, a finger
+on an edge or a wrong outline makes them disagree. In the dialog:
+
+- live: a frame whose sides disagree by more than 2 % (`MAX_DISAGREEMENT`)
+  is not a DPI sample and does not count towards auto-capture; nor is one
+  whose opposite sides differ by more than 5 % (`MAX_PERSP_RATIO = 1.05`;
+  the old 1.25 never fired — a 20° tilt measured 1.03–1.17);
+- captured frame: above 2 % the value cannot be confirmed; the dialog asks
+  to lay the card flat and recapture. After a manual trace it can still be
+  confirmed, with the warning.
+
+On the synthetic set (two seeds, 192 card frames each) the frames that pass
+the gate have a mean DPI error of 0.46–0.49 %, and no negative passes it.
+Lay the card **on the page**, not beside the book: the card measures the
+plane it lies on (3 cm of book at 40 cm is ~7 %). Don't hold it.
+
 ## At capture time
 
 If `<APP_DATA>/camera_params.json` exists, `MainWindow.capture()`
