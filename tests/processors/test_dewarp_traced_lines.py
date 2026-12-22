@@ -34,7 +34,7 @@ def _missing_row_input():
     ctx, _ = pdw._build_dewarp_problem(copy.deepcopy(buf))
     k = len(ctx.span_points) // 2
     row = _row_px(k)
-    h_px = max(4, int(round(0.012 * buf.buffer.shape[0])))
+    h_px = max(4, round(0.012 * buf.buffer.shape[0]))
     for x, y in row.astype(int):
         buf.buffer[max(0, y - 3 * h_px):y + h_px, max(0, x - 12):x + 12] = 255
     return buf, row, len(ctx.span_points)
