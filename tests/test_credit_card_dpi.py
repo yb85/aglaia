@@ -120,3 +120,23 @@ def test_heavy_blur_keeps_the_rounded_corner_signature():
     f = render(seed=5, bg="grey", card="dark", dpi=100, blur=2.5, noise=6)
     _dpi, quad = detect_card_dpi(f.bgr)
     assert quad is not None and iou(quad, f.quad) > 0.9
+
+
+# ── edge refinement on a text page ─────────────────────────────────────────
+
+@pytest.mark.parametrize("seed", range(4))
+def test_refine_from_noisy_corners_on_a_text_page(seed):
+    """Seeded with the true corners ± 5 px. The strongest gradient near a
+    card edge is often a parallel text line or a word end: the old
+    single-maximum refine put short-edge corners up to ~13 px off."""
+    f = render(seed=100 + seed, bg="page", card="dark",
+               dpi=(90, 130, 170, 200)[seed], rot=5)
+    noisy = f.quad + np.random.default_rng(seed).uniform(-5, 5, (4, 2))
+    _dpi, q = refine_and_measure(f.bgr, noisy)
+    gt = _order_quad(f.quad)
+
+    def long_side(p):
+        return (np.linalg.norm(p[1] - p[0]) + np.linalg.norm(p[2] - p[3])) / 2
+
+    assert _rel(long_side(q), long_side(gt)) < 0.005
+    assert np.max(np.linalg.norm(q - gt, axis=1)) < 3.0

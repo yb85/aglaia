@@ -127,6 +127,16 @@ Detection (`detect_card_dpi`):
 
 The detected DPI is the quad's long side × 25.4 / 85.6.
 
+Measurement (`refine_and_measure`, on capture and on a manual trace only —
+it costs ~30 ms, too much for the live tick): each edge is re-fitted from 48
+cross-sections of ±18 px, skipping 18 % at each end (the rounded corners).
+The gradient is taken once, on the colour channel with the strongest edge.
+Each cross-section keeps its 3 strongest maxima; a RANSAC line (nearly
+parallel to the seed edge, ≤ 3.6°) picks the maxima that line up, and among
+the well-supported lines the one nearest the seed wins — on a text page a
+text line is as straight as the card edge, but farther away. The 4 lines
+are intersected into sharp corners; DPI = mean long side × 25.4 / 85.6.
+
 ## At capture time
 
 If `<APP_DATA>/camera_params.json` exists, `MainWindow.capture()`:

@@ -245,15 +245,44 @@ def _classical_candidates(bgr: np.ndarray) -> list[tuple[float, np.ndarray, floa
     return out
 
 
-def _refine_edge(gray: np.ndarray, p0: np.ndarray, p1: np.ndarray,
-                 *, samples: int = 24, search_px: int = 18,
+def _gradients(bgr: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Scharr gradient (gx, gy), computed once for the 4 edges, on the colour
+    channel with the strongest edge at each pixel: a coloured card on paper
+    can have little grey-level contrast but a strong one in one channel."""
+    chans = [bgr[..., i] for i in range(3)] if bgr.ndim == 3 else [bgr]
+    best_gx = best_gy = best_m = None
+    for ch in chans:
+        # Light blur to stabilise the gradient against sensor noise.
+        ch = cv2.GaussianBlur(ch, (5, 5), 1.0)
+        gx = cv2.Scharr(ch, cv2.CV_32F, 1, 0)
+        gy = cv2.Scharr(ch, cv2.CV_32F, 0, 1)
+        m = gx * gx + gy * gy
+        if best_m is None:
+            best_gx, best_gy, best_m = gx, gy, m
+        else:
+            sel = m > best_m
+            best_gx[sel], best_gy[sel], best_m[sel] = gx[sel], gy[sel], m[sel]
+    return best_gx, best_gy
+
+
+def _refine_edge(gx: np.ndarray, gy: np.ndarray, p0: np.ndarray, p1: np.ndarray,
+                 *, samples: int = 48, search_px: int = 18,
                  inset_frac: float = 0.18) -> tuple[np.ndarray, np.ndarray] | None:
-    """Sample along edge p0→p1, find max-gradient point on the perpendicular
-    for each sample, return (line_point, line_dir) from a robust LS fit.
+    """Fit the card edge near the seed segment p0→p1; return (point, dir).
+
+    Along the edge, `samples` cross-sections of ±`search_px`; each keeps its
+    3 strongest local maxima of |∇·n| (sub-pixel by parabola). On a text
+    page the single strongest one is often a text line parallel to the long
+    edge, or a word end next to the short edge — so the line is chosen by
+    RANSAC: candidate lines through two maxima, nearly parallel to the seed
+    (≤ 3.6°), supported by the most cross-sections within 1 px. Among the
+    well-supported ones (≥ 80 % of the best) the one nearest the seed wins:
+    a text line is as straight as the card edge, but farther from the
+    detected outline. Huber LS refit on its inliers.
 
     Skips the first/last `inset_frac` of the edge to avoid the rounded
     corners of an ID-1 card (≈3.2 mm radius). Returns None if too few
-    inliers (degenerate / no edge detected).
+    cross-sections found an edge. Deterministic (fixed RANSAC seed).
     """
     p0 = p0.astype(np.float32)
     p1 = p1.astype(np.float32)
@@ -264,66 +293,66 @@ def _refine_edge(gray: np.ndarray, p0: np.ndarray, p1: np.ndarray,
     direction = direction / length
     # Perpendicular (rotate 90°). Sign doesn't matter — we scan ±.
     perp = np.array([-direction[1], direction[0]], dtype=np.float32)
+    h, w = gx.shape[:2]
 
-    h, w = gray.shape[:2]
-    # Cross-edge gradient via Sobel along the perpendicular. We use Scharr
-    # (more accurate at small kernel) on the gray buffer once, then sample.
-    gx = cv2.Scharr(gray, cv2.CV_32F, 1, 0)
-    gy = cv2.Scharr(gray, cv2.CV_32F, 0, 1)
+    t = inset_frac + (1.0 - 2.0 * inset_frac) * np.arange(samples) / (samples - 1)
+    centres = p0[None, :] + direction[None, :] * (t * length)[:, None]       # (n, 2)
+    ds = np.arange(-search_px, search_px + 1, dtype=np.float32)               # (m,)
+    xs = np.rint(centres[:, None, 0] + perp[0] * ds[None, :]).astype(int)    # (n, m)
+    ys = np.rint(centres[:, None, 1] + perp[1] * ds[None, :]).astype(int)
+    inside = (xs >= 0) & (ys >= 0) & (xs < w) & (ys < h)
+    xs_c, ys_c = np.clip(xs, 0, w - 1), np.clip(ys, 0, h - 1)
+    mag = np.abs(gx[ys_c, xs_c] * perp[0] + gy[ys_c, xs_c] * perp[1])
+    mag[~inside] = 0.0
 
-    refined_pts: list[np.ndarray] = []
-    t_start = inset_frac
-    t_end = 1.0 - inset_frac
-    if t_end <= t_start:
-        t_start, t_end = 0.1, 0.9
+    # Local maxima above the noise floor, top 3 per cross-section.
+    left, mid, right = mag[:, :-2], mag[:, 1:-1], mag[:, 2:]
+    peak = np.zeros_like(mag, dtype=bool)
+    peak[:, 1:-1] = (mid >= left) & (mid > right) & (mid >= 8.0)
+    sample_idx: list[int] = []
+    points: list[np.ndarray] = []
     for i in range(samples):
-        t = t_start + (t_end - t_start) * (i / (samples - 1))
-        centre = p0 + direction * (t * length)
-        best_score = -1.0
-        best_d = 0.0
-        for d in range(-search_px, search_px + 1):
-            x = centre[0] + perp[0] * d
-            y = centre[1] + perp[1] * d
-            ix, iy = int(round(x)), int(round(y))
-            if ix < 0 or iy < 0 or ix >= w or iy >= h:
-                continue
-            # |gradient · perp| = strength of the edge perpendicular to
-            # the line direction at this point.
-            mag = abs(gx[iy, ix] * perp[0] + gy[iy, ix] * perp[1])
-            if mag > best_score:
-                best_score = float(mag)
-                best_d = float(d)
-        if best_score < 8.0:  # noise floor
-            continue
-        # Subpixel parabola peak on the perpendicular score.
-        # (Refine only if neighbours are in-bounds and finite.)
-        x0 = centre[0] + perp[0] * (best_d - 1)
-        y0 = centre[1] + perp[1] * (best_d - 1)
-        x2 = centre[0] + perp[0] * (best_d + 1)
-        y2 = centre[1] + perp[1] * (best_d + 1)
-        if (0 <= int(x0) < w and 0 <= int(y0) < h
-                and 0 <= int(x2) < w and 0 <= int(y2) < h):
-            s_m = abs(gx[int(round(y0)), int(round(x0))] * perp[0]
-                      + gy[int(round(y0)), int(round(x0))] * perp[1])
-            s_p = abs(gx[int(round(y2)), int(round(x2))] * perp[0]
-                      + gy[int(round(y2)), int(round(x2))] * perp[1])
-            denom = (s_m - 2 * best_score + s_p)
-            if abs(denom) > 1e-6:
-                delta = 0.5 * (s_m - s_p) / denom
+        js = np.flatnonzero(peak[i])
+        for j in js[np.argsort(-mag[i, js])][:3]:
+            d = float(ds[j])
+            den = mag[i, j - 1] - 2 * mag[i, j] + mag[i, j + 1]
+            if abs(den) > 1e-6:
+                delta = 0.5 * (mag[i, j - 1] - mag[i, j + 1]) / den
                 if -1.0 < delta < 1.0:
-                    best_d += delta
-        refined = centre + perp * best_d
-        refined_pts.append(refined)
-
-    if len(refined_pts) < 6:
+                    d += float(delta)
+            sample_idx.append(i)
+            points.append(centres[i] + perp * d)
+    if len(set(sample_idx)) < 6:
         return None
-    pts = np.array(refined_pts, dtype=np.float32)
-    # cv2.fitLine with HUBER → robust to a few outlier samples (corner
-    # rounding, glare, fingers obscuring part of the edge).
-    vx, vy, x0, y0 = cv2.fitLine(pts, cv2.DIST_HUBER, 0, 0.01, 0.01).flatten()
-    line_point = np.array([x0, y0], dtype=np.float32)
-    line_dir = np.array([vx, vy], dtype=np.float32)
-    return line_point, line_dir
+    P = np.asarray(points, dtype=np.float32)
+    S = np.asarray(sample_idx)
+
+    rng = np.random.default_rng(0)
+    hyps: list[tuple[int, float, np.ndarray]] = []  # (support, offset, inliers)
+    for _ in range(300):
+        a, b = rng.choice(len(P), 2, replace=False)
+        if S[a] == S[b]:
+            continue
+        d = P[b] - P[a]
+        n = float(np.linalg.norm(d))
+        if n < 1e-3:
+            continue
+        nrm = np.array([-d[1], d[0]], dtype=np.float32) / n
+        if abs(float(nrm @ perp)) < 0.998:   # > 3.6° off the seed edge
+            continue
+        inl = np.abs((P - P[a]) @ nrm) < 1.0
+        support = len(np.unique(S[inl]))
+        offset = abs(float((P[a] - p0) @ nrm)) + abs(float((P[a] - p1) @ nrm))
+        hyps.append((support, offset, inl))
+    if not hyps:
+        return None
+    top = max(hh[0] for hh in hyps)
+    if top < 6:
+        return None
+    inliers = min((hh for hh in hyps if hh[0] >= 0.8 * top), key=lambda hh: hh[1])[2]
+    vx, vy, x0, y0 = cv2.fitLine(P[inliers], cv2.DIST_HUBER, 0, 0.01, 0.01).flatten()
+    return (np.array([x0, y0], dtype=np.float32),
+            np.array([vx, vy], dtype=np.float32))
 
 
 def _line_intersection(p1: np.ndarray, d1: np.ndarray,
@@ -349,9 +378,7 @@ def refine_and_measure(bgr: np.ndarray,
     Order doesn't matter — `_order_quad` reorders to (tl, tr, br, bl)
     before edge refinement runs.
     """
-    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY) if bgr.ndim == 3 else bgr
-    # Light blur to stabilise the gradient against sensor noise.
-    gray_s = cv2.GaussianBlur(gray, (5, 5), 1.0)
+    gx, gy = _gradients(bgr)
     rough = _order_quad(corners)
     tl, tr, br, bl = rough
 
@@ -363,7 +390,7 @@ def refine_and_measure(bgr: np.ndarray,
     edges_in = [(tl, tr), (tr, br), (br, bl), (bl, tl)]
     refined_lines: list[tuple[np.ndarray, np.ndarray]] = []
     for p0, p1 in edges_in:
-        result = _refine_edge(gray_s, p0, p1)
+        result = _refine_edge(gx, gy, p0, p1)
         if result is None:
             # Fallback to the user-clicked edge itself.
             d = (p1 - p0).astype(np.float32)
