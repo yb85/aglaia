@@ -121,6 +121,18 @@ def _try_enable_gpu(net) -> bool:
         return False
 
 
+# Long side of the network input when `target_size` is 0 (auto): the image as
+# PageDetector hands it over (already at `processing_dpi`), never shrunk below
+# AUTO_MIN_SIDE nor grown past AUTO_MAX_SIDE. A fixed 960 used to shrink a
+# 1920 px frame at 100 dpi to about 50 dpi, where a corner folio's text kernel
+# measures 2-15 px² and falls under `min_area_px`: 1 folio in 13 survived on
+# the test pages, 13 in 13 at the frame's own size. The cap bounds the cost
+# (about 4× the pixels of 960) and stays clear of the size where cv2.dnn
+# crashes outright (a long side of 2880).
+AUTO_MIN_SIDE = 960
+AUTO_MAX_SIDE = 1920
+
+
 class DbnetBackend(LayoutBackend):
     """
     PP-OCRv4 mobile detection (~5 MB ONNX). DBNet++-based.
@@ -133,7 +145,7 @@ class DbnetBackend(LayoutBackend):
 
     name = "dbnet"
 
-    def __init__(self, target_size: int = 960, bin_thr: float = 0.3,
+    def __init__(self, target_size: int = 0, bin_thr: float = 0.3,
                  box_thr: float = 0.5, min_area_px: float = 16.0):
         path = _resolve_model_path()
         try:
@@ -147,11 +159,39 @@ class DbnetBackend(LayoutBackend):
         # Probe for a GPU backend (CUDA-built OpenCV).
         self.uses_gpu = _try_enable_gpu(self.net)
 
+    def input_side(self, H: int, W: int) -> int:
+        """Long side of the network input for an H×W image: `target_size`,
+        or with 0 (auto) the image's own long side clamped into
+        [AUTO_MIN_SIDE, AUTO_MAX_SIDE]."""
+        if self.target_size > 0:
+            return self.target_size
+        return min(AUTO_MAX_SIDE, max(AUTO_MIN_SIDE, max(H, W)))
+
     def detect(self, img_rgb: np.ndarray) -> List[BBox]:
+        """Text boxes at `input_side`, completed by a pass at AUTO_MIN_SIDE
+        when that is larger.
+
+        The network is not monotonic in scale. A higher input finds the small
+        corner folios, but it stops firing on some short, sparse lines it
+        sees at 960: a centred "- 5 -" folio above a chapter title scores
+        ~1e-9 at 1600 px against 1.0 at 960 (10 pages in 306 lost one that
+        way). So the 960 pass runs too, at a quarter of the pixels, and adds
+        each box of its own that touches none of the high-resolution boxes."""
         if self.net is None or img_rgb is None or img_rgb.size == 0:
             return []
         H, W = img_rgb.shape[:2]
-        scale = self.target_size / max(H, W)
+        side = self.input_side(H, W)
+        out = self._detect_at(img_rgb, side)
+        if side > AUTO_MIN_SIDE:
+            def touches(a, b):
+                return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
+            out += [b for b in self._detect_at(img_rgb, AUTO_MIN_SIDE)
+                    if not any(touches(b, o) for o in out)]
+        return out
+
+    def _detect_at(self, img_rgb: np.ndarray, side: int) -> List[BBox]:
+        H, W = img_rgb.shape[:2]
+        scale = side / max(H, W)
         newH = _round32(int(H * scale))
         newW = _round32(int(W * scale))
         if newH == 0 or newW == 0:

@@ -51,6 +51,9 @@ class PageOption(AbstractProcessorOption):
     # Apple Vision only: smallest detectable text as a fraction of image
     # height. Lower = catches small running heads / page numbers. 0 = default.
     min_text_height: float = 0.01
+    # DBnet only: long side (px) of the network input. 0 = auto, the image at
+    # processing_dpi itself, kept between 960 and 1920. See dbnet.py.
+    target_size: int = 0
     # Reject pages whose INK dynamic range is below this fraction of the
     # MAX range across all merged pages in the same scan. Polarity-agnostic
     # and robust to global contrast variation:
@@ -663,6 +666,13 @@ class PageDetector(AbstractImageProcessor):
                               "image height. Lower = catches running heads / page numbers the "
                               "page crop would otherwise clip. 0 = Vision's default (~0.03).",
                               advanced=True),
+        "target_size": _i(0, 0, 2400,
+                          "DBnet only: long side (px) of the image the network "
+                          "sees. 0 = auto: the image at processing_dpi, kept "
+                          "between 960 and 1920 — small enough text (corner "
+                          "page numbers) survives. Lower = faster, but folios "
+                          "get lost; above ~2400 OpenCV's dnn crashes.",
+                          advanced=True),
         "min_contrast": _f(0.5, 0.0, 1.0, 0.05,
                            "Drop pages whose (p95−p5) range UNDER THEIR DETECTION BOXES "
                            "is below this fraction of the max across all merged pages in "
@@ -716,6 +726,9 @@ class PageDetector(AbstractImageProcessor):
         # backends that don't expose the attribute.
         if self.detector is not None and hasattr(self.detector, "min_text_height"):
             self.detector.min_text_height = float(getattr(options, "min_text_height", 0.01))
+        # DBnet input size; same pattern, only the dbnet backend has it.
+        if self.detector is not None and hasattr(self.detector, "target_size"):
+            self.detector.target_size = int(getattr(options, "target_size", 0) or 0)
         self.margin_mm = options.margin_mm
         self.roi_margin_mm = options.roi_margin_mm
         self.roi_hull = bool(getattr(options, "roi_hull", True))
