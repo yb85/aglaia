@@ -1228,6 +1228,8 @@ class DebugViewerWidget(QWidget):
             derived[key] = float(value)
             curl = self._to_curl(derived["arch"], derived["tilt"],
                                  derived["gamma"])
+            if base.get("cubic_w"):
+                curl["cubic_w"] = base["cubic_w"]   # which cubic (#259)
             self._preview_curl(curl)
             self._pending_slider = {"curl": curl}
         sl = self._sliders.get(key)

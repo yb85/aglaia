@@ -553,7 +553,11 @@ def dewarp_grid_lattice(rp: dict, n_grid_x: int,
     # builds it. Absent on pre-#70 stamps -> 0.0, i.e. plain arc length.
     # Bounded extrapolation (#252): absent on older stamps -> unbounded.
     x_support = rp.get("x_support")
-    axs, asd = arclength_x(params, pw, spine=spine, x_support=x_support)
+    # Sheet shape (#259): absent on older stamps → raw-x cubic, hard clip.
+    shape = {"cubic_w": rp.get("cubic_w"),
+             "soft_clip": bool(rp.get("soft_clip", False))}
+    axs, asd = arclength_x(params, pw, spine=spine, x_support=x_support,
+                           **shape)
     asd = PageDewarper._emphasise(
         axs, asd, float(rp.get("slope_emphasis", 0.0) or 0.0))
     gx = np.interp(np.linspace(0.0, float(asd[-1]), n_grid_x), asd, axs)
@@ -562,7 +566,7 @@ def dewarp_grid_lattice(rp: dict, n_grid_x: int,
     xy = np.column_stack([xs.ravel(), ys.ravel()]).astype(np.float32)
     proj_norm = project_xy_model(xy, params, focal_length=focal,
                                  n_cam=n_cam, spine=spine,
-                                 x_support=x_support).reshape(-1, 2)
+                                 x_support=x_support, **shape).reshape(-1, 2)
     # norm2pix: scale is 0.5 * max(h, w), offset is the image centre.
     src_h, src_w = int(rp["src_shape"][0]), int(rp["src_shape"][1])
     half_max = max(src_h, src_w) / 2.0
@@ -756,6 +760,10 @@ def _dewarp_renderer(img: np.ndarray, parent: Optional[np.ndarray],
         spine = rp.get("spine") or {}
         curl = {"alpha": float(params[6]), "beta": float(params[7]),
                 "gamma": float(spine.get("gamma", 0.0) or 0.0)}
+        if rp.get("cubic_w"):
+            # α, β of the page-width cubic (#259): a curl edited from these
+            # must be re-fitted on that cubic.
+            curl["cubic_w"] = float(rp["cubic_w"])
     edit_frame = parent if parent is not None else img
     return [{"url": _png_data_url(side_by_side),
              "label": "source <-> output",

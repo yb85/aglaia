@@ -545,6 +545,16 @@ class DewarpOption(AbstractProcessorOption):
     margin_min_full: int = 5
     margin_min_frac: float = 0.3
     margin_shear_cost: float = 4.0
+    # Small geometric fixes (#259, LM only). `cubic_normalised`: the cubic
+    # z = W·c(x / W), whose zeros and edge slopes α, β sit at the page edges
+    # x = 0 and x = W (W = model page width ≈ 1.2) — the raw-x cubic put its
+    # second root at x = 1, inside the page. `soft_clip`: α, β pass through
+    # 0.5·tanh(·/0.5) instead of a hard ±0.5 clip, so a fit near the bound
+    # keeps a gradient (on: no harness or page change). Both are stamped
+    # (`cubic_w`, `soft_clip`); stamps
+    # without them replay the raw cubic under the hard clip.
+    cubic_normalised: bool = False
+    soft_clip: bool = True
     # Which page edge carries the binding/gutter. auto = read the
     # PageDetector page_side meta (left page → binding right, and vice
     # versa); explicit left/right for single-page scans. Unresolvable auto
@@ -665,6 +675,14 @@ class _DewarpCtx:
     # and the start value of each margin's page-x.
     anchors: Any = None
     anchor_init: Any = None
+    # The sheet's shape options (#259): the cubic's page width (None = raw
+    # x) and the soft clip. Passed to every surface builder via `shape_kw`.
+    cubic_w: Any = None
+    soft_clip: bool = False
+
+    @property
+    def shape_kw(self) -> dict:
+        return {"cubic_w": self.cubic_w, "soft_clip": self.soft_clip}
 
 
 class PageDewarper(AbstractImageProcessor, BatchableTrait):
@@ -817,6 +835,13 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         "margin_shear_cost": _f(4.0, 0.0, 1000.0, 1.0,
                                 "Pitch prior on a page with margin constraints "
                                 "(they make pitch observable).", advanced=True),
+        "cubic_normalised": _b(False,
+                               "LM only: fit the cubic on x / page width, so "
+                               "its zeros sit at the page edges (#259).",
+                               advanced=True),
+        "soft_clip": _b(True,
+                        "LM only: soft (tanh) bound on the cubic's slopes "
+                        "instead of a hard clip (#259).", advanced=True),
         "max_oob": _f(500.0, 0.0, 5000.0, 10.0,
                       "Reject the dewarp if remap goes more than this many "
                       "pixels out of bounds.", advanced=True),
@@ -1017,7 +1042,8 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
     @staticmethod
     def _sample_grid(ref_h, ref_w, *, params, page_dims_w, page_dims_h,
                      decimate, zoom, focal, n_cam=8, spine=None,
-                     slope_emphasis: float = 0.0, x_support=None):
+                     slope_emphasis: float = 0.0, x_support=None,
+                     cubic_w=None, soft_clip: bool = False):
         """The arc-length-uniform backward sampling grid, shared by the
         forward remap and by replay so both build pixel-identical geometry.
 
@@ -1044,7 +1070,8 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         # x samples spaced uniformly in s (else the steep gutter side comes
         # out horizontally stretched by sqrt(1+z'^2)).
         arc_xs, arc_s = arclength_x(params, page_dims_w, spine=spine,
-                                    x_support=x_support)
+                                    x_support=x_support, cubic_w=cubic_w,
+                                    soft_clip=soft_clip)
         # …and optionally weight that measure toward the steep zones, so the
         # gutter's foreshortened glyphs get output pixels of their own.
         arc_s = PageDewarper._emphasise(arc_xs, arc_s, slope_emphasis)
@@ -1059,7 +1086,8 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                              gy.flatten().reshape((-1, 1)))).astype(np.float32)
         image_points = project_xy_model(
             page_xy, params.astype(np.float32), focal_length=focal,
-            n_cam=n_cam, spine=spine, x_support=x_support)
+            n_cam=n_cam, spine=spine, x_support=x_support, cubic_w=cubic_w,
+            soft_clip=soft_clip)
         image_points = norm2pix((ref_h, ref_w), image_points, False)
         return image_points, gx.shape, target_w, target_h, w_small, h_small
 
@@ -1098,7 +1126,10 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             slope_emphasis=float(params.get("slope_emphasis", 0.0) or 0.0),
             # Absent on pre-#252 stamps → None: the unbounded cubic they
             # were remapped with, so their replay stays bit-identical.
-            x_support=params.get("x_support"))
+            x_support=params.get("x_support"),
+            # Absent on pre-#259 stamps → the raw-x cubic, hard clip.
+            cubic_w=params.get("cubic_w"),
+            soft_clip=bool(params.get("soft_clip", False)))
         im_x = image_points[:, 0, 0].reshape(shp)
         im_y = image_points[:, 0, 1].reshape(shp)
         if coarse:
@@ -1157,6 +1188,8 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         self.spine_s_cost = float(getattr(options, "spine_s_cost", 1.0))
         self.spine_gamma_max = float(getattr(options, "spine_gamma_max", 0.1))
         self.margin_weight = max(float(getattr(options, "margin_weight", 0.0) or 0.0), 0.0)
+        self.cubic_normalised = bool(getattr(options, "cubic_normalised", False))
+        self.soft_clip = bool(getattr(options, "soft_clip", False))
         self.margin_tol_char = float(getattr(options, "margin_tol_char", 0.6))
         self.margin_min_lines = int(getattr(options, "margin_min_lines", 8))
         self.margin_min_full = int(getattr(options, "margin_min_full", 5))
@@ -1245,6 +1278,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             # The #60 camera upgrades live in the LM assembly only — the
             # MLX/JAX/Powell objectives are the plain 8-param pinhole.
             self.margin_weight = 0.0
+            self.cubic_normalised = self.soft_clip = False
             self.principal_point = False
             self.spine_weight_boost = 1.0
             self.spine_gammas = ()
@@ -1456,7 +1490,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                 ppts = sheet_models.project_keypoints_model(
                     np.asarray(pvec, dtype=np.float64).copy(), ki,
                     focal_length=ctx.focal,
-                    n_cam=ctx.n_cam, spine=ctx.spine)
+                    n_cam=ctx.n_cam, spine=ctx.spine, **ctx.shape_kw)
                 res = img.copy()
                 for pt in ppts:
                     cv2.circle(res, (int(pt[0,0]), int(pt[0,1])), 3, (255, 0, 0), -1)
@@ -1925,6 +1959,13 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                 corners=corners, rough_dims=rough_dims,
                 span_counts=span_counts, params=params, model_dims=model_dims,
                 dstpoints=dstpoints, spans=spans, span_points=span_points)
+            # A hand-set curl was picked on the surface its page was stamped
+            # with; keep that cubic unless it says otherwise.
+            if self.backend == "lm" and self.cubic_normalised and (
+                    manual_curl is None or (isinstance(manual_curl, dict)
+                                            and manual_curl.get("cubic_w"))):
+                ctx.cubic_w = float(model_dims[0])
+            ctx.soft_clip = self.backend == "lm" and self.soft_clip
             if self.backend == "lm" and manual_curl is None:
                 ctx.anchors, ctx.anchor_init = self._margin_anchors(
                     span_ends, h_med, small.shape, params, n_cam, span_counts)
@@ -2018,7 +2059,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                 yaw_roll_cost=self.weak_pose_cost if weak else 0.0,
                 huber_delta=self.huber_delta,
                 weights=ctx.weights, spine=spine, n_cam=ctx.n_cam,
-                anchors=ctx.anchors, spine_free=spine_free)
+                anchors=ctx.anchors, spine_free=spine_free, **ctx.shape_kw)
 
         def _minimize(obj, x0, extra=(), **kw):
             # The margins' page-x (#254) and a free spine's (γ, ln s) (#256)
@@ -2203,7 +2244,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             obj = lm_solver.Objective(
                 ctx.span_counts, ctx.dstpoints, focal=ctx.focal,
                 huber_delta=self.huber_delta, weights=ctx.weights,
-                spine=ctx.spine, n_cam=ctx.n_cam)
+                spine=ctx.spine, n_cam=ctx.n_cam, **ctx.shape_kw)
             return float(obj(params)) / max(obj.n - 1, 1)
         except Exception:
             return None
@@ -2244,7 +2285,8 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             page_dims = sheet_models.get_page_dims_model(
                 corners, rough_dims, params,
                 focal_length=ctx.focal,
-                n_cam=ctx.n_cam, spine=ctx.spine, x_support=x_support)
+                n_cam=ctx.n_cam, spine=ctx.spine, x_support=x_support,
+                **ctx.shape_kw)
 
         if np.any(page_dims < 0):
             page_dims = rough_dims
@@ -2269,7 +2311,8 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                 page_dims_w=page_dims[0], page_dims_h=page_dims[1],
                 decimate=decimate, zoom=zoom, focal=ctx.focal,
                 n_cam=ctx.n_cam, spine=ctx.spine,
-                slope_emphasis=ctx.slope_emphasis, x_support=x_support)
+                slope_emphasis=ctx.slope_emphasis, x_support=x_support,
+                **ctx.shape_kw)
 
         im_x_dec = image_points[:, 0, 0].reshape(grid_shape).astype(np.float32)
         im_y_dec = image_points[:, 0, 1].reshape(grid_shape).astype(np.float32)
@@ -2400,6 +2443,10 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             # fitted profile is used; tangent continuation outside. None =
             # unbounded (option off).
             "x_support": x_support,
+            # Sheet shape (#259). Absent on older stamps → raw-x cubic, hard
+            # clip: the surface they were fitted on.
+            "cubic_w": ctx.cubic_w,
+            "soft_clip": bool(ctx.soft_clip),
         }
         # Evidence of the fit (#248), for the review flags of #249: how many
         # spans constrained it, whether it ran under the weak-page priors, and

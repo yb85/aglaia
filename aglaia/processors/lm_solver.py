@@ -184,8 +184,12 @@ class Objective:
                  huber_delta: float = 0.0, weights=None,
                  spine: SpineCurl | None = None, n_cam: int = 8,
                  yaw_roll_cost: float = 0.0, anchors: MarginAnchors | None = None,
-                 spine_free: SpineFree | None = None):
+                 spine_free: SpineFree | None = None, cubic_w=None,
+                 soft_clip: bool = False):
         self.focal = float(focal)
+        # The page-width cubic and the soft clip (#259, see sheet_models).
+        self.cubic_w = float(cubic_w) if cubic_w else None
+        self.soft_clip = bool(soft_clip)
         self.shear_cost = float(shear_cost)
         # L2 prior on rvec[1]² + rvec[2]² (yaw, roll) — the companion of
         # `shear_cost`, which pins only rvec[0] (pitch). 0 on a normal page;
@@ -233,8 +237,12 @@ class Objective:
         p = np.asarray(pvec, dtype=np.float64)
         x = np.where(self.xi >= 0, p[np.maximum(self.xi, 0)], 0.0)
         y = np.where(self.yi >= 0, p[np.maximum(self.yi, 0)], 0.0)
-        alpha = float(np.clip(p[6], -CURL_CLIP, CURL_CLIP))
-        beta = float(np.clip(p[7], -CURL_CLIP, CURL_CLIP))
+        if self.soft_clip:
+            alpha = float(CURL_CLIP * np.tanh(p[6] / CURL_CLIP))
+            beta = float(CURL_CLIP * np.tanh(p[7] / CURL_CLIP))
+        else:
+            alpha = float(np.clip(p[6], -CURL_CLIP, CURL_CLIP))
+            beta = float(np.clip(p[7], -CURL_CLIP, CURL_CLIP))
         cx = float(p[8]) if self.n_cam > 8 else 0.0
         cy = float(p[9]) if self.n_cam > 9 else 0.0
         return x, y, alpha, beta, cx, cy
@@ -253,8 +261,14 @@ class Objective:
         else the fixed one)."""
         c3 = alpha + beta
         c2 = -2.0 * alpha - beta
-        z = ((c3 * x + c2) * x + alpha) * x
-        zp = 3.0 * c3 * x * x + 2.0 * c2 * x + alpha
+        if self.cubic_w is not None:
+            w = self.cubic_w
+            u = x / w
+            z = w * ((c3 * u + c2) * u + alpha) * u
+            zp = 3.0 * c3 * u * u + 2.0 * c2 * u + alpha
+        else:
+            z = ((c3 * x + c2) * x + alpha) * x
+            zp = 3.0 * c3 * x * x + 2.0 * c2 * x + alpha
         spine = spine if spine is not None else self.spine
         if spine is not None:
             z = z + spine.z(x)
@@ -341,6 +355,21 @@ class LMResult:
     fun: float
     iterations: int
     evaluations: int
+
+
+def _dz_dalpha(x, cubic_w=None):
+    """∂z/∂α of the cubic (effective α), plain or on u = x / W."""
+    if cubic_w is None:
+        return x ** 3 - 2.0 * x ** 2 + x
+    u = x / cubic_w
+    return cubic_w * (u ** 3 - 2.0 * u ** 2 + u)
+
+
+def _dz_dbeta(x, cubic_w=None):
+    if cubic_w is None:
+        return x ** 3 - x ** 2
+    u = x / cubic_w
+    return cubic_w * (u ** 3 - u ** 2)
 
 
 def _rodrigues(rvec) -> np.ndarray:
@@ -443,8 +472,14 @@ def minimize(objective: Objective, x0, *, max_iterations: int = 60,
           dR = _rodrigues_derivatives(p[0:3], R)
           alpha_raw, beta_raw = float(p[6]), float(p[7])
           # Clip handled like autodiff-of-clamp: zero derivative when railed.
-          a_active = 0.0 if (freeze_curl or not (-CURL_CLIP < alpha_raw < CURL_CLIP)) else 1.0
-          b_active = 0.0 if (freeze_curl or not (-CURL_CLIP < beta_raw < CURL_CLIP)) else 1.0
+          if objective.soft_clip:
+              # d(C·tanh(r/C))/dr = 1 − tanh²: never exactly zero (#259).
+              a_active = 0.0 if freeze_curl else 1.0 - np.tanh(alpha_raw / CURL_CLIP) ** 2
+              b_active = 0.0 if freeze_curl else 1.0 - np.tanh(beta_raw / CURL_CLIP) ** 2
+          else:
+              a_active = 0.0 if (freeze_curl or not (-CURL_CLIP < alpha_raw < CURL_CLIP)) else 1.0
+              b_active = 0.0 if (freeze_curl or not (-CURL_CLIP < beta_raw < CURL_CLIP)) else 1.0
+          cw = objective.cubic_w
 
           ex = s_w * ex
           ey = s_w * ey
@@ -464,8 +499,8 @@ def minimize(objective: Objective, x0, *, max_iterations: int = 60,
           JG[4, 1] = s_w * fz
           JG[5, 0] = s_w * jx3
           JG[5, 1] = s_w * jy3
-          dz_a = (x ** 3 - 2.0 * x ** 2 + x) * a_active
-          dz_b = (x ** 3 - x ** 2) * b_active
+          dz_a = _dz_dalpha(x, cw) * a_active
+          dz_b = _dz_dbeta(x, cw) * b_active
           rz = R[:, 2]
           JG[6] = proj(dz_a[:, None] * rz)
           JG[7] = proj(dz_b[:, None] * rz)
@@ -515,8 +550,8 @@ def minimize(objective: Objective, x0, *, max_iterations: int = 60,
               JA[4, 1] = a_sw * afz
               JA[5, 0] = a_sw * ajx3
               JA[5, 1] = a_sw * ajy3
-              JA[6] = aproj(((axm ** 3 - 2.0 * axm ** 2 + axm) * a_active)[:, None] * rz)
-              JA[7] = aproj(((axm ** 3 - axm ** 2) * b_active)[:, None] * rz)
+              JA[6] = aproj((_dz_dalpha(axm, cw) * a_active)[:, None] * rz)
+              JA[7] = aproj((_dz_dbeta(axm, cw) * b_active)[:, None] * rz)
               if n_cam > 8:
                   JA[8, 0] = a_sw
                   JA[9, 1] = a_sw

@@ -414,7 +414,22 @@ options:
   ransac_trials: 200
   margin_mm: 2.0
   zhang_he_min_skew: 0.05     # skip metric upgrade on near-axis-aligned quads
+  zhang_he_principal_point: crop  # crop | frame (#259)
 ```
+
+**Zhang–He principal point (#259, `zhang_he_principal_point`, default `crop`).**
+The metric upgrade solves for the camera with its principal point at the
+CROP's centre — on a page cut from a spread, half a page width or more off the
+optical axis (median 0.55 page widths over 1,040 corpus pages). `frame` reads
+the `principal_point` meta instead: PageDetector stamps the camera frame's
+centre into each child, and the resample and rotation steps after it carry it
+(a POINTS key). On a synthetic off-axis rectangle the real point recovers the
+aspect and focal exactly where the crop centre does not
+(`tests/processors/test_dewarp_small_geometric_fixes.py`). On the corpus it
+gains nothing: the quads are near-fronto-parallel (median skew ratio 0.022),
+so the solve is ill-conditioned with either point — accepted on 25 (crop) vs
+21 (frame) of 1,040 pages, per-book spread of the ZH aspect 0.053 vs 0.056,
+against 0.040 for the bbox aspect it falls back to. Kept opt-in.
 
 Falls back to passthrough (`Status.REVIEW`) when too few baselines or the quad fails convexity/area/aspect sanity checks.
 
@@ -816,6 +831,22 @@ One model: the **cylindrical** sheet `z(x) = (α+β)x³ − (2α+β)x² + αx` �
 generalised cylinder, every horizontal slice sharing one height profile — plus
 the optional spine-curl term above.
 
+**Shape options (#259, LM only).** `cubic_normalised` (default off) fits the
+cubic on u = x / W instead, z = W·[(α+β)u³ − (2α+β)u² + αu] with W the model
+page width (≈ 1.2): its roots and its edge slopes α, β sit at the page edges,
+where the raw cubic put its second root at x = 1, inside the page. Synthetic
+harness 0.496 → 0.490 mm (curl_default 0.400 → 0.345, curl_strong 0.556 →
+0.519, bow 0.250 → 0.260); review pages mixed — G4 margins 0.63° → 0.55°, G6
+jx 1.12 → 1.10, but G2 jx 1.14 → 1.19 (a spine term of the other sign gets
+accepted) and G3 1.13 → 1.17 with the spine term off. Opt-in until the pages
+agree. `soft_clip` (default on) passes α, β through 0.5·tanh(·/0.5) instead of
+a hard ±0.5 clip, whose zero gradient froze a fit that touched the bound (G2's
+α sat at −0.62 before #256); harness and G1–G6 unchanged. Both are stamped
+(`cubic_w`, `soft_clip`) and read by replay and the debug overlay; stamps
+without them replay the raw cubic under the hard clip bit-identically. A
+manual curl is re-fitted on the raw cubic unless it carries `cubic_w` (the
+debug viewer copies it from the stamp it was edited on).
+
 The twist/spline family (`sine_twist`, `bspline_twist`, `flat_spline`:
 Fourier-sine and clamped cubic B-spline profiles modulated by a linear-in-y
 twist gain) was **retired in 2026-08**. They were strictly more expressive on
@@ -837,7 +868,7 @@ Pipeline:
 3. Build a text mask (mm-sized MORPH_CLOSE, char-scale adaptive); assemble spans; fall back to line-mask morphology if <3 text spans.
 4. Sample span curves via robust span-level fits (`fit_span_baseline`: IRLS Tukey cubic over each text line's ink profile — descenders/dashes rejected by the loss, keypoints reach line ends). `baseline_source` selects what feeds the model: `bottom` (baselines), `top` (x-height toplines), `average` (midlines), or `both` (baseline + topline as separate spans, doubling vertical constraints); the default is `bottom`. Toplines are validated to sit 0.3–2.5 x-heights above the baseline.
 5. Optimize the sheet + per-span/per-point coords. With `use_huber` (default on) the reprojection loss is pseudo-Huber (`huber_delta`, normalized units) on the LM (via IRLS — the Gauss-Newton weight `1/√(1+r²/δ²)` recomputed each Jacobian pass) and MLX/padded-JAX backends — stray spans (footers, captions) can't drag the sheet. `cubic_cost` regularizes the shape params against phantom curl on flat input (α/β L2 for cylindrical; bending energy for the twist models: Σ(k²c_k)² for sine_twist, second differences of the control polygon for bspline_twist — γ unpenalised). The whole geometry path (solvePnP init, optimise, page dims, remap) runs under the configured `focal_length`.
-6. Remap with an **arc-length-uniform x grid** (`sheet_models.arclength_x`, mid-row profile): output width sized from the sheet's arc length, so text near the steep gutter side keeps its true width instead of stretching by √(1+z′²). Output **height** is sized from the page height measured in the image (`rough_dims`, stamped as `model_dims`), not from the fitted `page_dims`: the remap runs at `zoom = rough_h / page_h` (clamped to 0.5–2). The fit trades camera depth against page size, so `page_dims` drifts page to page while the image scale does not — with `zoom = 1.0` two facing pages of one book came out 11 % smaller and 9 % larger than their input, both still stamped at the input DPI (#202). Stamps before #202 carry `zoom: 1.0` and replay at that scale. One function builds that grid — `PageDewarper._sample_grid`, shared by the live remap, by replay (`_replay_sample_map`) and by the debug overlay (`storage/debug_renderers.dewarp_grid_lattice`), so all three describe the same surface. Replay params carry `page_dims` / `focal_length` / `zoom` / `decimate` / `pad_px` / `src_shape` / `slope_emphasis`, plus `camera_np` (8, or 10 when pvec[8:10] is the fitted principal point) and `spine` (the winning `SpineCurl`, or null). Those last two are load-bearing: the sampling grid derives from them, so a consumer that ignores either draws — or remaps — a different sheet. Pre-#60 stamps carry neither and default to the 8-param pinhole with no spine term, exactly the surface they were fitted on.
+6. Remap with an **arc-length-uniform x grid** (`sheet_models.arclength_x`, mid-row profile): output width sized from the sheet's arc length, so text near the steep gutter side keeps its true width instead of stretching by √(1+z′²). Output **height** is sized from the page height measured in the image (`rough_dims`, stamped as `model_dims`), not from the fitted `page_dims`: the remap runs at `zoom = rough_h / page_h` (clamped to 0.5–2). The fit trades camera depth against page size, so `page_dims` drifts page to page while the image scale does not — with `zoom = 1.0` two facing pages of one book came out 11 % smaller and 9 % larger than their input, both still stamped at the input DPI (#202). Stamps before #202 carry `zoom: 1.0` and replay at that scale. One function builds that grid — `PageDewarper._sample_grid`, shared by the live remap, by replay (`_replay_sample_map`) and by the debug overlay (`storage/debug_renderers.dewarp_grid_lattice`), so all three describe the same surface. Replay params carry `page_dims` / `focal_length` / `zoom` / `decimate` / `pad_px` / `src_shape` / `slope_emphasis` / `x_support` / `cubic_w` / `soft_clip`, plus `camera_np` (8, or 10 when pvec[8:10] is the fitted principal point) and `spine` (the winning `SpineCurl`, or null). Those last two are load-bearing: the sampling grid derives from them, so a consumer that ignores either draws — or remaps — a different sheet. Pre-#60 stamps carry neither and default to the 8-param pinhole with no spine term, exactly the surface they were fitted on.
    **Bounded extrapolation (#252, `bound_extrapolation`, default on).** The sheet is fitted on the span keypoints only, but the remap samples it over the whole crop. Outside the spans' page-x range the cubic (and the spine term) used to extrapolate freely: a side column of short lines — dates, marginalia, which `min_span_width_ratio` drops — came out shifted and squeezed (D08 of the Dec 2026 review, once its keystone is corrected: x-scale non-uniformity jx 1.69 → 1.11 with the bound). The remap now uses the fitted profile only over `x_support` = the spans' fitted x-range ± `support_margin` (fraction of the page width, default 0) and continues it along its **tangent** beyond (`sheet_models.cylindrical_z`: C0 + C1 at the boundary, so no seam; a plane outside; the arc-length grid holds the slope constant there). The fit itself is untouched — its keypoints all lie inside the support — and so is the remap inside it, up to the arc-length offset of the side region. `get_page_dims_model` fits the crop corner on the same bounded surface. In y there is nothing to bound: the sheet is a cylinder ruled along y, so below the last line it is already a plane. `x_support` is stamped into the replay params; replay and the debug overlay rebuild the same surface, and stamps without the key (pre-#252, or the option off) replay the unbounded cubic **bit-identically**. Side effect: a fit whose unbounded remap tripped `max_oob` only in the blank extrapolated margin is now kept instead of walking the failure ladder (G6 keeps its γ = −0.1 spine fit; output as straight).
 7. **Output size** comes from `page_dims`, which lives in `norm2pix` units — scale `0.5 · max(h, w)` of the *padded* input. So the output height is measured against the longer reference side, never against `ref_h`: upstream page-dewarp used `img.shape[0]` there, which is the same number only on a portrait crop. On a landscape one (a chapter opening, a part-title, any short page whose text block is wider than tall) that scaled the whole remap by `ref_h / ref_w` while the node stayed stamped 300 dpi — a 1289×533 page landed at 520×224. Portrait crops are unaffected, so already-stamped projects replay to the size they have today.
 8. Sanity check: if remap goes out of bounds by more than `max_oob` px, abandon dewarp and return grayscale of padded input (`Status.ERROR`). Span-count guard (`min_spans`) passes through with `Status.WARNING` instead of running an under-constrained fit. **`manual_overrides.force` (M9) runs past both.** They are right by default and sometimes wrong — a sparse page whose few spans are perfectly good, a wide fit the gate reads as runaway. Forcing is per page, never a default, and stamped (`manual: force`, plus `oob_forced` when the gate was the thing overridden) so a bad page stays explainable.
@@ -863,6 +894,8 @@ options:
   margin_min_full: 5            #   of them also on a margin of the other side
   margin_min_frac: 0.3
   margin_shear_cost: 4.0        #   pitch prior on a page with margins
+  cubic_normalised: false       # LM: cubic on x / page width (#259)
+  soft_clip: true               # LM: tanh bound on α, β instead of a hard clip
   support_margin: 0.0           # widen that range, fraction of page width
   baseline_source: both         # bottom | top | average | both
   use_huber: true               # robust pseudo-Huber reprojection loss

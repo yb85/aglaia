@@ -459,7 +459,8 @@ def fit_span_baseline(xs: np.ndarray, ys: np.ndarray, heights: np.ndarray,
 
 
 def dewarp_arclength_x(params, page_w: float, n: int = 4096, spine=None,
-                       x_support=None) -> tuple[np.ndarray, np.ndarray]:
+                       x_support=None, cubic_w=None, soft_clip: bool = False
+                       ) -> tuple[np.ndarray, np.ndarray]:
     """Cumulative arc length of the cubic-sheet height profile.
 
     page-dewarp models the page as z(x) = (α+β)x³ − (2α+β)x² + αx but
@@ -482,12 +483,14 @@ def dewarp_arclength_x(params, page_w: float, n: int = 4096, spine=None,
     nearer support end outside that range — the tangent-line continuation of
     `sheet_models.cylindrical_z`. None = the plain profile everywhere.
     """
-    alpha = float(np.clip(params[6], -0.5, 0.5))
-    beta = float(np.clip(params[7], -0.5, 0.5))
+    from aglaia.processors.sheet_models import cubic_dz, curl_slopes
+    # `cubic_w` / `soft_clip` (#259): the page-width cubic and the soft clip
+    # of `sheet_models`; both off on stamps that predate them.
+    alpha, beta = curl_slopes(params[6], params[7], soft_clip)
     xs = np.linspace(0.0, float(page_w), int(n))
     xz = xs if x_support is None else np.clip(
         xs, float(x_support[0]), float(x_support[1]))
-    zp = 3.0 * (alpha + beta) * xz ** 2 - 2.0 * (2.0 * alpha + beta) * xz + alpha
+    zp = cubic_dz(xz, alpha, beta, cubic_w)
     if spine is not None:
         zp = zp + spine.dz(xz)
     ds = np.sqrt(1.0 + zp * zp)
@@ -1704,6 +1707,7 @@ def detect_column_quad(line_bboxes: list[tuple[int, int, int, int]],
 def zhang_he_aspect_and_focal(quad: np.ndarray,
                               image_size: tuple[int, int],
                               focal_px: Optional[float] = None,
+                              principal_point: tuple[float, float] | None = None,
                               ) -> tuple[Optional[float], Optional[float]]:
     """Estimate the true rectangle aspect (w/h) and (optionally) focal length
     from a perspective-distorted quadrilateral.
@@ -1721,6 +1725,10 @@ def zhang_he_aspect_and_focal(quad: np.ndarray,
     focal_px : float or None
         Known focal length in pixels. If None, the equation (21) closed form
         is used to derive it.
+    principal_point : (u0, v0) or None
+        The camera's principal point in the quad's frame (#259). None = the
+        image centre, which is wrong for a crop: a page cut from a spread
+        sits a quarter frame off the optical axis.
 
     Returns
     -------
@@ -1753,9 +1761,11 @@ def zhang_he_aspect_and_focal(quad: np.ndarray,
     n3 = k3 * m3 - m1
 
     # Focal length from (21) if not provided.
+    if principal_point is not None:
+        u0, v0 = float(principal_point[0]), float(principal_point[1])
+    else:
+        u0, v0 = W / 2.0, H / 2.0
     if focal_px is None:
-        u0 = W / 2.0
-        v0 = H / 2.0
         n21, n22, n23 = n2
         n31, n32, n33 = n3
         denom = n23 * n33
@@ -1771,8 +1781,6 @@ def zhang_he_aspect_and_focal(quad: np.ndarray,
         focal_px = float(math.sqrt(sq))
 
     # Build A^{-T} A^{-1} (cheap because A is diagonal-ish with u0, v0 offsets).
-    u0 = W / 2.0
-    v0 = H / 2.0
     A = np.array([
         [focal_px, 0, u0],
         [0, focal_px, v0],

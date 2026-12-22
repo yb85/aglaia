@@ -68,6 +68,7 @@ META_SCHEMA: dict[str, MetaKind] = {
     # geometry that rides the page
     "roi": MetaKind.POLYGON,             # page outline (PageDetector → everyone)
     "erase": MetaKind.POLYGONS,          # regions to remove (erase.py)
+    "principal_point": MetaKind.POINTS,  # [[x, y]] the optical axis (PageDetector, #259)
     # records for the producer's debug view — in ITS input frame
     "column_quad": MetaKind.RECORD_GEOM,
     "line_boxes": MetaKind.RECORD_GEOM,

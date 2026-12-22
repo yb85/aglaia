@@ -128,6 +128,15 @@ class TrapezoidalOption(AbstractProcessorOption):
     # Reject Zhang-He's recovered aspect if it drifts more than this
     # fraction from the bbox aspect — guard against degenerate solves.
     zhang_he_max_drift: float = 0.15
+    # Principal point of the Zhang–He solve (#259): `crop` = the crop's
+    # centre (the historical assumption, wrong by ~half a page width on a
+    # page cut from a spread); `frame` = the `principal_point` meta
+    # PageDetector carries (crop centre when absent, e.g. stored inputs).
+    # Measured on 1,040 corpus pages: no gain — the quads are near-fronto-
+    # parallel (median skew 0.022), so ZH is ill-conditioned either way and
+    # its aspect spread per book is 0.053 (crop) vs 0.056 (frame) against
+    # 0.040 for the bbox aspect; accepted on 25 vs 21 pages. Kept opt-in.
+    zhang_he_principal_point: str = "crop"
     # Self-check auto-discard: a correct keystone leaves the body baselines
     # at least as horizontal as they were; a degenerate quad (the VP/edge fit
     # went astray) rotates them → a visible slant. Reject the correction when
@@ -215,7 +224,7 @@ class TrapezoidalCorrection(AbstractImageProcessor):
     # page_side: binding side on a spread (absent on a single page → the
     # spine features stay off). line_boxes: only with line_source=meta, and
     # falls back to connectivity when absent.
-    OPTIONAL_META = frozenset({"page_side", "line_boxes"})
+    OPTIONAL_META = frozenset({"page_side", "line_boxes", "principal_point"})
     # The column quad: four corners, no insertion.
     EDITABLE: ClassVar[dict[str, MetaKind]] = {"quad": MetaKind.POLYGON}
 
@@ -314,6 +323,10 @@ class TrapezoidalCorrection(AbstractImageProcessor):
         "zhang_he_max_drift": _f(0.15, 0.0, 1.0, 0.01,
                                  "Reject ZH aspect if it drifts more than this fraction from bbox aspect.",
                                  advanced=True),
+        "zhang_he_principal_point": _e("crop", ["crop", "frame"],
+                                       "Zhang-He principal point: the crop's centre, or "
+                                       "the camera frame's centre carried from PageDetector.",
+                                       advanced=True),
         "max_baseline_tilt_deg": _f(35.0, 5.0, 60.0, 1.0,
                                     "Reject if median baseline tilt exceeds this.",
                                     advanced=True),
@@ -810,8 +823,13 @@ class TrapezoidalCorrection(AbstractImageProcessor):
                   + np.linalg.norm(quad[2] - quad[1])) / 2.0
         bbox_aspect = float(w_bbox / max(h_bbox, 1.0))
 
+        pp = None
+        if self.opt.zhang_he_principal_point == "frame":
+            stored = buf.meta.get("principal_point")
+            if stored:
+                pp = (float(stored[0][0]), float(stored[0][1]))
         zh_aspect, recovered_focal = zhang_he_aspect_and_focal(
-            quad, (W_src, H_src), focal_px=None,
+            quad, (W_src, H_src), focal_px=None, principal_point=pp,
         )
         # Skew magnitude: how far the quad departs from axis-aligned.
         skew_px = max(
