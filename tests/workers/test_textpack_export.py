@@ -57,7 +57,7 @@ def _result(text):
 def _project(tmp_path, *, store_raw=True, source_pdf=True):
     db = open_db(str(tmp_path / "p.agl"))
     pv = PipelineRepo(db).upsert("name: t\npipeline: []\n", "t", 0)
-    scan_pdf = tmp_path / "Delbrel - La femme.pdf"
+    scan_pdf = tmp_path / "Author - Title.pdf"
     scan_pdf.write_bytes(b"%PDF-1.4 original scan")
     buf = io.BytesIO()
     Image.new("1", (W, H), 1).save(buf, "PNG")
@@ -94,10 +94,10 @@ def _open(path):
 
 def test_the_archive_has_corpus_structure(tmp_path):
     db = _project(tmp_path)
-    assert default_name(db) == "Delbrel - La femme_OCR.textpack"
+    assert default_name(db) == "Author - Title_OCR.textpack"
     out = write_textpack(db, tmp_path / default_name(db), compression="g4")
     z, files = _open(out)
-    root = "Delbrel - La femme_OCR.textbundle"
+    root = "Author - Title_OCR.textbundle"
     assert set(files) == {f"{root}/info.json", f"{root}/text.md",
                           f"{root}/assets/source.pdf",
                           f"{root}/assets/mistral-job-abc.jsonl"}
@@ -110,7 +110,7 @@ def test_text_md_marks_every_pdf_page_and_matches_it(tmp_path):
     db = _project(tmp_path)
     out = write_textpack(db, tmp_path / "x.textpack", compression="g4")
     _, files = _open(out)
-    root = "Delbrel - La femme_OCR.textbundle"
+    root = "Author - Title_OCR.textbundle"
     md = files[f"{root}/text.md"].decode("utf-8")
     pdf = pdfium.PdfDocument(files[f"{root}/assets/source.pdf"])
     assert len(pdf) == 3
@@ -128,14 +128,14 @@ def test_info_json_carries_textbundle_keys_and_provenance(tmp_path):
     out = write_textpack(db, tmp_path / "x.textpack", compression="g4",
                          zlib_id=913898)
     _, files = _open(out)
-    info = json.loads(files["Delbrel - La femme_OCR.textbundle/info.json"])
+    info = json.loads(files["Author - Title_OCR.textbundle/info.json"])
     assert info["version"] == 2
     assert info["type"] == "net.daringfireball.markdown"
     assert info["transient"] is False
     assert info["creatorIdentifier"] == "cc.bibli.corpus.ocr"
-    assert info["cc.bibli.corpus.ocr"]["stem"] == "Delbrel - La femme"
+    assert info["cc.bibli.corpus.ocr"]["stem"] == "Author - Title"
     corpus = info["corpus"]
-    assert corpus["scan_source"] == "Delbrel - La femme.pdf"
+    assert corpus["scan_source"] == "Author - Title.pdf"
     assert corpus["zlib_id"] == 913898
     assert corpus["double_page"] is False
     ocr = corpus["ocr"]
@@ -173,8 +173,8 @@ def test_an_unsearchable_pdf_is_never_packed(tmp_path):
 def test_a_captured_project_is_named_after_its_slug(tmp_path):
     db = _project(tmp_path, source_pdf=False)
     db.execute("INSERT INTO project (id, name, slug, created_at, updated_at) "
-               "VALUES (1, 'Delbrêl', 'delbrel-oc9', 'now', 'now')")
-    assert default_name(db) == "delbrel-oc9_OCR.textpack"
+               "VALUES (1, 'Author', 'book-title', 'now', 'now')")
+    assert default_name(db) == "book-title_OCR.textpack"
 
 
 def test_the_cli_writes_it_and_hands_it_to_send_to(tmp_path):
@@ -191,9 +191,9 @@ def test_the_cli_writes_it_and_hands_it_to_send_to(tmp_path):
                                ocr_layer=True)
     assert rc == 0
     names = sorted(p.name for p in headless._run_exports.written)
-    assert names == ["Delbrel - La femme_OCR.textpack", "p.md", "p.pdf"]
-    _, files = _open(tmp_path / "Delbrel - La femme_OCR.textpack")
-    info = json.loads(files["Delbrel - La femme_OCR.textbundle/info.json"])
+    assert names == ["Author - Title_OCR.textpack", "p.md", "p.pdf"]
+    _, files = _open(tmp_path / "Author - Title_OCR.textpack")
+    info = json.loads(files["Author - Title_OCR.textbundle/info.json"])
     assert info["corpus"]["zlib_id"] == 42
 
 

@@ -193,7 +193,7 @@ def test_arch_alone_sets_the_mid_page_rise(qapp_or_skip):
 
 
 def test_the_slider_ranges_cover_the_corpus(qapp_or_skip):
-    """Measured over 276 fitted pages of `delbrel-oc9`: |arch| <= 0.325,
+    """Measured over 276 fitted pages of a reference book: |arch| <= 0.325,
     |tilt| <= 0.250, |gamma| <= 0.100. A range that clipped a real page would
     make it untunable."""
     from aglaia.gui.DebugViewerTab import DebugViewerWidget as W
