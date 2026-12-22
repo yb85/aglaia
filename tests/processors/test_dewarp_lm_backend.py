@@ -78,11 +78,15 @@ def test_principal_point_off_keeps_the_eight_param_layout():
 
 
 def test_principal_point_straightens_the_output_text_lines():
-    """The #60 headline: the keystone-composed camera is real and recoverable."""
+    """The #60 headline: the keystone-composed camera is real and recoverable.
+    The camera model alone: the residual mesh (#276) straightens whatever the
+    sheet leaves, so it would blur the comparison."""
     flat = _curvature(_lm(principal_point=False, spine_weight_boost=1.0,
-                          spine_gammas="").process(_buf()).buffer)
+                          spine_gammas="", residual_mesh=False
+                          ).process(_buf()).buffer)
     pp = _curvature(_lm(principal_point=True, spine_weight_boost=1.0,
-                        spine_gammas="").process(_buf()).buffer)
+                        spine_gammas="", residual_mesh=False
+                        ).process(_buf()).buffer)
     assert pp < flat, f"principal point should reduce curvature ({pp} vs {flat})"
 
 

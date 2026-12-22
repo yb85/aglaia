@@ -540,6 +540,7 @@ def dewarp_grid_lattice(rp: dict, n_grid_x: int,
     """
     from aglaia.processors.lm_solver import SpineCurl
     from aglaia.processors.PageDewarper import PageDewarper
+    from aglaia.processors.residual_mesh import ResidualMesh
     from aglaia.processors.sheet_models import arclength_x, project_xy_model
 
     pw, ph = float(rp["page_dims"][0]), float(rp["page_dims"][1])
@@ -563,6 +564,10 @@ def dewarp_grid_lattice(rp: dict, n_grid_x: int,
     gx = np.interp(np.linspace(0.0, float(asd[-1]), n_grid_x), asd, axs)
     gy = np.linspace(0, ph, n_grid_y)
     xs, ys = np.meshgrid(gx, gy)
+    # Straightening mesh (#276): absent on older stamps → no offset.
+    mesh = ResidualMesh.from_dict(rp.get("residual"))
+    if mesh is not None:
+        ys = ys + mesh.grid(gx, gy)
     xy = np.column_stack([xs.ravel(), ys.ravel()]).astype(np.float32)
     proj_norm = project_xy_model(xy, params, focal_length=focal,
                                  n_cam=n_cam, spine=spine,
