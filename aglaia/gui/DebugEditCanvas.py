@@ -22,7 +22,9 @@ Two shapes are enough for the three tunable stages:
 
 Both are drawn in SOURCE-image coordinates and mapped through the canvas's own
 fit rect, so they stay registered with the picture at any window size. The
-dewarp needs no handle: its three curl coefficients are sliders.
+dewarp's curl coefficients are sliders; its spine has two **line handles**
+(#278) — a page line with a knob that drags sideways, one for where the fold
+is and one for how wide it is.
 """
 from __future__ import annotations
 
@@ -44,6 +46,8 @@ _POLY_LINE = QColor(60, 220, 60)
 _POLY_VERTEX = QColor(255, 255, 255)
 _POLY_ACTIVE = QColor(255, 190, 60)
 _ROT_LINE = QColor(255, 190, 60)
+#: The spine handle (#278): the fold line and its width line.
+_HANDLE_LINE = QColor(255, 220, 40)
 #: The live dewarp preview. Deliberately NOT the renderer's green: that grid
 #: is what was fitted, this one is what the sliders are asking for.
 _PREVIEW_LINE = QColor(255, 90, 200)
@@ -109,6 +113,10 @@ class EditCanvas(ZoomCanvas):
         self._preview_image = None
         self._drag_vertex: Optional[int] = None
         self._drag_rot = False
+        # Line handles (#278): `{"name", "line": [[x, y], …], "knob": [x, y]}`
+        # in stage coords. A knob drags; the host answers with new lines.
+        self._handles: list = []
+        self._drag_handle: Optional[int] = None
         # Layout-set mode (#118): several polygons at once, each with a
         # delete badge, plus one add badge. `_poly` stays the single-shape
         # path (the keystone quad, and PageDetector rows on a node with no
@@ -136,6 +144,7 @@ class EditCanvas(ZoomCanvas):
         self._drag_layout = None
         self._drag_vertex = None
         self._drag_rot = False
+        self._handles, self._drag_handle = [], None
         self.update()
 
     def polygon(self) -> Optional[list[list[float]]]:
@@ -172,6 +181,7 @@ class EditCanvas(ZoomCanvas):
         self._drag_vertex = None
         self._drag_layout = None
         self._drag_rot = False
+        self._handles, self._drag_handle = [], None
         self.update()
 
     def layouts(self) -> list:
@@ -238,11 +248,30 @@ class EditCanvas(ZoomCanvas):
                     return ("delete", i)
         return None
 
+    def set_handles(self, handles) -> None:
+        """Install the line handles (stage coords), or clear with None.
+
+        Each is a page line drawn as a polyline and a knob on it. Dragging a
+        knob emits ``edited("handle", {"name", "pt": [x, y]})`` per step — the
+        cursor in stage coords — and `edit_finished` on release; the host
+        turns the point into its own value and redraws the lines. During a
+        drag the knob follows the cursor along x."""
+        if self._drag_handle is not None:
+            return                  # never yank a handle out of a drag
+        self._handles = [{"name": str(h["name"]),
+                          "line": [[float(x), float(y)] for x, y in h["line"]],
+                          "knob": [float(h["knob"][0]), float(h["knob"][1])]}
+                         for h in (handles or [])]
+        self.update()
+
+    def handles(self) -> list:
+        return [dict(h) for h in self._handles]
+
     def set_preview(self, lines) -> None:
         """Install read-only polylines (stage coords), or clear with None.
 
-        The dewarp has no handle — its shape is three numbers — so the only
-        way to know what a slider did was to reprocess and look. This draws
+        The dewarp's curl is three numbers on sliders, so the only way to
+        know what a slider did was to reprocess and look. This draws
         the sheet the sliders describe, live, before anything is rerun."""
         self._preview = [list(pl) for pl in (lines or [])]
         self.update()
@@ -275,7 +304,8 @@ class EditCanvas(ZoomCanvas):
         p.drawRect(box)
 
     def is_editing(self) -> bool:
-        return self._drag_vertex is not None or self._drag_rot
+        return (self._drag_vertex is not None or self._drag_rot
+                or self._drag_handle is not None)
 
     def _frame(self) -> tuple[int, int]:
         """Size of the STAGE frame the geometry lives in. Falls back to the
@@ -340,6 +370,13 @@ class EditCanvas(ZoomCanvas):
             if end is not None and (end - QPointF(pos)).manhattanLength() <= GRAB_PX * 2:
                 self._drag_rot = True
                 return
+            if self._handles:
+                near = self._nearest_vertex(
+                    pos, [[h["knob"] for h in self._handles]])
+                if near is not None:
+                    self._drag_handle = near[1]
+                    self.update()
+                    return
             if self._poly:
                 near = self._nearest_vertex(pos, [self._poly])
                 if near is not None:
@@ -351,6 +388,16 @@ class EditCanvas(ZoomCanvas):
 
     def mouseMoveEvent(self, ev: QMouseEvent) -> None:  # noqa: N802
         pos = ev.position().toPoint() if hasattr(ev, "position") else ev.pos()
+        if self._drag_handle is not None:
+            src = self._to_src(pos)
+            if src is not None:
+                h = self._handles[self._drag_handle]
+                h["knob"][0] = float(src[0])
+                self.edited.emit("handle", {"name": h["name"],
+                                            "pt": [float(src[0]),
+                                                   float(src[1])]})
+                self.update()
+            return
         if self._drag_rot:
             src = self._to_src(pos)
             if src is not None and self._pix is not None:
@@ -388,10 +435,12 @@ class EditCanvas(ZoomCanvas):
         super().mouseMoveEvent(ev)
 
     def mouseReleaseEvent(self, ev: QMouseEvent) -> None:  # noqa: N802
-        if self._drag_rot or self._drag_vertex is not None:
+        if (self._drag_rot or self._drag_vertex is not None
+                or self._drag_handle is not None):
             self._drag_rot = False
             self._drag_vertex = None
             self._drag_layout = None
+            self._drag_handle = None
             self.update()
             # AFTER clearing the flags: the host checks `is_editing()` to
             # tell a drag step from a commit.
@@ -506,7 +555,8 @@ class EditCanvas(ZoomCanvas):
         super().paintEvent(ev)
         if self._pix is None or (self._poly is None and self._rot_deg is None
                                  and not self._preview and not self._layouts
-                                 and self._preview_image is None):
+                                 and self._preview_image is None
+                                 and not self._handles):
             return
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -546,6 +596,15 @@ class EditCanvas(ZoomCanvas):
                 p.setPen(QPen(_POLY_LINE, 2))
                 p.setBrush(c)
                 p.drawEllipse(self._to_view(x, y), 5, 5)
+        for i, h in enumerate(self._handles):
+            p.setPen(QPen(_HANDLE_LINE, 2, Qt.PenStyle.DashLine))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawPolyline(QPolygonF([self._to_view(x, y)
+                                      for x, y in h["line"]]))
+            p.setPen(QPen(_HANDLE_LINE, 2))
+            p.setBrush(_POLY_ACTIVE if i == self._drag_handle
+                       else _POLY_VERTEX)
+            p.drawEllipse(self._to_view(*h["knob"]), 7, 7)
         if self._rot_deg is not None:
             end = self._rot_end()
             if end is not None:

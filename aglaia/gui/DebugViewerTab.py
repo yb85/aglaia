@@ -1504,6 +1504,7 @@ class DebugViewerWidget(QWidget):
         self.canvas.set_preview_image(None)
         self._live_timer.stop()
         self._live_pending = None
+        self._live_fit_rp = None
         self._want_candidates = False
         self._set_gallery([])
         self.find_btn.setEnabled(self._solve_job is None
@@ -1530,6 +1531,7 @@ class DebugViewerWidget(QWidget):
             self._slider_labels[k].setText(
                 "—" if v is None else self._fmt(k, float(v)))
         self._sync_binding(row, stored)
+        self._sync_spine_handles()
         self._sync_dead_zones()
         self._sync_arch_tooltip(row)
         self._ensure_tuner(row)
@@ -1564,7 +1566,9 @@ class DebugViewerWidget(QWidget):
             self._binding_note.setText(self.tr("not found"))
         sl = self._sliders["gamma"]
         has_fit = bool((meta.get("replay_params") or {}).get("params"))
-        if has_fit and axis is None:
+        # A spine placed with the handle (#278) says where the binding is.
+        placed = self._spine_axis_of(meta, side, stored.get("curl"))
+        if has_fit and placed is None:
             sl.setEnabled(False)
             self._slider_labels["gamma"].setText("—")
             sl.setToolTip(self.tr(
@@ -1625,8 +1629,7 @@ class DebugViewerWidget(QWidget):
             derived[key] = float(value)
             curl = self._to_curl(derived["arch"], derived["tilt"],
                                  derived["gamma"])
-            if base.get("cubic_w"):
-                curl["cubic_w"] = base["cubic_w"]   # which cubic (#259)
+            self._keep_curl_extras(base, curl)
             if self._live_coming():
                 # The real result is on its way: the old-pose grid would only
                 # flash a wrong answer first (#273).
@@ -1647,6 +1650,15 @@ class DebugViewerWidget(QWidget):
     #: is written and rerun. Long enough to absorb a held arrow key, short
     #: enough not to feel stuck.
     SLIDER_COMMIT_MS = 350
+
+    @staticmethod
+    def _keep_curl_extras(base: dict, curl: dict) -> dict:
+        """Carry what the sliders do not set from `base` into `curl`: which
+        cubic (#259) and the spine handle's `x0` / `s` (#278)."""
+        for k in ("cubic_w", "x0", "s"):
+            if base.get(k) is not None:
+                curl[k] = base[k]
+        return curl
 
     def _commit_slider(self) -> None:
         """Write what the slider is showing, and rerun if asked to."""
@@ -1757,6 +1769,8 @@ class DebugViewerWidget(QWidget):
                 self.canvas.set_preview_image(
                     _gray_or_rgb_qimage(payload["image"]), rect)
             fit = payload["fit"]
+            self._live_fit_rp = fit.replay_params
+            self._sync_spine_handles(fit.replay_params, fit.curl)
             note = self.tr("live result: {w} × {h} px").format(
                 w=fit.out_wh[0], h=fit.out_wh[1])
             if fit.oob_fail:
@@ -1904,7 +1918,8 @@ class DebugViewerWidget(QWidget):
         rp["params"] = params
         gamma = float(curl.get("gamma", 0.0) or 0.0)
         axis = (self._spine_axis_of(meta or {},
-                                    getattr(self, "_binding_override", None))
+                                    getattr(self, "_binding_override", None),
+                                    curl)
                 if gamma else None)
         rp["spine"] = (dict(axis, gamma=gamma) if axis is not None else None)
         try:
@@ -1918,8 +1933,35 @@ class DebugViewerWidget(QWidget):
                   for col_pts in lattice.transpose(1, 0, 2)]
         self.canvas.set_preview(lines)
 
+    @classmethod
+    def _spine_axis_of(cls, meta: dict, side: Optional[str] = None,
+                       curl: Optional[dict] = None) -> Optional[dict]:
+        """`_node_spine_axis`, with the spine handle's `x0` / `s` of `curl`
+        (#278) applied as `PageDewarper._spine_axis` applies them: units of
+        the model page width, clamped alike; a placed `x0` needs no binding
+        side."""
+        import numpy as np
+
+        from aglaia.processors.PageDewarper import DewarpOption, PageDewarper
+        axis = cls._node_spine_axis(meta, side)
+        dims = (meta.get("replay_params") or {}).get("model_dims")
+        if not isinstance(curl, dict) or not dims:
+            return axis
+        w_m = float(dims[0])
+        x0 = PageDewarper._curl_frac(curl, "x0")
+        s = PageDewarper._curl_frac(curl, "s")
+        if x0 is not None:
+            axis = {"s_x": (axis or {}).get(
+                        "s_x", float(DewarpOption.spine_gamma_scale) * w_m),
+                    "x0": float(np.clip(x0, *PageDewarper._SPINE_X0_RANGE))
+                    * w_m}
+        if s is not None and axis is not None:
+            axis = dict(axis, s_x=float(np.clip(
+                s, *PageDewarper._SPINE_S_RANGE)) * w_m)
+        return axis
+
     @staticmethod
-    def _spine_axis_of(meta: dict, side: Optional[str] = None) -> Optional[dict]:
+    def _node_spine_axis(meta: dict, side: Optional[str] = None) -> Optional[dict]:
         """`{s_x, x0}` of the spine term a γ applies to on this dewarp node,
         or None when the binding side is unresolved — the rerun then ignores
         γ as well (#272), so the preview must not show it either.
@@ -1954,6 +1996,92 @@ class DebugViewerWidget(QWidget):
                 else float(DewarpOption.spine_gamma_scale) * w_m,
                 "x0": w_m if side == "right" else 0.0}
 
+    # ── the spine handle (#278) ───────────────────────────────────
+    def _current_curl(self) -> dict:
+        """The curl being edited: an uncommitted drag's, else the stored one,
+        else the fit's."""
+        pending = (getattr(self, "_pending_slider", None) or {}).get("curl") \
+            or (getattr(self, "_pending_canvas", None) or {}).get("curl")
+        if pending:
+            return dict(pending)
+        row = self.strip.currentRow()
+        return dict(self._stored(row).get("curl")
+                    or ((getattr(self, "_current_geom", None) or {})
+                        .get("curl") or {}))
+
+    def _sync_spine_handles(self, rp: Optional[dict] = None,
+                            curl: Optional[dict] = None) -> None:
+        """Two line handles on the source (#278): the page line through the
+        fold (`x0`) and the one a decay length `s` inside it. Drawn with `rp`
+        (a live fit's stamp) or the row's own. None when γ has nowhere to go
+        — the γ slider says why."""
+        row = self.strip.currentRow()
+        meta = self._row_meta(row)
+        rp = rp or meta.get("replay_params") or {}
+        if curl is None:
+            curl = self._current_curl()
+        axis = (self._spine_axis_of(meta, getattr(self, "_binding_override",
+                                                  None), curl)
+                if "curl" in _editable(self._row_key(row)[2]
+                                       if self._row_key(row) else "")
+                and rp.get("params") and rp.get("page_dims") else None)
+        if axis is None:
+            self._handle_rp = None
+            self.canvas.set_handles(None)
+            return
+        import numpy as np
+
+        from aglaia.storage.debug_renderers import dewarp_project_page
+        w_m = float((meta.get("replay_params") or rp)["model_dims"][0])
+        ph = float(rp["page_dims"][1])
+        inward = 1.0 if axis["x0"] <= 0.5 * w_m else -1.0
+        ys = np.linspace(0.0, ph, 24)
+        handles = []
+        for name, x in (("x0", axis["x0"]),
+                        ("s", axis["x0"] + inward * axis["s_x"])):
+            pts = dewarp_project_page(rp, np.column_stack(
+                [np.full_like(ys, x), ys]))
+            handles.append({"name": name, "line": pts.tolist(),
+                            "knob": pts[len(ys) // 2].tolist()})
+        self._handle_rp = dict(rp)
+        self._handle_axis = dict(axis, w_m=w_m, inward=inward,
+                                 y=float(ys[len(ys) // 2]))
+        self.canvas.set_handles(handles)
+
+    def _on_handle_dragged(self, name: str, pt) -> None:
+        """A knob step: the cursor → model page-x on the handle's page row,
+        → the curl's `x0` or `s`; the live result follows as for a slider."""
+        rp, ax = getattr(self, "_handle_rp", None), getattr(
+            self, "_handle_axis", None)
+        if not rp or not ax:
+            return
+        import numpy as np
+
+        from aglaia.storage.debug_renderers import dewarp_project_page
+        w_m = ax["w_m"]
+        xs = np.linspace(-0.3 * w_m, 1.3 * w_m, 801)
+        pix = dewarp_project_page(rp, np.column_stack(
+            [xs, np.full_like(xs, ax["y"])]))
+        x = float(xs[int(np.argmin(np.hypot(pix[:, 0] - pt[0],
+                                            pix[:, 1] - pt[1])))])
+        curl = self._current_curl()
+        if name == "x0":
+            curl["x0"] = round(x / w_m, 4)
+        else:
+            curl["s"] = round(abs(x - ax["x0"]) / w_m, 4)
+        for k in ("alpha", "beta", "gamma"):
+            curl.setdefault(k, 0.0)
+        self._pending_canvas = {"curl": curl}
+        if self._live_coming():
+            self._live_pending = curl
+            self._live_timer.start(self.LIVE_PREVIEW_MS)
+        else:
+            self._preview_curl(curl)
+        sl = self._sliders["gamma"]
+        if not sl.isEnabled() and self._sliders["arch"].isEnabled():
+            sl.setEnabled(True)         # a placed spine gives γ its binding
+            sl.setToolTip("")
+
     def _on_canvas_edited(self, kind: str, value) -> None:
         """A drag STEP. Update what the panel shows, stash the value, and —
         while the mouse is still down — write nothing.
@@ -1977,6 +2105,8 @@ class DebugViewerWidget(QWidget):
             # editing is the viewer's business, not the canvas's.
             self._pending_canvas = {
                 getattr(self, "_poly_field", "layouts"): value}
+        elif kind == "handle":
+            self._on_handle_dragged(value["name"], value["pt"])
         elif kind == "roi":
             # The canvas knows a polygon, not which field it is: the layout
             # ROI and the keystone quad are the same shape.
@@ -2004,6 +2134,9 @@ class DebugViewerWidget(QWidget):
                 self._store_polys(row, field, fields[field], geom.get("frame_wh"))
             return
         self._store(fields)
+        if "curl" in fields:            # a spine handle let go (#278)
+            self._sync_spine_handles(getattr(self, "_live_fit_rp", None),
+                                     fields["curl"])
 
     def _store_polys(self, row: int, field: str, polys, frame_wh) -> None:
         """Write a set of regions (`erase`, or a plugin's POLYGONS field) and

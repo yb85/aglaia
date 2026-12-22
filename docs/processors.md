@@ -770,6 +770,17 @@ only the pose, principal point and page size around it (`_solve_lm`, LM backend
 only). γ is placed with `_spine_axis`, so it needs a binding side: the
 `binding_side` option, the layout's `page_side`, or the per-page
 `manual_overrides.binding_side` (#272). Without one γ is ignored.
+
+**The spine handle (#278).** The curl may also carry `x0` and `s`, the fold's
+position and decay length in units of the model page width (`model_dims[0]`:
+`x0` 0 = left edge, 1 = right edge; `s` 0.15 = the default
+`spine_gamma_scale`). `_spine_axis` places a hand-set γ there instead of at
+the binding edge with the default width. A placed `x0` needs no binding side;
+`s` alone moves only the width of the binding's spine. They are clamped to
+`x0` ∈ [−0.25, 1.25] (a crop that cut the gutter off puts the fold outside
+it) and `s` ∈ [0.02, 1.0]. The stamp's `spine` already carries `{gamma, s_x,
+x0}` in model units, so replay needs nothing new; a curl without the keys
+fits and stamps exactly as before.
 `processors/curl_tuner.py` is the same solve for the debug view's live preview
 (#273). `CurlTuner` builds the problem once and answers each curl with the
 step's own code: `_set_manual_curl` (the priors, cubic and margin anchors a

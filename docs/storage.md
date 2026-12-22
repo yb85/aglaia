@@ -126,7 +126,7 @@ estimated. Same keying, so the worker loads both alike.
 | `skew_deg` | SkewFinder | Rotation angle in degrees; the estimate does not run |
 | `roi` | PageDetector | ROI polygon `[[x, y], …]` in the branch's own coords |
 | `quad` | TrapezoidalCorrection | Column quad, 4 points TL TR BR BL, in the step's input coords; the whole detection is skipped |
-| `curl` | PageDewarper | `{alpha, beta, gamma}` — the sheet is frozen there and the pose, principal point and page size are re-fitted on every run. γ acts only where a binding side is known (`binding_side` below). The curl is tied to the dewarp's **input**: an upstream edit (`quad`, `skew_deg`, `roi`) changes that input, the pose re-fits around the same curl, and a curl tuned before the edit may no longer suit the page |
+| `curl` | PageDewarper | `{alpha, beta, gamma}`, optionally `x0` / `s` (the spine handle, #278: the fold's position and width × the model page width) — the sheet is frozen there and the pose, principal point and page size are re-fitted on every run. γ acts only where a binding side is known (`binding_side` below). The curl is tied to the dewarp's **input**: an upstream edit (`quad`, `skew_deg`, `roi`) changes that input, the pose re-fits around the same curl, and a curl tuned before the edit may no longer suit the page |
 | `binding_side` | PageDewarper | `"left"` / `"right"`: the page edge at the spine, over the `binding_side` option and the layout's `page_side`. A spine γ needs one; a single-page capture has none (#272) |
 | `force` | PageDewarper | Run the fit past the span-count guard and the OOB gate |
 | `frame_wh` | validation | `[w, h]` of the stage frame the spatial edits were drawn on |
