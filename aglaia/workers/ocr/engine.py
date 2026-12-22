@@ -155,9 +155,21 @@ def direct_block_engines() -> list[str]:
             if getattr(cls, "direct_block", False)]
 
 
+# Engines that used to ship and were removed: the name a stale setting or
+# script may still carry → the hint shown in place of a bare "unknown engine".
+REMOVED_ENGINES: dict[str, str] = {
+    "unlimited": ("it was removed (#261); serve the model behind an "
+                  "OpenAI-compatible endpoint and use the `openai` engine, "
+                  "e.g. --ocr openai:base_url=http://host/v1:model=NAME"),
+}
+
+
 def get_engine(name: str) -> OcrEngine:
     cls = ENGINE_REGISTRY.get(name)
     if cls is None:
+        hint = REMOVED_ENGINES.get(name)
+        if hint:
+            raise KeyError(f"unknown OCR engine {name!r}: {hint}.")
         raise KeyError(f"OCR engine {name!r} not registered. Known: {list(ENGINE_REGISTRY)}")
     return cls()
 

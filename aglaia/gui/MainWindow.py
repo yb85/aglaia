@@ -1544,15 +1544,9 @@ class MainWindow(QMainWindow):
             _langs = list(_defaults.get("languages") or [])
             if _langs:
                 self._ocr_tab.lang_input.set_tags(_langs)
-            _engine = _defaults.get("engine")
-            # Only restore a persisted engine if its card exists AND is
-            # enabled on this platform; otherwise keep the gated default
-            # the OCR tab already selected (e.g. a stored apple_docs on a
-            # pre-26 Mac falls back to the legacy card).
-            if _engine and _engine in self._ocr_tab.engine_group.keys():
-                _card = self._ocr_tab.engine_group._cards.get(_engine)
-                if _card is not None and _card.frame.isEnabled():
-                    self._ocr_tab.engine_group.set_current_key(_engine)
+            # A stored engine that is gated off here (apple_docs on a pre-26
+            # Mac) or no longer exists keeps the tab's default selection.
+            self._ocr_tab.restore_saved_engine(_defaults.get("engine"))
         except Exception:
             pass
         self._ocr_tab.run_requested.connect(self._on_ocr_run_requested)

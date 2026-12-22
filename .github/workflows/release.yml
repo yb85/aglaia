@@ -181,7 +181,7 @@ jobs:
 
       - name: Sync deps (no macos/cuda — Apple + Linux-GPU extras are off-target)
         # `gui` (PySide6) is mandatory or the frozen app can't import Qt. The
-        # local VLM OCR engines (glm / unlimited / Surya) ride the `macos` (MLX)
+        # local VLM OCR engines (glm / Surya) ride the `macos` (MLX)
         # and `cuda` (vLLM) backends, so they're not built here — Windows OCR
         # uses cloud (Mistral) + the EAST/heuristic layout fallback (apple_vision
         # is macOS-only). `jbig2` (Rust/maturin) is omitted too; PDF output falls

@@ -230,7 +230,6 @@ noise surviving. Within ~15 % is fine; 3× off is fatal.
 | `apple_docs` | macOS 26, local | structured OCR (tables); offloads scripts Vision can't read to a complement engine | |
 | `surya` | local VLM (MLX on macOS / vLLM on CUDA) | Markdown, tables, 90+ scripts | Needs the model downloaded (`aglaia setup`); slow on CPU. |
 | `glm` | local 0.9B VLM | Markdown + tables | Same runtime as Surya. |
-| `unlimited` | local VLM | fused multipage, Markdown + tables | |
 | `mistral_cloud` | cloud | any script, clean Markdown | Needs `MISTRAL_API_KEY` (keychain or `APP_DATA/.env`). `mistral_cloud:batch` submits asynchronously; fetch later with `--check-ocr`. Sends images off-machine; billed per page. |
 
 `--ocr-lang` matters most for Apple Vision; VLM engines detect the script.

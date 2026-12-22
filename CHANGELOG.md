@@ -4,6 +4,19 @@ All notable changes to Aglaïa are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project aims
 to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Removed
+
+- **The `unlimited` OCR engine** (#261), Baidu Unlimited-OCR in an
+  in-process MLX port. Its q4 weights were never published, so the download
+  failed (HTTP 401) on every fresh install. To use the model, serve it behind
+  any OpenAI-compatible endpoint and pick the `openai` engine (#244).
+  `--ocr unlimited` now fails as an unknown engine and names `openai`; a saved
+  OCR engine or complement engine still set to `unlimited` falls back to the
+  default. The explicit `mlx-lm` dependency of the `macos` extra went with it
+  (only this engine imported it); `mlx-vlm` stays for `glm` and `surya`.
+
 ## [0.1.0rc12] — 2026-11-11
 
 Every page of a book at the same size, and the blank pages of a spread kept.

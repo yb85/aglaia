@@ -73,3 +73,17 @@ def test_ocr_only_no_inputs_returns_2(tmp_path, monkeypatch):
 
     cfg = ocr_config([], None, "auto", None, None, None, tmp_path, None, False)
     assert H.run_ocr_only(cfg) == 2
+
+
+def test_removed_engine_points_to_openai(tmp_path):
+    """`--ocr unlimited` (removed, #261) fails as an unknown engine and names
+    the `openai` engine as the way to keep using the model."""
+    import pytest
+
+    import aglaia.workers.headless as H
+
+    with pytest.raises(SystemExit) as exc:
+        H._run_ocr(str(tmp_path / "x.agl"), engine_name="unlimited", languages=[])
+    msg = str(exc.value)
+    assert "unknown OCR engine 'unlimited'" in msg
+    assert "--ocr openai" in msg
