@@ -300,3 +300,41 @@ def test_the_hint_no_longer_claims_a_small_shift(project_viewer):
     texts = " ".join(w.text() for w in page.findChildren(type(
         project_viewer._live_note)))
     assert "shifts a little" not in texts
+
+
+# ── "Find a better fit" (#274) ────────────────────────────────────────
+
+def test_find_a_better_fit_offers_results_and_stores_the_pick(project_viewer):
+    from PySide6.QtWidgets import QToolButton
+
+    from aglaia.storage.db import db_session
+    from aglaia.storage.repo import ManualOverrideRepo
+    v = project_viewer
+    v.find_btn.click()
+    assert not v.find_btn.isEnabled()                  # searching, off-thread
+    _wait(lambda: v.find_btn.isEnabled(), timeout_s=60)
+    buttons = v._gallery.findChildren(QToolButton)
+    assert 1 <= len(buttons) <= 4
+    assert v._gallery.isVisible() or not v.isVisible()
+    assert all("cost ×" in b.text() for b in buttons)
+    buttons[0].click()
+    _wait(lambda: v._solve_job is None and v._live_pending is None)
+    sid = v._row_keys[0][0]
+    with db_session(v.db_path) as c:
+        stored = ManualOverrideRepo(c).get(sid, "A")["curl"]
+    got = v._from_curl(stored)
+    lo, _hi, step = v._RANGES["tilt"]
+    assert got["tilt"] == pytest.approx(lo + v._sliders["tilt"].value() * step,
+                                        abs=step)
+    assert v.canvas._preview_image is not None
+
+
+def test_the_candidates_are_frozen_fits_a_stored_curl_reproduces():
+    """No storage change: a candidate IS a `manual_overrides.curl`."""
+    from aglaia.processors.curl_tuner import CurlTuner
+    from tests.dewarp_page import dewarp_input, dewarper
+    tuner = CurlTuner(dewarper(), dewarp_input())
+    cands = tuner.candidates(3)
+    assert cands and [c.cost for c in cands] == sorted(c.cost for c in cands)
+    real = dewarper().run(dewarp_input(overrides={"curl": cands[0].curl}))
+    assert real.meta["replay_params"] == cands[0].replay_params

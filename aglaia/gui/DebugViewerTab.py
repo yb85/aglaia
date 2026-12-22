@@ -27,12 +27,13 @@ import json
 import threading
 from typing import Optional
 
-from PySide6.QtCore import (QCoreApplication, QPointF, Qt, QThread,
+from PySide6.QtCore import (QCoreApplication, QPointF, QSize, Qt, QThread,
                             QTimer, Signal)
-from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPixmap, QPolygonF
+from PySide6.QtGui import (QColor, QFont, QIcon, QImage, QPainter, QPen, QPixmap,
+                           QPolygonF)
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QHBoxLayout, QLabel, QListWidget,
-    QListWidgetItem,
+    QListWidgetItem, QToolButton,
     QPlainTextEdit, QPushButton, QSlider, QStackedWidget, QVBoxLayout, QWidget,
 )
 
@@ -160,6 +161,31 @@ class _CurlSolveJob(QThread):
             return
         self.done.emit(self._key, {"fit": fit, "image": image,
                                    "lattice": lattice})
+
+
+class _CurlCandidatesJob(QThread):
+    """"Find a better fit" (#274): the tuner's frozen-curl multi-start, ~2-4 s,
+    with a thumbnail of each candidate. Holds the viewer's solve slot — the
+    tuner is not re-entrant — so live slider solves wait for it."""
+
+    progress = Signal(object, int, int)  # key, done, total
+    done = Signal(object, object)        # key, [{"fit", "image"}]
+    failed = Signal(object, str)
+
+    def __init__(self, tuner, key, thumb_side: int):
+        super().__init__()
+        self._tuner, self._key, self._side = tuner, key, int(thumb_side)
+
+    def run(self) -> None:
+        try:
+            fits = self._tuner.candidates(
+                4, progress=lambda i, n: self.progress.emit(self._key, i, n))
+            out = [{"fit": f, "image": self._tuner.render(f, self._side)}
+                   for f in fits]
+        except Exception as e:  # noqa: BLE001
+            self.failed.emit(self._key, f"{type(e).__name__}: {e}")
+            return
+        self.done.emit(self._key, out)
 
 
 def _gray_or_rgb_qimage(arr) -> QImage:
@@ -477,6 +503,7 @@ class DebugViewerWidget(QWidget):
         self._prep_job: Optional[QThread] = None
         self._solve_job: Optional[QThread] = None
         self._live_pending: Optional[dict] = None
+        self._want_candidates = False
         self._live_timer = QTimer(self)
         self._live_timer.setSingleShot(True)
         self._live_timer.timeout.connect(self._submit_live)
@@ -697,6 +724,29 @@ class DebugViewerWidget(QWidget):
             f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
         self._live_note.setWordWrap(True)
         curl_layout.addWidget(self._live_note)
+        # "Find a better fit" (#274): the automatic fit can sit in a basin
+        # far worse than a point the sliders reach, which nobody finds by
+        # hand. A search over the sliders' own space, shown as outputs to
+        # pick from — a human picks, the cost cannot see a stretched page.
+        find_row = QHBoxLayout()
+        find_row.setContentsMargins(0, 0, 0, 0)
+        self.find_btn = QPushButton(self.tr("Find a better fit"))
+        self.find_btn.setToolTip(self.tr(
+            "Try a grid of curls, re-fitting the pose around each, and show "
+            "the best few results. Click one to use it."))
+        self.find_btn.clicked.connect(self._find_candidates)
+        find_row.addWidget(self.find_btn)
+        self._find_note = QLabel("")
+        self._find_note.setStyleSheet(
+            f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
+        find_row.addWidget(self._find_note, 1)
+        curl_layout.addLayout(find_row)
+        self._gallery = QWidget()
+        self._gallery_row = QHBoxLayout(self._gallery)
+        self._gallery_row.setContentsMargins(0, 0, 0, 0)
+        self._gallery_row.addStretch(1)
+        self._gallery.setVisible(False)
+        curl_layout.addWidget(self._gallery)
         # Which edge is bound (#272). γ is a lift AT the binding, so a page
         # whose binding side nothing upstream resolved — every single-page
         # capture — has nowhere to put it: the slider moved and the output
@@ -1331,6 +1381,12 @@ class DebugViewerWidget(QWidget):
         self.canvas.set_preview_image(None)
         self._live_timer.stop()
         self._live_pending = None
+        self._want_candidates = False
+        self._set_gallery([])
+        self.find_btn.setEnabled(self._solve_job is None
+                                 or not isinstance(self._solve_job,
+                                                   _CurlCandidatesJob))
+        self._find_note.setText("")
         self._slider_timer.stop()
         self._pending_slider = {}
         self._pending_canvas = {}
@@ -1549,6 +1605,8 @@ class DebugViewerWidget(QWidget):
 
     def _on_live_done(self, key, payload: dict) -> None:
         self._solve_job = None
+        if getattr(self, "_want_candidates", False) and key == self._tuner_key:
+            self._start_candidates()
         if key == self._tuner_key:
             lattice = payload["lattice"]
             lines = [[(float(x), float(y)) for x, y in r] for r in lattice]
@@ -1572,11 +1630,117 @@ class DebugViewerWidget(QWidget):
 
     def _on_live_failed(self, key, reason: str) -> None:
         self._solve_job = None
+        if getattr(self, "_want_candidates", False) and key == self._tuner_key:
+            self._start_candidates()
         if key == self._tuner_key:
             self._live_note.setText(self.tr("Live preview failed: {reason}")
                                     .format(reason=reason))
         if self._live_pending is not None:
             self._submit_live()
+
+    # ── "Find a better fit" (#274) ────────────────────────────────
+    #: Longer side of a candidate thumbnail, px.
+    CANDIDATE_THUMB = 240
+
+    def _find_candidates(self) -> None:
+        if self._tuner is None:
+            self._find_note.setText(
+                self._tuner_failed and self.tr("No live fit on this page.")
+                or self.tr("Preparing — try again in a moment."))
+            return
+        self._set_gallery([])
+        self.find_btn.setEnabled(False)
+        self._find_note.setText(self.tr("Searching…"))
+        if self._solve_job is not None:
+            self._want_candidates = True      # after the live solve in flight
+            return
+        self._start_candidates()
+
+    def _start_candidates(self) -> None:
+        self._want_candidates = False
+        job = _hold(_CurlCandidatesJob(self._tuner, self._tuner_key,
+                                       self.CANDIDATE_THUMB))
+        job.progress.connect(self._on_candidates_progress)
+        job.done.connect(self._on_candidates_done)
+        job.failed.connect(self._on_candidates_failed)
+        self._solve_job = job
+        job.start()
+
+    def _on_candidates_progress(self, key, done: int, total: int) -> None:
+        if key == self._tuner_key:
+            self._find_note.setText(self.tr("Searching… {done}/{total}")
+                                    .format(done=done, total=total))
+
+    def _on_candidates_done(self, key, items: list) -> None:
+        self._solve_job = None
+        self.find_btn.setEnabled(True)
+        if key == self._tuner_key:
+            self._set_gallery(items)
+            row = self.strip.currentRow()
+            cur = self._row_meta(row).get("dewarp_cost")
+            better = [it for it in items
+                      if cur and it["fit"].cost < 0.9 * float(cur)]
+            self._find_note.setText(
+                "" if not items else
+                self.tr("Click a result to use it.") if better else
+                self.tr("Nothing clearly better than the current fit."))
+            if not items:
+                self._find_note.setText(self.tr("No usable fit found."))
+        if self._live_pending is not None:
+            self._submit_live()
+
+    def _on_candidates_failed(self, key, reason: str) -> None:
+        self._solve_job = None
+        self.find_btn.setEnabled(True)
+        if key == self._tuner_key:
+            self._find_note.setText(self.tr("Search failed: {reason}")
+                                    .format(reason=reason))
+        if self._live_pending is not None:
+            self._submit_live()
+
+    def _set_gallery(self, items: list) -> None:
+        """One button per candidate: its output, and its cost against the
+        current fit's (the row's `dewarp_cost`)."""
+        while self._gallery_row.count() > 1:
+            w = self._gallery_row.takeAt(0).widget()
+            if w is not None:
+                w.deleteLater()
+        cur = self._row_meta(self.strip.currentRow()).get("dewarp_cost") \
+            if items else None
+        for i, it in enumerate(items):
+            fit = it["fit"]
+            pix = QPixmap.fromImage(_gray_or_rgb_qimage(it["image"]))
+            b = QToolButton()
+            b.setIcon(QIcon(pix))
+            b.setIconSize(QSize(pix.width(), pix.height()).scaled(
+                QSize(120, 160), Qt.AspectRatioMode.KeepAspectRatio))
+            b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+            d = self._from_curl(fit.curl)
+            b.setText(self.tr("cost ×{r:.2f}").format(r=fit.cost / float(cur))
+                      if cur else self.tr("fit {n}").format(n=i + 1))
+            b.setToolTip(self.tr(
+                "arch {arch:+.3f} · tilt {tilt:+.3f} · γ {gamma:+.3f}").format(
+                    **d))
+            b.clicked.connect(lambda _=False, c=dict(fit.curl):
+                              self._use_candidate(c))
+            self._gallery_row.insertWidget(i, b)
+        self._gallery.setVisible(bool(items))
+
+    def _use_candidate(self, curl: dict) -> None:
+        """Set the sliders to a candidate, show it live, and store it — as a
+        plain `manual_overrides.curl`, so nothing new is stored."""
+        values = self._from_curl(curl)
+        for k in ("arch", "tilt", "gamma"):
+            lo, _hi, step = self._RANGES[k]
+            sl = self._sliders[k]
+            sl.blockSignals(True)
+            sl.setValue(int(round((values[k] - lo) / step)))
+            sl.blockSignals(False)
+            self._slider_labels[k].setText(self._fmt(k, values[k]))
+        curl = self._to_curl(values["arch"], values["tilt"], values["gamma"])
+        self._live_pending = curl
+        self._submit_live()
+        self._store({"curl": curl})
 
     def _preview_curl(self, curl: dict) -> None:
         """Draw the sheet the curl sliders describe, without reprocessing.

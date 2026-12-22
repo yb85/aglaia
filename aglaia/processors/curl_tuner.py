@@ -145,6 +145,84 @@ class CurlTuner:
                        oob_fail=(oob > pdw.max_oob and not self._forced),
                        _grid=grid)
 
+    #: "Find a better fit" (#274): the automatic fit can sit in a basin whose
+    #: objective is 15-30x worse than a point the sliders can reach, and
+    #: nobody finds that point by hand. The seeds are a coarse grid of the
+    #: sliders' own space, each solved FROZEN — so a candidate is reproduced
+    #: exactly by storing its curl.
+    CANDIDATE_SLOPES = (-0.1, 0.0, 0.1)
+    CANDIDATE_GAMMAS = (0.0, 0.05, -0.05, 0.10, -0.10)
+    #: Two candidates whose grids differ by less than this, mean px on the
+    #: source, are the same page to the eye; the cheaper one is kept.
+    CANDIDATE_DISTINCT_PX = 4.0
+    #: Page size sanity, against the keystone's rough page: the objective
+    #: does not see the x-scale, and on G1 a candidate with the same cost as
+    #: the shipped fit came out 3.5x too wide.
+    CANDIDATE_DIMS = (0.5, 2.0)
+
+    def candidates(self, n: int = 4, progress=None) -> list[CurlFit]:
+        """Up to `n` visually distinct frozen-curl fits, cheapest first;
+        `progress(done, total)` after each solve.
+
+        Two stages, so the search stays near two seconds: the 3×3 grid of
+        (α, β) with no spine term, then the γ values on the `n` best of
+        those, keeping each (α, β)'s best γ — γ mostly refines a shape, and
+        a gallery of one shape at four γ would offer no choice. Fits that
+        would fail the `max_oob` gate, or whose page size is far from the
+        rough page, are dropped. A human picks among the rest: the cost alone
+        cannot tell a straight page from a stretched one."""
+        from aglaia.storage.debug_renderers import dewarp_grid_lattice
+
+        lo, hi = self.CANDIDATE_DIMS
+        rw, rh = (float(v) for v in self.ctx.rough_dims)
+        slopes = [(a, b) for a in self.CANDIDATE_SLOPES
+                  for b in self.CANDIDATE_SLOPES]
+        gammas = ([g for g in self.CANDIDATE_GAMMAS if g]
+                  if self.pdw._spine_axis(self.ctx) is not None else [])
+        total = len(slopes) + n * len(gammas)
+        done = 0
+
+        def fit_of(a, b, g):
+            nonlocal done
+            try:
+                fit = self.solve({"alpha": a, "beta": b, "gamma": g})
+            except Exception:  # noqa: BLE001 — one seed, not the search
+                fit = None
+            done += 1
+            if progress is not None:
+                progress(done, total)
+            if fit is None or fit.cost is None or not np.isfinite(fit.cost):
+                return None
+            pw, ph = fit.replay_params["page_dims"]
+            if fit.oob_fail or not (lo < pw / rw < hi and lo < ph / rh < hi):
+                return None
+            return fit
+
+        best = {}
+        for a, b in slopes:
+            fit = fit_of(a, b, 0.0)
+            if fit is not None:
+                best[(a, b)] = fit
+        for ab in sorted(best, key=lambda k: best[k].cost)[:n]:
+            for g in gammas:
+                fit = fit_of(*ab, g)
+                if fit is not None and fit.cost < best[ab].cost:
+                    best[ab] = fit
+        if progress is not None and done < total:
+            progress(total, total)
+        picked: list[CurlFit] = []
+        grids: list[np.ndarray] = []
+        for fit in sorted(best.values(), key=lambda f: f.cost):
+            grid = dewarp_grid_lattice(fit.replay_params, 9, 14)
+            if any(np.linalg.norm(grid - g, axis=-1).mean()
+                   < self.CANDIDATE_DISTINCT_PX for g in grids):
+                continue
+            picked.append(fit)
+            grids.append(grid)
+            if len(picked) == n:
+                break
+        return picked
+
     def render(self, fit: CurlFit, max_side: int = 900) -> np.ndarray:
         """The output of `fit`, its longer side at most `max_side` px.
 

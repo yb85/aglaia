@@ -207,6 +207,31 @@ live solve. The grid then falls back to the sheet drawn with the last fit's
 pose, and the note says so. Magenta deliberately, not the renderer's green:
 green is what was fitted, magenta is what the sliders are asking for.
 
+**Find a better fit (#274).** The automatic fit can settle in a basin far worse
+than a point the sliders reach. On D12 the best slider point has 1/20 of the
+automatic fit's cost, and nobody finds it by hand. The button runs
+`CurlTuner.candidates` on a worker thread, about 2–4 s. It solves a 3×3 grid
+of (α, β) with no spine term, then the γ values (±0.05, ±0.10) on the four
+best, keeping each shape's best γ. Every solve is frozen-curl, the same as the
+sliders, so a candidate is exactly a `manual_overrides.curl` and storage is
+unchanged. It drops a fit that would fail the `max_oob` gate, a fit whose page
+size is outside ½–2× the keystone's rough page, and a fit within 4 px of a
+cheaper one. Up to four outputs are shown, each with its cost against the
+current fit's (`dewarp_cost`). A click sets the sliders, shows the result live
+and stores the curl. **A human picks** because the cost cannot see the x-scale:
+on G1 one candidate had the same cost as the shipped fit and came out 3.5×
+too wide. Measured, the keypoint row deviation of the best candidate against
+the shipped fit:
+
+| page | shipped | best candidate |
+|---|---|---|
+| D12 | 0.298 mm | 0.060 mm (cost ×0.05) |
+| second stuck page | 0.228 mm | 0.066 mm (cost ×0.09) |
+| G1, G2, G3, G4, G6 | — | none cheaper than the shipped fit (best ×1.00–1.50) |
+
+The note says "Nothing clearly better" when no candidate is at least 10 %
+cheaper.
+
 **γ needs a binding side.** The spine γ is a lift *at the binding*, so it acts
 only where the page knows which edge is bound: a page of a spread gets it from
 the layout (`page_side`), a single-page capture has none. There the γ slider is
