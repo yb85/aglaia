@@ -100,3 +100,36 @@ def test_a_title_does_not_cross_the_crease():
     got = tighten_x(boxes, rect_x=(380, 950),
                     spine_side="right", gutter_x=920)
     assert got == (380, 920)
+
+
+
+def test_a_long_line_beside_a_narrower_title_is_kept():
+    """A tall title, then a long ordinary line a little wider than it, then
+    short lines. The title is the step that joins the long line to the
+    rest; walking without it left the line alone past the gap and cut its
+    first letters. Display lines stay in the walk."""
+    title = (940, 100, 1300, 150)       # 2× the line height, line-shaped
+    long_line = (905, 180, 1407, 204)   # off the page's axis: not centred
+    short = [(1000, 240 + 60 * i, x2, 264 + 60 * i)
+             for i, x2 in enumerate((1150, 1180, 1200, 1220))]
+    boxes = [title, long_line] + short
+    assert tighten_x(boxes, rect_x=(905, 1407))[0] == 905
+
+
+def test_the_widest_line_of_a_title_page_is_kept():
+    """A title page: every line centred and about as tall as the others, so
+    none counts as tall. The widest stands alone past the gap on both
+    sides; centred on the page's axis, it is kept."""
+    lines = [(1100, 100, 1300, 124), (905, 180, 1495, 206),
+             (1050, 260, 1350, 284), (1080, 340, 1320, 364),
+             (1120, 420, 1280, 444)]
+    assert tighten_x(lines, rect_x=(905, 1495)) == (905, 1495)
+
+
+def test_an_off_axis_strip_on_a_title_page_is_trimmed():
+    """The centred-line rule keeps the page's axis only: a line-shaped box
+    off it (the edge of a ruler, a cable) is still dropped by the gap."""
+    lines = [(1100, 100, 1300, 124), (1050, 260, 1350, 284),
+             (1080, 340, 1320, 364), (1120, 420, 1280, 444)]
+    strip = (1500, 500, 1700, 520)
+    assert tighten_x(lines + [strip], rect_x=(1050, 1700)) == (1050, 1350)

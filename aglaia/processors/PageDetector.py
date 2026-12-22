@@ -352,6 +352,33 @@ def tall_lines(boxes, *, ratio=TALL_BOX_RATIO):
             and (b[2] - b[0]) >= 2 * (b[3] - b[1])]
 
 
+# A sparse page (at most this many boxes: a title page) keeps every line
+# whose centre is within CENTRED_TOL × the page width of the page's axis.
+# See `centred_lines`.
+CENTRED_MAX_BOXES = 20
+CENTRED_TOL = 0.03
+
+
+def centred_lines(boxes, *, width, tol=CENTRED_TOL,
+                  max_boxes=CENTRED_MAX_BOXES):
+    """The line-shaped boxes (at least twice as wide as tall) of a sparse
+    page whose centre lies on the page's axis — the median of the box
+    centres — within `tol × width`.
+
+    That is a title page: every line a display line centred on one axis,
+    the widest standing alone past the gap test on both sides. Their
+    heights barely differ, so `tall_lines` finds none of them (every line
+    is a title, the median is a title too). An intruder comes from the
+    side of the book: its centre is off the axis. Empty above `max_boxes`
+    boxes: a body page is not a title page."""
+    if not boxes or len(boxes) > max_boxes:
+        return []
+    axis = float(np.median([(b[0] + b[2]) / 2 for b in boxes]))
+    return [b for b in boxes
+            if (b[2] - b[0]) >= 2 * (b[3] - b[1])
+            and abs((b[0] + b[2]) / 2 - axis) <= tol * width]
+
+
 def tighten_x(inner, *, rect_x, gap_frac=0.10,
               spine_side=None, gutter_x=None):
     """Horizontal bounds of one page: `(tight_x1, tight_x2)`.
@@ -375,9 +402,15 @@ def tighten_x(inner, *, rect_x, gap_frac=0.10,
     A title wider than the body column fails the gap test the same way: its
     ends stand alone past the column edge, so the walk stopped at the body
     and the title lost its first and last letters (a chapter opening lost
-    21 % of its title ink). Display lines (`tall_lines`) are therefore taken
-    out of the walk and always extend the bounds on the sides the gap test
-    decides. A hand is never both that tall and shaped like a line of text.
+    21 % of its title ink). Display lines (`tall_lines`) therefore always
+    extend the bounds on the sides the gap test decides, once the walk is
+    done. They stay IN the walk: a title narrower than the long line below
+    it is the step that joins that line to the rest, and walking without it
+    left the line alone past the gap and cut its first letters. A hand is
+    never both that tall and shaped like a line of text. On a title page
+    every line is a display line and none is taller than the median, so
+    the lines centred on the page's axis (`centred_lines`) extend the
+    bounds the same way.
 
     Under 4 boxes there is nothing to call an outlier against, so the page
     rect stands as it is.
@@ -386,27 +419,23 @@ def tighten_x(inner, *, rect_x, gap_frac=0.10,
     if len(inner) < 4:
         return x1, x2
     gap = gap_frac * max(1, x2 - x1)
-    tall = tall_lines(inner)
-    walk = [b for b in inner if b not in tall]
-    if len(walk) < 4:
-        # Too few body lines left to walk on: the old test, on everything.
-        walk, tall = inner, []
+    keep = tall_lines(inner) + centred_lines(inner, width=x2 - x1)
     if spine_side == "right" and gutter_x is not None:
         tight_x2 = int(min(x2, gutter_x))
     else:
-        xr = np.sort(np.array([b[2] for b in walk]))
+        xr = np.sort(np.array([b[2] for b in inner]))
         i = len(xr) - 1
         while i > 0 and xr[i] - xr[i - 1] > gap:
             i -= 1
-        tight_x2 = max([int(xr[i])] + [int(b[2]) for b in tall])
+        tight_x2 = max([int(xr[i])] + [int(b[2]) for b in keep])
     if spine_side == "left" and gutter_x is not None:
         tight_x1 = int(max(x1, gutter_x))
     else:
-        xl = np.sort(np.array([b[0] for b in walk]))
+        xl = np.sort(np.array([b[0] for b in inner]))
         j = 0
         while j < len(xl) - 1 and xl[j + 1] - xl[j] > gap:
             j += 1
-        tight_x1 = min([int(xl[j])] + [int(b[0]) for b in tall])
+        tight_x1 = min([int(xl[j])] + [int(b[0]) for b in keep])
     return tight_x1, tight_x2
 
 
