@@ -9,7 +9,7 @@
 TrapezoidalCorrection — keystone (pure perspective) correction by
 text-line vanishing-point estimation.
 
-See `docs/algorithms.md` for the column-quad / keystone design.
+See `aglaia-dev/private_docs/algorithms.md` for the column-quad / keystone design.
 
 Phase 1+2 scope (this file):
 - `line_source = "smear"` only (extract bboxes from BW via horizontal
@@ -593,7 +593,7 @@ class TrapezoidalCorrection(AbstractImageProcessor):
 
         # 3. Column quadrilateral via the decoupled estimator: VP from
         # all baselines (angles, RANSAC + TLS), L/R + top/bot anchors
-        # from the full-width subset only. See docs/algorithms.md
+        # from the full-width subset only. See aglaia-dev/private_docs/algorithms.md
         # §3.6.2.  The old `min_full_width_coverage` hard gate is gone:
         # angle evidence from short lines is no longer discarded, so the
         # only structural failure mode is < 3 full-width survivors

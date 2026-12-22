@@ -882,7 +882,7 @@ def fit_margin_line_clustered(points: np.ndarray, *, side: str,
     """Slope-bounded, cluster-aware column-margin fit.
 
     Replaces hard-anchor-box + max-cardinality RANSAC, both of which
-    fail on blockquote-heavy pages (see docs/algorithms.md §3.6.7):
+    fail on blockquote-heavy pages (see aglaia-dev/private_docs/algorithms.md §3.6.7):
     the anchor box can't distinguish perspective drift from indentation
     in raw x, and unconstrained RANSAC prefers a *tilted* band mixing
     body-margin and blockquote endpoints over the true near-vertical
@@ -1038,7 +1038,7 @@ def select_per_side_anchors(
     Seeds come from the **median of the top-40 %-widest baselines**
     — same robust statistic the old `select_full_width_baselines`
     used. Extremum (p5 / p95) seeds were tried (Track A in
-    `docs/algorithms.md` §3.6.4) but regressed pages with
+    `aglaia-dev/private_docs/algorithms.md` §3.6.4) but regressed pages with
     page-edge ink outliers (scan-44 A: rights [..., 1660, 1663,
     1663] dragged p95 onto noise). Median-of-top-40 %-widest
     rejects those without losing the per-side decoupling, which is
@@ -1342,7 +1342,7 @@ def detect_column_quad_from_baselines(
     sides is kept as real keystone rather than reconciled. ``None`` is the
     exact prior behaviour.
 
-    Decoupled estimator (see `docs/algorithms.md` §3.6.2):
+    Decoupled estimator (see `aglaia-dev/private_docs/algorithms.md` §3.6.2):
 
     * **Horizontal VP** fitted on *every* baseline via RANSAC + TLS
       refit on the inlier set. Short lines (blockquotes, chapter
