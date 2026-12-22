@@ -515,6 +515,10 @@ class ScanItemWidget(QWidget):
         # thumbnails decode. Reveal once, at the end of the first
         # refresh_composite, so the card appears complete.
         self._revealed = False
+        # "Flagged for review only" filter (#249), pushed by MainWindow. A
+        # filtered-out card is hidden AND tagged so the FlowLayout skips its
+        # slot rather than leaving a hole.
+        self._review_filter = False
         self.setVisible(False)
 
     # ──────────────────────── processing state ────────────────────────────
@@ -559,6 +563,40 @@ class ScanItemWidget(QWidget):
 
     def is_processing(self) -> bool:
         return self._is_processing
+
+    # ───────────────────────── review flags (#249) ──────────────────────────
+
+    def review_reasons(self, stem: str) -> list[str]:
+        """The page's review reasons: the ordered union of `review_reasons`
+        over the meta of every stage of ``stem`` (each step writes its own
+        prefix; see `aglaia.Status.flag_for_review`)."""
+        out: list[str] = []
+        entry = self.items.get(stem)
+        if entry is None:
+            return out
+        for node in entry["nodes"].values():
+            for r in (node.get("meta") or {}).get("review_reasons") or []:
+                if r not in out:
+                    out.append(r)
+        return out
+
+    def has_review_flags(self) -> bool:
+        """True when a visible (not hidden) layout of this scan is flagged."""
+        return any(self.review_reasons(st) for st, e in self.items.items()
+                   if st != self.raw_filestem and not e.get("trashed"))
+
+    def set_review_filter(self, on: bool) -> None:
+        """Show this card only if it carries a flagged page (``on``)."""
+        self._review_filter = bool(on)
+        self._apply_review_filter()
+
+    def _apply_review_filter(self) -> None:
+        out = self._review_filter and not self.has_review_flags()
+        if bool(self.property("filtered_out")) != out:
+            self.setProperty("filtered_out", out)
+            if self.parentWidget() is not None and self.parentWidget().layout():
+                self.parentWidget().layout().invalidate()
+        self.setVisible(self._revealed and not out)
 
     # ───────────────────────── internal bookkeeping ─────────────────────────
 
@@ -942,6 +980,8 @@ class ScanItemWidget(QWidget):
                                      actual_step, step_states)
             self._add_disabled_band(container, new_w, data, step_states)
             self._add_manual_pip(container, new_w, stem)
+            if stem != self.raw_filestem and not is_trashed:
+                self._add_review_badge(container, stem)
 
             from aglaia.gui.widgets import make_icon_button, place_overlay
             # Layout-level hide/show: eye-off when hidden, eye when
@@ -990,7 +1030,8 @@ class ScanItemWidget(QWidget):
         # construction to avoid flashing empty chrome before the thumbs land).
         if not self._revealed:
             self._revealed = True
-            self.setVisible(True)
+        # A flag may have just landed (or gone): re-apply the filter.
+        self._apply_review_filter()
 
     def _build_pixmap_w(self, node_info: Optional[dict], data: dict, actual_step: str,
                         max_w: int, is_final: bool
@@ -1236,6 +1277,18 @@ class ScanItemWidget(QWidget):
         pip = ManualPip(fields, parent=container)
         place_overlay(pip, container, (int(width) - ManualPip.SIZE) // 2,
                       int(container.height()) - ManualPip.SIZE - 4)
+
+    def _add_review_badge(self, container, stem: str) -> None:
+        """The flag on a page a step doubts (#249). Bottom edge, just right of
+        the eye toggle — the bottom-centre slot is the hand mark's and the
+        bottom right the OCR badge's. Absent on an unflagged page."""
+        reasons = self.review_reasons(stem)
+        if not reasons:
+            return
+        from aglaia.gui.widgets import ReviewBadge, place_overlay
+        badge = ReviewBadge(reasons, parent=container)
+        place_overlay(badge, container, 32,
+                      int(container.height()) - ReviewBadge.SIZE - 5)
 
     def _add_disabled_band(self, container, width, data, states) -> None:
         """Top-edge mini-map of the layout's disabled steps. Hidden when

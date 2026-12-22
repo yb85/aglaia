@@ -506,6 +506,28 @@ def _ocr_layer_available(conn, engine: str) -> bool:
     return False
 
 
+def _print_review_pages(db_path: str) -> None:
+    """List the pages a step flagged for review (#249), with their reasons.
+
+    The run's output is complete either way — a flagged page is exported like
+    any other — so this is information, not an error: exit code unchanged."""
+    try:
+        conn = open_db(db_path)
+        try:
+            pages = BranchRepo(conn).review_pages()
+        finally:
+            conn.close()
+    except Exception as e:  # noqa: BLE001 — a summary must not fail the run
+        print(f"WARN: review summary unavailable ({e})", file=sys.stderr)
+        return
+    if not pages:
+        return
+    print(f"Flagged for review: {len(pages)} page(s)")
+    for p in pages:
+        where = f"scan {p['idx']}" + (f" {p['branch_path']}" if p["branch_path"] else "")
+        print(f"  {where}: {', '.join(p['reasons'])}")
+
+
 def _run_exports(
     db_path: str,
     project_dir: Path,
@@ -1258,6 +1280,8 @@ def run(cfg: CliConfig) -> int:
             chain.stop()
         except Exception:
             pass
+
+    _print_review_pages(str(project_file))
 
     # OCR
     ocr_rc = 0

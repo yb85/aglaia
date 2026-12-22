@@ -38,7 +38,7 @@ from aglaia.processors.abstraction import AbstractImageProcessor, AbstractProces
 from aglaia.processors.batching import BatchableTrait, BatchItem
 from aglaia.processors import utils
 from aglaia.processors.manual import manual_value, stamp_manual
-from aglaia.Status import Status
+from aglaia.Status import Status, flag_for_review
 
 # Global JAX status
 HAS_JAX = False
@@ -382,6 +382,29 @@ class DewarpOption(AbstractProcessorOption):
     weak_cubic_cost: float = 2e-3
     weak_pose_cost: float = 40.0
     flat_below_spans: int = 6
+    # Review flags (#249). The fit only fails on OOB, so a runaway sheet that
+    # stays in bounds was reported SUCCESS. Three signals, from data the step
+    # already holds, set Status.REVIEW and add a `dewarp:<check>` reason to
+    # `review_reasons` (the output is unchanged):
+    #   curl_railed     — |α| or |β| ≥ review_curl_rail on a WEAK page: a
+    #                     few short lines drove the curl to the clip (±0.5);
+    #   stretch_weak    — horizontal scale ratio jx > review_weak_stretch on
+    #                     a weak page;
+    #   stretch_extreme — jx > review_max_stretch on any page.
+    # jx = p98 / p2 of the remap's local horizontal scale (source px per
+    # output px) over the central 90 % of the output grid: ~1.0-1.15 for a
+    # uniform rectification, > 1.4 for a local bulge or a squeezed column.
+    # Measured on the Dec 2026 review set (cur code): with the trap gate the
+    # union catches 10 of 12 real failures and none of the 6 good pages; jx
+    # alone is noisy (gutter decompression and extrapolated margins inflate
+    # it), hence the high threshold off weak pages. The issue also lists
+    # |γ| ≥ 0.099 (γ at the grid edge) × weak; since #248 a weak page gets no
+    # γ grid, so that test cannot fire and is not implemented. A hand-set
+    # curl is the user's model: never flagged. Starting values — re-measure.
+    review_flags: bool = True
+    review_curl_rail: float = 0.45
+    review_weak_stretch: float = 1.4
+    review_max_stretch: float = 2.5
     # Drop spans whose total width is < this fraction of the widest span
     # in the scan. Partial baselines at page edges (footer + author line
     # + page number — none of which span the full text column) bias the
@@ -461,6 +484,26 @@ def _span_evidence(dstpoints, span_counts) -> tuple[int, float]:
     widths = [float(np.ptp(x[a:a + k])) for a, k in zip(starts, counts)]
     x_range = float(np.ptp(x)) or 1.0
     return len(counts), float(np.mean(widths) / x_range)
+
+
+def _stretch_ratio(im_x, im_y) -> float | None:
+    """Non-uniformity of the remap's horizontal scale (#249): from the
+    backward map (output grid → source px), the length of the x-derivative —
+    source px per output px along a row — and its p98 / p2 over the central
+    90 % of the grid. ~1.0-1.15 for a uniform rectification; a local bulge or
+    a squeezed column reads > 1.4. Scale-free, so the decimated grid gives
+    the same number as the full map. None when the grid is too small."""
+    im_x = np.asarray(im_x, dtype=np.float64)
+    im_y = np.asarray(im_y, dtype=np.float64)
+    if im_x.ndim != 2 or im_x.shape[1] < 3:
+        return None
+    g = np.hypot(np.diff(im_x, axis=1), np.diff(im_y, axis=1))
+    h, w = g.shape
+    g = g[int(.05 * h):int(.95 * h) + 1, int(.05 * w):int(.95 * w) + 1]
+    if g.size == 0:
+        return None
+    lo, hi = np.percentile(g, [2, 98])
+    return round(float(hi / max(lo, 1e-6)), 3)
 
 
 def _parse_gammas(spec) -> tuple[float, ...]:
@@ -555,6 +598,8 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
     PROVIDES_META = frozenset({
         "char_h_frac", "success", "fallback_reason", "oob", "oob_forced",
         "dewarp_n_spans", "dewarp_weak", "dewarp_cost",
+        # review flags (#249): the measured stretch, and the page's reasons
+        "dewarp_jx", "review_reasons",
     })
     # page_side resolves binding_side=auto (unresolved → spine features off);
     # char_h_frac is a cache — recomputed when absent (#143).
@@ -691,6 +736,25 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                                "LM only: a page with fewer spans than this is "
                                "fitted as a flat sheet (curl frozen at 0). "
                                "0 = off.", advanced=True),
+        "review_flags": _b(True,
+                           "Flag a doubtful fit for review (status REVIEW + "
+                           "a reason in review_reasons) instead of reporting "
+                           "success: curl at the clip on a weak page, or a "
+                           "strongly non-uniform horizontal scale. The "
+                           "output is unchanged.", advanced=True),
+        "review_curl_rail": _f(0.45, 0.0, 0.5, 0.01,
+                               "Review flag: |α| or |β| at or above this on a "
+                               "weak page (the clip is 0.5).", advanced=True,
+                               visible_when={"review_flags": [True]}),
+        "review_weak_stretch": _f(1.4, 1.0, 10.0, 0.05,
+                                  "Review flag: horizontal scale ratio "
+                                  "(p98/p2 over the page) above this on a "
+                                  "weak page.", advanced=True,
+                                  visible_when={"review_flags": [True]}),
+        "review_max_stretch": _f(2.5, 1.0, 20.0, 0.1,
+                                 "Review flag: horizontal scale ratio above "
+                                 "this on any page.", advanced=True,
+                                 visible_when={"review_flags": [True]}),
         "min_span_width_ratio": _f(0.2, 0.0, 1.0, 0.05,
                                    "Drop spans whose width is less than this fraction "
                                    "of the widest span in the scan. 0 = disabled.",
@@ -1080,6 +1144,11 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         self.weak_cubic_cost = float(getattr(options, "weak_cubic_cost", 2e-3))
         self.weak_pose_cost = float(getattr(options, "weak_pose_cost", 40.0))
         self.flat_below_spans = int(getattr(options, "flat_below_spans", 6))
+        # Review flags (#249) — see DewarpOption.
+        self.review_flags = bool(getattr(options, "review_flags", True))
+        self.review_curl_rail = float(getattr(options, "review_curl_rail", 0.45))
+        self.review_weak_stretch = float(getattr(options, "review_weak_stretch", 1.4))
+        self.review_max_stretch = float(getattr(options, "review_max_stretch", 2.5))
 
         # page-dewarp Config: silence library prints; output sizing is driven
         # by the per-scan remap math below, not the library canvas.
@@ -2084,4 +2153,25 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         # Only max_oob (above) gates status. Sub-threshold fringe OOB is
         # expected on any non-zero page-margin remap.
         img_buf.meta["status"] = int(Status.SUCCESS)
+        # Review flags (#249): a fit the OOB gate passes can still be a
+        # runaway. Downgrades the status to REVIEW; the pixels stay.
+        jx = _stretch_ratio(im_x_dec, im_y_dec)
+        img_buf.meta["dewarp_jx"] = jx
+        flag_for_review(img_buf.meta, self._review_checks(params, ctx, jx),
+                        owner="dewarp")
         return img_buf
+
+    def _review_checks(self, params, ctx, jx) -> list[str]:
+        """The review signals that fire on this fit (see DewarpOption)."""
+        if not self.review_flags or ctx.manual_curl is not None:
+            return []
+        checks = []
+        curl = max(abs(float(params[6])), abs(float(params[7])))
+        if ctx.weak and curl >= self.review_curl_rail:
+            checks.append("curl_railed")
+        if jx is not None:
+            if ctx.weak and jx > self.review_weak_stretch:
+                checks.append("stretch_weak")
+            if jx > self.review_max_stretch:
+                checks.append("stretch_extreme")
+        return checks
