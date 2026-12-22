@@ -1006,6 +1006,78 @@ When `debug: true` or `--debug`, writes intermediate visualizations to `<workspa
 
 JAX cache lives at `./.jax_cache/` (auto-created). Persisting compilation across runs saves ~5s startup.
 
+## PageRectifier (`aglaia/processors/PageRectifier.py`, experimental, #257)
+
+One step in place of TrapezoidalCorrection → PageDewarper: the keystone and
+the curl are fitted together, as **one pinhole camera looking at one curled
+sheet**. Shipped in the opt-in pipeline `book_curved_joint`; the default
+pipeline does not use it.
+
+*Why.* Everything upstream of it (DPI resample, deskew rotation, page crop) is
+a similarity, so the deskewed page crop is still a true pinhole image: square
+pixels, a known optical axis, a focal that scales with the DPI. The pair
+breaks that: the keystone homography H turns the camera into a 5-DOF one
+(f_x ≠ f_y, skew) the dewarp cannot represent, and the dewarp then has to
+hold pitch by `shear_cost`. Fitted before H, the camera is a real one.
+
+*Model.* PageDewarper's LM objective (cubic sheet, free spine term, margin
+anchors) with three changes:
+
+- the **principal point is held** at the optical axis PageDetector stamps as
+  `principal_point` (carried by every COORDINATE step since); without it, the
+  crop centre. It is the 10-parameter camera with columns 8–9 pinned
+  (`lm_solver.Objective(fixed_pp=True)`);
+- the **focal is free** (`lm_solver.FocalFree`: one extra global, ln f, under
+  an L2 prior). The prior: the calibration through `crop_focal` when there is
+  one (`focal_prior_sd_calibrated`, 0.05), else a camera at
+  `camera_distance_mm` (300) from the page, f_px = D · dpi / 25.4
+  (`focal_prior_sd`, 0.3 in ln f);
+- **justified margins are required** (`margin_weight` 64, `margin_shear_cost`
+  0: pitch free). Margins are what make pitch and the focal observable.
+
+It runs in two stages: the plain cubic + margins with the focal free, from
+both curl seeds; then PageDewarper's own solve (spine term, BIC, failure
+ladder) at that focal, from that pose.
+
+*Fallback: the pair.* The page goes to TrapezoidalCorrection → PageDewarper,
+with the options of `fallback_pipeline`'s `pages_trap` / `pages_dewarp` steps
+(default `book_curved_x2`), when:
+
+| `rectify_fallback` | when | flagged |
+|---|---|---|
+| `no_margins` | no justified margin (centred, ragged, sparse text) | no |
+| `weak` | a sparse page (#248) | no |
+| `manual_quad` | the page carries a manual quad | no |
+| `joint_failed` / `joint_review` | the joint dewarp failed, or raised its own review reason | yes |
+| `focal` | fitted f outside [1/`focal_max_ratio`, `focal_max_ratio`] × prior (1.6) | yes |
+| `margins` | margin line ends off the fitted vertical page lines by more than `margin_max_rms_char` (0.5) char heights, RMS | yes |
+| `pose` | page tilt from the optical axis over `max_tilt_deg` (25°) | yes |
+
+"Flagged" = `review_reasons` gets `rectify:<reason>` and the status is
+REVIEW (#249): the joint model was tried and judged implausible.
+
+*Replay.* A joint page stamps `replay_kind: dewarp` with a PageDewarper stamp
+(the 10-parameter camera, its fitted focal): it replays exactly as a dewarp.
+A pair page stamps `replay_kind: rectify`, `replay_params: {mode: pair, trap,
+dewarp, mid_wh}`, and `replay_transform` returns the composite backward map
+(dewarp map, then H⁻¹) — the fold the engine would make of the two steps, so
+replay still resamples once. The page's coordinate meta (roi, erase, …) is
+carried through that same composite. Meta: `rectify_mode` (`joint` | `pair`),
+`rectify_focal`, `rectify_fallback`. Manual edits are PageDewarper's (curl,
+force, binding side); a manual curl skips stage 1.
+
+*Measured (Dec 2026, `scripts/geometry_harness.py`).* Synthetic scenes, mean
+RMS after best similarity 0.496 → 0.158 mm, worst 4.92 → 2.27 mm; every
+justified scene goes joint (curl_pitch12 1.71 → 0.03, curl_default 0.40 →
+0.04); centred and ragged fall back and are unchanged; curl_strong is worse
+at its max (1.59 → 2.27 mm). Geometry p50 404 ms vs 524 ms for the pair.
+Fixture corpus (12 real pages): mixed — margin verticality worst 1.52° →
+0.71°, median baseline curvature 0.97 → 1.02 px, x-scale worst 1.24 → 1.39;
+one page falls back on `pose`. Hence opt-in. Its limits: an old project
+without `principal_point` mostly falls back (a wrong axis makes the joint
+fit implausible); a page that tries the joint fit and falls back costs both
+solves; the pipeline preview panel does not draw a `rectify` stamp.
+
 ## MarginSetter (`aglaia/processors/MarginSetter.py`)
 
 The last step of every shipped pipeline (`output_margin`). It **crops to the

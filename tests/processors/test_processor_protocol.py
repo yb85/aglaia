@@ -347,9 +347,19 @@ def _dewarp_case():
     return PageDewarper(DewarpOption()), buf
 
 
+def _rectify_case():
+    """The dewarp's page through the joint step (#257): whichever way it
+    goes (joint, or the trap → dewarp pair), the carried geometry must be
+    its one stamped transform."""
+    from aglaia.processors.PageRectifier import PageRectifier, RectifierOption
+    _, buf = _dewarp_case()
+    return PageRectifier(RectifierOption()), buf
+
+
 #: One input per built-in COORDINATE processor that makes it actually warp.
 COORD_CASES = {"DPIfixer": _dpi_case, "SkewFinder": _skew_case,
-               "TrapezoidalCorrection": _trap_case, "PageDewarper": _dewarp_case}
+               "TrapezoidalCorrection": _trap_case, "PageDewarper": _dewarp_case,
+               "PageRectifier": _rectify_case}
 
 
 def _with_geometry(buf):
