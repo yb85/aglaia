@@ -98,6 +98,18 @@ def merge_layouts(boxes):
     return merged_groups
 
 
+# A detector box this many times the page's median box height is a title (or
+# another display line), not body text. See `tall_lines` and its callers.
+TALL_BOX_RATIO = 1.4
+
+
+# Gutter tolerance of `xy_cut`: a column covered by at most this fraction of
+# the boxes (at least one) still counts as whitespace, on pages with at least
+# GUTTER_BRIDGE_MIN_BOXES boxes. See `xy_cut`.
+GUTTER_BRIDGE_FRAC = 0.02
+GUTTER_BRIDGE_MIN_BOXES = 20
+
+
 def xy_cut(boxes, *, page_w, min_gap_frac=0.02):
     """Split detection boxes into column groups at vertical whitespace gutters.
 
@@ -117,23 +129,70 @@ def xy_cut(boxes, *, page_w, min_gap_frac=0.02):
     slot and forced the two real pages to fuse (the DBnet 2-up mis-split). Here
     a sub-gutter gap keeps boxes in the same column. The one knob,
     `min_gap_frac`, is the minimum gutter width as a fraction of page width —
-    directly interpretable, unlike the merge scorer's weights."""
+    directly interpretable, unlike the merge scorer's weights.
+
+    The gutter is not "a band NO box covers", though: one line end crossing
+    the crease (a long line, a detector box a little too wide, both likelier
+    at a higher detection resolution) bridged it and fused the two pages of
+    a spread into one child. So on a page with at least
+    `GUTTER_BRIDGE_MIN_BOXES` boxes, a column covered by at most
+    `GUTTER_BRIDGE_FRAC` of them (and at least one) still counts as
+    whitespace. Two exceptions keep a real block whole. A display line
+    (`TALL_BOX_RATIO` × the median height) always occupies its columns: a
+    title spanning two columns of one page is not a stray, and the naive
+    tolerance cut one in two. And a sparse page (a title page, a short
+    chapter end) gets no tolerance at all, since each of its few boxes
+    matters. Only a box that does bridge — part of it over covered columns
+    — is tolerated: a box over no covered column at all (a lone heading on
+    the facing page, a folio past the margin) is an island and keeps its own
+    run. A tolerated box still joins the run holding its centre, so nothing
+    is lost; only the split moves."""
     if not boxes:
         return []
     boxes = [tuple(int(v) for v in b) for b in boxes]
     min_gap = max(1, int(min_gap_frac * page_w))
-    # Union the x-intervals; a gap < min_gap stays inside the same run (the
-    # projection-profile "valley" must be a real gutter, not an inter-word gap).
-    ivals = sorted((b[0], b[2]) for b in boxes)
-    runs = []
-    cs, ce = ivals[0]
-    for s, e in ivals[1:]:
-        if s <= ce + min_gap:
-            ce = max(ce, e)
+    tol = (max(1, int(GUTTER_BRIDGE_FRAC * len(boxes)))
+           if len(boxes) >= GUTTER_BRIDGE_MIN_BOXES else 0)
+    if tol:
+        # Coverage count per column; a display line weighs more than `tol`.
+        h_med = float(np.median([b[3] - b[1] for b in boxes]))
+        x_hi = max(int(page_w), max(b[2] for b in boxes)) + 2
+        diff = np.zeros(x_hi + 1, dtype=np.int64)
+        for b in boxes:
+            w = tol + 1 if (b[3] - b[1]) >= TALL_BOX_RATIO * h_med else 1
+            diff[max(0, b[0])] += w
+            diff[max(0, b[2])] -= w
+        occ = np.cumsum(diff) > tol
+        # A box over no covered column at all bridges nothing: it is an
+        # island (a lone heading on an otherwise blank page, a folio past
+        # the margin) and keeps its own columns, as without the tolerance.
+        for b in boxes:
+            lo, hi = max(0, b[0]), max(0, b[2])
+            if hi > lo and not occ[lo:hi].any():
+                occ[lo:hi] = True
+        cols = np.flatnonzero(occ)
+        if cols.size:
+            # Runs of covered columns; a gap <= min_gap stays inside the run.
+            cuts = np.flatnonzero(np.diff(cols) > min_gap)
+            starts = np.concatenate(([cols[0]], cols[cuts + 1]))
+            ends = np.concatenate((cols[cuts], [cols[-1]]))
+            runs = [(int(a), int(e)) for a, e in zip(starts, ends)]
         else:
-            runs.append((cs, ce))
-            cs, ce = s, e
-    runs.append((cs, ce))
+            tol = 0
+    if not tol:
+        # Union the x-intervals; a gap < min_gap stays inside the same run
+        # (the projection-profile "valley" must be a real gutter, not an
+        # inter-word gap).
+        ivals = sorted((b[0], b[2]) for b in boxes)
+        runs = []
+        cs, ce = ivals[0]
+        for s, e in ivals[1:]:
+            if s <= ce + min_gap:
+                ce = max(ce, e)
+            else:
+                runs.append((cs, ce))
+                cs, ce = s, e
+        runs.append((cs, ce))
     if len(runs) == 1:
         b = boxes
         return [(min(x[0] for x in b), min(x[1] for x in b),
@@ -271,11 +330,6 @@ def _manual_layouts_for(input_buf, *, frame_wh):
         if len(pts) >= 3:
             out.append(pts)
     return out or None
-
-
-# A detector box this many times the page's median box height is a title (or
-# another display line), not body text. See `tall_lines` and its callers.
-TALL_BOX_RATIO = 1.4
 
 
 def tall_lines(boxes, *, ratio=TALL_BOX_RATIO):
