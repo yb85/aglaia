@@ -755,6 +755,8 @@ class _DewarpCtx:
     # Justified-margin anchors (#254): `lm_solver.MarginAnchors`, or None,
     # and the start value of each margin's page-x.
     anchors: Any = None
+    # Letter sizes (#321): `lm_solver.GlyphScale`, set by PageRectifier only.
+    glyphs: Any = None
     anchor_init: Any = None
     # The two sources of those anchors, (anchors, init) each: the detected
     # justified margins (automatic fit only) and the user's traced vertical
@@ -2406,14 +2408,15 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             return lm_solver.Objective(
                 ctx.span_counts, ctx.dstpoints,
                 focal=ctx.focal,
-                shear_cost=(self.margin_shear_cost if ctx.anchors is not None
+                shear_cost=(self.margin_shear_cost
+                            if ctx.anchors is not None or ctx.glyphs is not None
                             else float(self.cfg.SHEAR_COST)),
                 cubic_cost=self.weak_cubic_cost if weak else self.cubic_cost,
                 yaw_roll_cost=self.weak_pose_cost if weak else 0.0,
                 huber_delta=self.huber_delta,
                 weights=ctx.weights, spine=spine, n_cam=ctx.n_cam,
                 anchors=ctx.anchors, spine_free=spine_free,
-                fixed_pp=ctx.fixed_pp, **ctx.shape_kw)
+                fixed_pp=ctx.fixed_pp, glyphs=ctx.glyphs, **ctx.shape_kw)
 
         def _minimize(obj, x0, extra=(), **kw):
             # The margins' page-x (#254) and a free spine's (γ, ln s) (#256)

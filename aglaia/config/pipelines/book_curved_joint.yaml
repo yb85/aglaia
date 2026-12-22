@@ -50,12 +50,13 @@ pipeline:
     # pages_dewarp: one pinhole (principal point from PageDetector, focal
     # fitted around the calibration or `camera_distance_mm`), the cylinder +
     # spine sheet, straight baselines AND vertical justified margins. Pages
-    # without justified margins, weak pages, a manual quad and an implausible
+    # with neither justified margins nor enough letters, weak pages, a manual quad and an implausible
     # joint fit run the pages_trap + pages_dewarp pair of book_curved_x2.
     binding_side: auto
     camera_distance_mm: 300
     margin_weight: 64.0
     margin_shear_cost: 0.0
+    glyph_weight: 1.0          # letter sizes as evidence (#321); 0 = off
     slope_emphasis: 0.0
     spine_weight_boost: 4.0
     spine_weight_zone: 0.25

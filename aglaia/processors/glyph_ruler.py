@@ -34,7 +34,7 @@ from dataclasses import dataclass
 
 import cv2
 import numpy as np
-from scipy.spatial import cKDTree
+from scipy import sparse
 
 #: A size step between consecutive lines above this (ln) starts a new block.
 BLOCK_JUMP = 0.035
@@ -126,12 +126,26 @@ def _lines(y: np.ndarray, h: np.ndarray, xh: float) -> tuple[np.ndarray, int]:
     return np.abs(y[:, None] - mid[None]).argmin(1), len(mid)
 
 
-def _robust_lsq(A: np.ndarray, t: np.ndarray, ridge: float) -> np.ndarray:
+def _gram(A, w: np.ndarray) -> np.ndarray:
+    """AᵀWA, dense, for a dense or sparse A."""
+    if sparse.issparse(A):
+        return (A.T @ A.multiply(w[:, None]).tocsr()).toarray()
+    return (A * w[:, None]).T @ A
+
+
+def _differences(a: np.ndarray, b: np.ndarray, n: int):
+    """Sparse rows e_a − e_b."""
+    row, one = np.arange(len(a)), np.ones(len(a))
+    return sparse.csr_matrix((np.r_[one, -one], (np.r_[row, row], np.r_[a, b])),
+                             shape=(len(a), n))
+
+
+def _robust_lsq(A, t: np.ndarray, ridge: float) -> np.ndarray:
     w = np.ones(len(t))
     x = np.zeros(A.shape[1])
     for _ in range(12):
-        Aw = A * w[:, None]
-        x = np.linalg.solve(Aw.T @ Aw + ridge * np.eye(A.shape[1]), Aw.T @ (t * w))
+        x = np.linalg.solve(_gram(A, w * w) + ridge * np.eye(A.shape[1]),
+                            A.T @ (t * w * w))
         e = t - A @ x
         scale = max(1.4826 * float(np.median(np.abs(e))), _MIN_NOISE)
         w = 1 / np.sqrt(1 + (e / (2 * scale)) ** 2)
@@ -139,11 +153,16 @@ def _robust_lsq(A: np.ndarray, t: np.ndarray, ridge: float) -> np.ndarray:
 
 
 def _pairs(shapes: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray]:
-    k = min(k, len(shapes) - 1)
-    d, j = cKDTree(shapes).query(shapes, k=k + 1)
-    i = np.repeat(np.arange(len(shapes)), k)
-    ok = d[:, 1:].ravel() < _SHAPE_TOL
-    return i[ok], j[:, 1:].ravel()[ok]
+    """Each letter with its k most similar ones, when similar enough. Brute
+    force: a tree does not prune in 256 dimensions."""
+    n = len(shapes)
+    k = min(k, n - 1)
+    like = shapes @ shapes.T                # unit vectors: d² = 2 − 2·like
+    np.fill_diagonal(like, -1.0)
+    j = np.argpartition(-like, k - 1, axis=1)[:, :k].ravel()
+    i = np.repeat(np.arange(n), k)
+    ok = like[i, j] > 1.0 - _SHAPE_TOL ** 2 / 2
+    return i[ok], j[ok]
 
 
 def _blocks(size: np.ndarray, count: np.ndarray) -> np.ndarray:
@@ -164,6 +183,104 @@ def _blocks(size: np.ndarray, count: np.ndarray) -> np.ndarray:
     return block
 
 
+@dataclass(frozen=True)
+class GlyphMap:
+    """Letter sizes of a page as evidence for a camera + surface fit: ln size
+    in the cells of a grid, one set of cells per font-size block.
+
+    `width` / `height` are ln sizes known up to one constant per block, and
+    `root_w` / `root_h` the square roots B of their precision: a prediction m
+    costs |B (m − width)|², in units of the noise variance. B comes from
+    letter PAIRS, so a constant — of the page or of a block — costs nothing."""
+    pts: np.ndarray         # (K, 2) cell centroids, px of the measured image
+    width: np.ndarray       # (K,)
+    height: np.ndarray
+    root_w: np.ndarray      # (K, K)
+    root_h: np.ndarray
+    letters: int
+    blocks: int
+
+
+def _cell_sizes(a, b, t, n_cells: int, n_letters: int):
+    """ln size per cell from pairwise ratios t = size[a] − size[b], and the
+    square root of its precision. Pairs share letters, so the precision is
+    scaled down to one observation per letter."""
+    A = _differences(a, b, n_cells)
+    c = _robust_lsq(A, t, ridge=1e-3)
+    e = t - A @ c
+    var = max(1.4826 * float(np.median(np.abs(e))), _MIN_NOISE) ** 2
+    w = 1 / (1 + e * e / (4 * var))
+    L = _gram(A, w) * (n_letters / len(a)) / var
+    val, vec = np.linalg.eigh(L)
+    return c, np.sqrt(np.maximum(val, 0.0))[:, None] * vec.T
+
+
+def size_map(img: np.ndarray, lines: list[np.ndarray],
+             grid: tuple[int, int] = (8, 6)) -> GlyphMap | None:
+    """The `GlyphMap` of a page as photographed. `lines`: one (n, 2) polyline
+    per text line, px, left to right, in any order; the lines may be curved
+    and tilted. None when the page has too few separate letters on them."""
+    got = _letters(img)
+    if got is None or len(lines) < _MIN_BLOCK_LINES:
+        return None
+    shapes, x, y, sx, sy, h, xh = got
+    lines = sorted((np.asarray(p, float) for p in lines), key=lambda p: p[:, 1].mean())
+    n_lines = len(lines)
+    gap = np.full((n_lines, len(x)), np.inf)
+    for k, p in enumerate(lines):
+        inside = (x > p[0, 0] - 2 * xh) & (x < p[-1, 0] + 2 * xh)
+        gap[k, inside] = np.abs(np.interp(x[inside], p[:, 0], p[:, 1]) - y[inside])
+    line = gap.argmin(0)
+    use = np.flatnonzero(gap.min(0) < 0.8 * xh)
+    if len(use) < _MIN_LETTERS:
+        return None
+    shapes, x, y, sx, sy, h, line = (q[use] for q in (shapes, x, y, sx, sy, h, line))
+
+    # Line sizes, as in `measure`, next to one profile across the page: the
+    # curl shrinks the letters at the binding, and a short line that lies
+    # there is not set in a smaller font.
+    i, j = _pairs(shapes, 12)
+    ok = (line[i] != line[j]) & (np.abs(np.log(h[i] / h[j])) < 0.45)
+    i, j = i[ok], j[ok]
+    if len(i) < _MIN_PAIRS:
+        return None
+    (x0, x1), (y0, y1) = np.percentile(x, [1, 99]), np.percentile(y, [1, 99])
+    if x1 <= x0 or y1 <= y0:
+        return None
+    u = np.clip((x - x0) / (x1 - x0), 0, 1)
+    v = np.clip((y - y0) / (y1 - y0), 0, 1)
+    across = np.stack([(2 * u - 1) ** k for k in (1, 2, 3)], 1)
+    A = sparse.hstack([_differences(line[i], line[j], n_lines),
+                       sparse.csr_matrix(across[i] - across[j])]).tocsr()
+    size = np.log(sx * sy) / 2
+    line_size = _robust_lsq(A, size[i] - size[j], ridge=0.5)[:n_lines]
+    block = _blocks(line_size, np.bincount(line, minlength=n_lines))[line]
+
+    keep = np.flatnonzero(block >= 0)
+    if len(keep) < _MIN_LETTERS:
+        return None
+    nx, ny = grid
+    cell = (block * ny + np.minimum((v * ny).astype(int), ny - 1)) * nx \
+        + np.minimum((u * nx).astype(int), nx - 1)
+    ids, idx = np.unique(cell[keep], return_inverse=True)
+    node = np.full(len(x), -1)
+    node[keep] = idx
+    i, j = _pairs(shapes[keep], 8)
+    i, j = keep[i], keep[j]
+    ok = ((block[i] == block[j]) & (node[i] != node[j])
+          & (np.abs(np.log(h[i] / h[j])) < 0.25))
+    i, j = i[ok], j[ok]
+    if len(i) < _MIN_PAIRS:
+        return None
+    n = np.bincount(idx)
+    w, rw = _cell_sizes(node[i], node[j], np.log(sx[i] / sx[j]), len(ids), len(keep))
+    hh, rh = _cell_sizes(node[i], node[j], np.log(sy[i] / sy[j]), len(ids), len(keep))
+    return GlyphMap(
+        pts=np.stack([np.bincount(idx, x[keep]) / n, np.bincount(idx, y[keep]) / n], 1),
+        width=w, height=hh, root_w=rw, root_h=rh, letters=len(keep),
+        blocks=len(np.unique(block[keep])))
+
+
 def measure(img: np.ndarray, dpi: float) -> GlyphField | None:
     """The slow scale field of a flattened page (dark text on light), or None
     when it holds too few separate letters to tell."""
@@ -181,9 +298,7 @@ def measure(img: np.ndarray, dpi: float) -> GlyphField | None:
     if len(i) < _MIN_PAIRS:
         return None
     size = np.log(sx * sy) / 2
-    A = np.zeros((len(i), n_lines))
-    A[np.arange(len(i)), line[i]] = 1
-    A[np.arange(len(i)), line[j]] = -1
+    A = _differences(line[i], line[j], n_lines)
     line_size = _robust_lsq(A, size[i] - size[j], ridge=0.5)
     block = _blocks(line_size, np.bincount(line, minlength=n_lines))[line]
 
