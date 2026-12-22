@@ -185,13 +185,27 @@ page width beside its raw value. Ranges cover the whole `delbrel-oc9` corpus
 (276 fitted pages: |arch| ≤ 0.325, |tilt| ≤ 0.250, |γ| ≤ 0.100) at a 0.001
 step, about one step per slider pixel.
 
-**The grid previews live.** Dragging a curl slider redraws the sheet in
-magenta over the fitted grid, from the same builder the remap uses
-(`dewarp_grid_lattice`) with the row's stamp and the edited curl substituted —
-so it is the surface, not an approximation of it. The pose is the last fit's:
-a rerun re-optimises it around the frozen shape, so the final page shifts a
-little. Magenta deliberately, not the renderer's green: green is what was
-fitted, magenta is what the sliders are asking for.
+**The preview is the real result (#273).** The first time a dewarp row is
+selected, a worker thread builds the page's dewarp problem once
+(`processors/curl_tuner.CurlTuner`: the input node decoded as a rerun decodes
+it, the step's options from the running chain — calibration included — or,
+without one, from the project's stored pipeline). Each slider move then runs,
+off the GUI thread, the rerun's own frozen-curl solve: the pose, principal
+point and page size are re-fitted around the curl, exactly as on reprocess.
+The magenta grid on the source is that fit, and a low-resolution remap of it
+(≤ 900 px) replaces the output half of the picture, framed in magenta. The
+grid and the output match the rerun to the pixel (D12: 0.000 px). The old
+preview drew the new curl with the last fit's pose and was off the rerun by
+up to ~100 px (D12, tilt +0.05: the rerun moved the grid 47 px on average and
+the old preview was 47 px off it, 100 px at worst). Solves are debounced (40 ms) and never queued:
+one runs at a time and only the latest slider position waits, so a fast drag
+cannot pile up work. A solve takes 40–150 ms. The note under the sliders gives
+the result's size, and warns when the curl would fail the `max_oob` gate, so
+the rerun would fall back to a gray page unless **Force dewarp** is on. A
+page the dewarp passed through (too few spans), or a non-LM backend, has no
+live solve. The grid then falls back to the sheet drawn with the last fit's
+pose, and the note says so. Magenta deliberately, not the renderer's green:
+green is what was fitted, magenta is what the sliders are asking for.
 
 **γ needs a binding side.** The spine γ is a lift *at the binding*, so it acts
 only where the page knows which edge is bound: a page of a spread gets it from

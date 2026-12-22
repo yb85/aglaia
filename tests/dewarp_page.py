@@ -68,3 +68,46 @@ def dewarper(**options):
     step = copy.deepcopy(step)
     step.setdefault("options", {}).update(options)
     return harness().build_processor(step)
+
+
+def dewarp_project(path: str, *, overrides: dict | None = None) -> dict:
+    """A project at `path` holding the synthetic page as two nodes — the
+    keystone output and the dewarp of it — under the shipped pipeline, as a
+    run would have stored them. Returns their ids."""
+    from aglaia.assets import config_path
+    from aglaia.storage.db import open_db
+    from aglaia.storage.persister import encode_image
+    from aglaia.storage.repo import (ImageRepo, ManualOverrideRepo, NodeRepo,
+                                     PipelineRepo, ProjectRepo, ScanRepo)
+
+    yaml_text = Path(config_path("pipelines", "book_curved_x2.yaml")).read_text()
+    gh = harness()
+    names = [s.get("name") for s in gh.pipeline_steps()]
+    trap_i, dew_i = names.index("pages_trap") + 1, names.index("pages_dewarp") + 1
+    src = dewarp_input()
+    out = dewarper().run(dewarp_input(overrides=overrides))
+    conn = open_db(path)
+    ProjectRepo(conn).init("T", "t")
+    pid = PipelineRepo(conn).upsert(yaml_text, "book_curved_x2",
+                                    step_count=len(names))
+    sid = ScanRepo(conn).create("import", pid)
+    ids = {"scan_id": sid}
+    parent = None
+    for idx, name, b in ((trap_i, "pages_trap", src),
+                         (dew_i, "pages_dewarp", out)):
+        blob, fmt, w, h = encode_image(b.buffer, b.type.name)
+        iid = ImageRepo(conn).insert(blob, fmt, b.type.name, w, h, b.dpi)
+        meta = {k: v for k, v in b.meta.items() if k != "manual_overrides"}
+        parent = NodeRepo(conn).insert(
+            scan_id=sid, parent_id=parent, pipeline_version_id=pid,
+            step_idx=idx, step_name=f"{idx:02d}_{name}",
+            processor_name=("TrapezoidalCorrection" if name == "pages_trap"
+                            else "PageDewarper"),
+            branch_label="A", depth=idx, filestem="p", image_id=iid,
+            meta=meta)
+        ids[name] = parent
+    if overrides:
+        ManualOverrideRepo(conn).set(sid, "A", overrides)
+    conn.commit()
+    conn.close()
+    return ids

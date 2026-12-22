@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import base64
 import json
+import threading
 from typing import Optional
 
 from PySide6.QtCore import (QCoreApplication, QPointF, Qt, QThread,
@@ -75,13 +76,102 @@ class _OverlayJob(QThread):
         try:
             conn = open_db(self._db_path)
             try:
-                images = render_chain_overlays(conn, self._leaf)
+                with _PAGE_DEWARP_CFG:
+                    images = render_chain_overlays(conn, self._leaf)
             finally:
                 conn.close()
         except Exception as e:
             self.failed.emit(f"{type(e).__name__}: {e}")
             return
         self.done.emit(images)
+
+
+#: page-dewarp keeps its tuning in ONE process-wide config object. The overlay
+#: renderer swaps its own values in for its span pass; building a dewarp
+#: problem (the live curl preview's tuner) stamps the step's. Run side by side
+#: on two threads, either can read the other's values — a page then "has" one
+#: span. Both hold this lock for the whole of their pass.
+_PAGE_DEWARP_CFG = threading.Lock()
+
+#: Live-preview jobs still running, held here rather than by their viewer: a
+#: tab closed mid-solve must not destroy a running QThread (Qt aborts the
+#: process on that). Each removes itself when it finishes.
+_LIVE_JOBS: set = set()
+
+
+def _hold(job: QThread) -> QThread:
+    _LIVE_JOBS.add(job)
+    job.finished.connect(lambda j=job: _LIVE_JOBS.discard(j))
+    return job
+
+
+class _CurlPrepJob(QThread):
+    """Builds the page's `CurlTuner` off the GUI thread (#273): decode the
+    dewarp's input node and assemble its spans and keypoints, once per page —
+    the expensive half of a dewarp."""
+
+    done = Signal(object, object)       # key, CurlTuner
+    failed = Signal(object, str)        # key, reason
+
+    def __init__(self, db_path: str, node_id: int, options, overrides: dict,
+                 key):
+        super().__init__()
+        self._db_path, self._node_id = db_path, int(node_id)
+        self._options, self._overrides, self._key = options, overrides, key
+
+    def run(self) -> None:
+        from aglaia.processors.curl_tuner import tuner_for_node
+        try:
+            conn = open_db(self._db_path)
+            try:
+                with _PAGE_DEWARP_CFG:
+                        tuner = tuner_for_node(conn, self._node_id,
+                                           options=self._options,
+                                           overrides=self._overrides)
+            finally:
+                conn.close()
+        except Exception as e:  # noqa: BLE001 — the preview degrades, the editor stays
+            self.failed.emit(self._key, f"{type(e).__name__}: {e}")
+            return
+        self.done.emit(self._key, tuner)
+
+
+class _CurlSolveJob(QThread):
+    """One live frozen-curl solve + low-resolution output (#273), ~30-150 ms.
+    Never more than one per viewer in flight: the viewer keeps only the
+    LATEST slider position waiting, so a fast drag cannot queue solves."""
+
+    done = Signal(object, object)       # key, payload
+    failed = Signal(object, str)
+
+    def __init__(self, tuner, curl: dict, key, max_side: int):
+        super().__init__()
+        self._tuner, self._curl, self._key = tuner, dict(curl), key
+        self._max_side = int(max_side)
+
+    def run(self) -> None:
+        from aglaia.storage.debug_renderers import dewarp_grid_lattice
+        try:
+            fit = self._tuner.solve(self._curl)
+            image = self._tuner.render(fit, self._max_side)
+            lattice = dewarp_grid_lattice(fit.replay_params, 18, 28)
+        except Exception as e:  # noqa: BLE001
+            self.failed.emit(self._key, f"{type(e).__name__}: {e}")
+            return
+        self.done.emit(self._key, {"fit": fit, "image": image,
+                                   "lattice": lattice})
+
+
+def _gray_or_rgb_qimage(arr) -> QImage:
+    import numpy as np
+    a = np.ascontiguousarray(arr)
+    if a.ndim == 2:
+        img = QImage(a.data, a.shape[1], a.shape[0], a.strides[0],
+                     QImage.Format.Format_Grayscale8)
+    else:
+        img = QImage(a.data, a.shape[1], a.shape[0], a.strides[0],
+                     QImage.Format.Format_RGB888)
+    return img.copy()       # own the pixels: `a` dies with this frame
 
 
 def _draw_overlay(pix: QPixmap, processor: str, meta: dict) -> QPixmap:
@@ -367,10 +457,29 @@ class DebugViewerWidget(QWidget):
     _auto_process_session: Optional[bool] = None
 
     def __init__(self, db_path: str, leaf_node_id: int,
-                 title_hint: str = "", parent=None, *, reprocess_cb=None):
+                 title_hint: str = "", parent=None, *, reprocess_cb=None,
+                 step_options_cb=None):
         super().__init__(parent)
         self.db_path = db_path
         self.leaf_node_id = leaf_node_id
+        #: ``cb(step_name) -> options | None`` — a step's option object as
+        #: the running chain holds it (calibration injected). The live curl
+        #: preview builds its dewarper from it; without one it rebuilds the
+        #: step from the project's stored pipeline.
+        self._step_options_cb = step_options_cb
+        self._row_nodes: list[tuple] = []
+        # Live curl preview (#273): the tuner for the selected page, the key
+        # it was built for, the latest slider position not yet solved, and
+        # the job in flight (at most one of each kind).
+        self._tuner = None
+        self._tuner_key = None
+        self._tuner_failed: Optional[str] = None
+        self._prep_job: Optional[QThread] = None
+        self._solve_job: Optional[QThread] = None
+        self._live_pending: Optional[dict] = None
+        self._live_timer = QTimer(self)
+        self._live_timer.setSingleShot(True)
+        self._live_timer.timeout.connect(self._submit_live)
         #: ``cb(scan_id, branch_path)`` — reruns one page-branch from its
         #: split point. Without it the editor still stores overrides; only
         #: the rerun is unavailable.
@@ -577,8 +686,17 @@ class DebugViewerWidget(QWidget):
             [("arch", self.tr("Arch")), ("tilt", self.tr("Tilt")),
              ("gamma", self.tr("Spine γ"))],
             self.tr("Arch is the mid-page rise, tilt slides its crest. "
-                    "The grid previews the sheet live; the pose is re-fitted "
-                    "on reprocess, so the final page shifts a little."))
+                    "The magenta grid and the output on the right show the "
+                    "real result: the pose is re-fitted live around the "
+                    "curl, as the rerun does."))
+        # What the live preview is doing (#273): preparing, the result's
+        # size, or why it is off (the page then falls back to the sheet-only
+        # grid, drawn with the last fit's pose).
+        self._live_note = QLabel("")
+        self._live_note.setStyleSheet(
+            f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
+        self._live_note.setWordWrap(True)
+        curl_layout.addWidget(self._live_note)
         # Which edge is bound (#272). γ is a lift AT the binding, so a page
         # whose binding side nothing upstream resolved — every single-page
         # capture — has nowhere to put it: the slider moved and the output
@@ -690,11 +808,16 @@ class DebugViewerWidget(QWidget):
             images: list[dict] = []
             keys: list[tuple] = []
             steps: list[int | None] = []
+            nodes: list[tuple] = []
             for node in chain:
                 if node.get("processor_name") is None:
                     continue
                 rendered = _render_one(conn, node)
                 images.extend(rendered)
+                # (node id, its parent, its step name): what the live curl
+                # preview rebuilds the step from (#273).
+                nodes.extend([(node.get("id"), node.get("parent_id"),
+                               node.get("step_name"))] * len(rendered))
                 # `branch_path` is the node's `branch_label` (or "" for the
                 # pre-split trunk) — the same rule `step_overrides` uses.
                 keys.extend([(node.get("scan_id"),
@@ -704,6 +827,7 @@ class DebugViewerWidget(QWidget):
                 steps.extend([None if sidx is None else int(sidx)] * len(rendered))
             self._row_keys = keys
             self._row_steps = steps
+            self._row_nodes = nodes
         finally:
             conn.close()
 
@@ -1204,6 +1328,9 @@ class DebugViewerWidget(QWidget):
         # A preview — and an uncommitted drag — belong to the row they were
         # made on.
         self.canvas.set_preview(None)
+        self.canvas.set_preview_image(None)
+        self._live_timer.stop()
+        self._live_pending = None
         self._slider_timer.stop()
         self._pending_slider = {}
         self._pending_canvas = {}
@@ -1225,6 +1352,7 @@ class DebugViewerWidget(QWidget):
             self._slider_labels[k].setText(
                 "—" if v is None else self._fmt(k, float(v)))
         self._sync_binding(row, stored)
+        self._ensure_tuner(row)
         mine = self._stage_stored(row)
         self._manual_note.setText(
             self.tr("manual: {fields}").format(fields=", ".join(mine))
@@ -1305,7 +1433,13 @@ class DebugViewerWidget(QWidget):
             derived[key] = float(value)
             curl = self._to_curl(derived["arch"], derived["tilt"],
                                  derived["gamma"])
-            self._preview_curl(curl)
+            if self._live_coming():
+                # The real result is on its way: the old-pose grid would only
+                # flash a wrong answer first (#273).
+                self._live_pending = curl
+                self._live_timer.start(self.LIVE_PREVIEW_MS)
+            else:
+                self._preview_curl(curl)
             self._pending_slider = {"curl": curl}
         sl = self._sliders.get(key)
         if sl is not None and sl.isSliderDown():
@@ -1325,6 +1459,124 @@ class DebugViewerWidget(QWidget):
         fields, self._pending_slider = self._pending_slider, {}
         if fields:
             self._store(fields)
+
+    # ── live curl preview (#273) ──────────────────────────────────
+    #: Debounce of the live solve. A drag emits a value per pixel; at most one
+    #: solve runs and only the latest position waits, so this only trims the
+    #: work of a fast drag — the preview still follows within a solve.
+    LIVE_PREVIEW_MS = 40
+    #: Longer side of the live output, px: enough to see a bent line.
+    LIVE_MAX_SIDE = 900
+
+    def _live_key(self, row: int):
+        """What a tuner is built from: the dewarp's input node, its step and
+        the page's overrides other than the curl (`force` and `binding_side`
+        change the problem). The dewarp node itself is NOT in it: a curl
+        commit reruns the step and leaves its input — and the tuner — as is."""
+        if "curl" not in _editable(self._row_key(row)[2] if self._row_key(row)
+                                   else ""):
+            return None
+        nodes = getattr(self, "_row_nodes", None) or []
+        if not 0 <= row < len(nodes):
+            return None
+        nid, parent, step = nodes[row]
+        meta = self._row_meta(row)
+        if nid is None or parent is None or not (
+                meta.get("replay_params") or {}).get("params"):
+            return None
+        rest = {k: v for k, v in self._stored(row).items() if k != "curl"}
+        return (int(parent), str(step or ""),
+                json.dumps(rest, sort_keys=True, default=str), int(nid))
+
+    def _ensure_tuner(self, row: int) -> None:
+        key = self._live_key(row)
+        if key is None:
+            self._tuner, self._tuner_key, self._tuner_failed = None, None, None
+            self._live_note.setText("")
+            return
+        if self._tuner_key is not None and key[:3] == self._tuner_key[:3]:
+            return                      # built, building, or known to fail
+        self._tuner, self._tuner_key, self._tuner_failed = None, key, None
+        options = None
+        if self._step_options_cb is not None:
+            try:
+                options = self._step_options_cb(key[1])
+            except Exception:
+                options = None
+        overrides = json.loads(key[2])
+        prep = _hold(_CurlPrepJob(self.db_path, key[3], options, overrides,
+                                  key))
+        prep.done.connect(self._on_tuner_ready)
+        prep.failed.connect(self._on_tuner_failed)
+        self._prep_job = prep
+        self._live_note.setText(self.tr("Preparing the live preview…"))
+        prep.start()
+
+    def _live_coming(self) -> bool:
+        """A tuner exists or is being built for the selected page."""
+        return self._tuner_key is not None and self._tuner_failed is None
+
+    def _on_tuner_ready(self, key, tuner) -> None:
+        if key != self._tuner_key:
+            return
+        self._tuner = tuner
+        self._live_note.setText("")
+        if self._live_pending is not None:
+            self._submit_live()
+
+    def _on_tuner_failed(self, key, reason: str) -> None:
+        if key != self._tuner_key:
+            return
+        self._tuner_failed = reason
+        self._live_note.setText(self.tr(
+            "Live preview unavailable ({reason}); the grid shows the sheet "
+            "with the last fit's pose.").format(reason=reason))
+        if self._live_pending is not None:
+            self._preview_curl(self._live_pending)
+            self._live_pending = None
+
+    def _submit_live(self) -> None:
+        if (self._tuner is None or self._live_pending is None
+                or self._solve_job is not None):
+            return          # the ready / done handlers pick the pending up
+        curl, self._live_pending = self._live_pending, None
+        job = _hold(_CurlSolveJob(self._tuner, curl, self._tuner_key,
+                                  self.LIVE_MAX_SIDE))
+        job.done.connect(self._on_live_done)
+        job.failed.connect(self._on_live_failed)
+        self._solve_job = job
+        job.start()
+
+    def _on_live_done(self, key, payload: dict) -> None:
+        self._solve_job = None
+        if key == self._tuner_key:
+            lattice = payload["lattice"]
+            lines = [[(float(x), float(y)) for x, y in r] for r in lattice]
+            lines += [[(float(x), float(y)) for x, y in c]
+                      for c in lattice.transpose(1, 0, 2)]
+            self.canvas.set_preview(lines)
+            rect = (self._current_geom or {}).get("output_rect")
+            if rect:
+                self.canvas.set_preview_image(
+                    _gray_or_rgb_qimage(payload["image"]), rect)
+            fit = payload["fit"]
+            note = self.tr("live result: {w} × {h} px").format(
+                w=fit.out_wh[0], h=fit.out_wh[1])
+            if fit.oob_fail:
+                note += " · " + self.tr(
+                    "out of bounds: the rerun will fall back unless Force "
+                    "dewarp is on")
+            self._live_note.setText(note)
+        if self._live_pending is not None:
+            self._submit_live()
+
+    def _on_live_failed(self, key, reason: str) -> None:
+        self._solve_job = None
+        if key == self._tuner_key:
+            self._live_note.setText(self.tr("Live preview failed: {reason}")
+                                    .format(reason=reason))
+        if self._live_pending is not None:
+            self._submit_live()
 
     def _preview_curl(self, curl: dict) -> None:
         """Draw the sheet the curl sliders describe, without reprocessing.
@@ -1508,6 +1760,8 @@ class DebugViewerWidget(QWidget):
             if mine else "")
         self._mark_pending(int(key[0]), key[1], row)
         self._sync_run_controls()
+        # `force` / `binding_side` change the problem the tuner was built on.
+        self._ensure_tuner(row)
         self._reprocess_if_auto()
 
     def _reprocess_if_auto(self) -> None:

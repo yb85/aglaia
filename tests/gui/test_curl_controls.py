@@ -207,3 +207,96 @@ def test_a_spread_page_reports_the_side_it_found(viewer):
                     "dewarp_spine_axis": {"s_x": 0.2, "x0": 0.0}})
     assert viewer._sliders["gamma"].isEnabled()
     assert viewer._binding_note.text() == "found: left edge"
+
+
+# ── the live result (#273) ────────────────────────────────────────────
+
+def _wait(pred, timeout_s=20.0):
+    import time
+
+    from PySide6.QtWidgets import QApplication
+    t0 = time.monotonic()
+    while not pred():
+        QApplication.processEvents()
+        if time.monotonic() - t0 > timeout_s:
+            raise AssertionError("timed out")
+        time.sleep(0.005)
+
+
+@pytest.fixture()
+def project_viewer(tmp_path):
+    from PySide6.QtWidgets import QApplication
+
+    from tests.dewarp_page import dewarp_project
+    QApplication.instance() or QApplication([])
+    path = str(tmp_path / "p.agl")
+    ids = dewarp_project(path)
+    v = DebugViewerWidget(path, ids["pages_dewarp"])
+    v.auto_chk.setChecked(False)
+    _wait(lambda: not v._overlay_job.isRunning())
+    _wait(lambda: v._overlay_geom and v._overlay_geom[-1])   # composites in
+    row = next(i for i, k in enumerate(v._row_keys) if k[2] == "PageDewarper")
+    v.strip.setCurrentRow(row)
+    _wait(lambda: v._tuner is not None or v._tuner_failed)
+    assert v._tuner is not None, v._tuner_failed
+    yield v
+    _wait(lambda: v._solve_job is None)
+
+
+def test_a_slider_move_shows_the_real_result_off_the_gui_thread(project_viewer):
+    import time
+
+    from aglaia.storage.debug_renderers import dewarp_grid_lattice
+    v = project_viewer
+    sl = v._sliders["tilt"]
+    t0 = time.perf_counter()
+    sl.setValue(sl.value() + 50)                # tilt +0.05
+    dt = time.perf_counter() - t0
+    # The handler only queues: no solve, no remap on the GUI thread.
+    assert dt < 0.02, f"slider handler blocked {dt * 1000:.0f} ms"
+    assert v.canvas._preview_image is None
+    curl = v._pending_slider["curl"]
+    _wait(lambda: v.canvas._preview_image is not None)
+    _wait(lambda: v._solve_job is None)
+    # The grid drawn is the rerun's: the same frozen-curl solve.
+    want = dewarp_grid_lattice(v._tuner.solve(curl).replay_params, 18, 28)
+    got = np.asarray([p for ln in v.canvas._preview[:want.shape[0]]
+                      for p in ln])
+    assert np.abs(got - want.reshape(-1, 2)).max() < 1e-3
+    image, rect = v.canvas._preview_image
+    assert rect == [float(x) for x in v._current_geom["output_rect"]]
+    assert max(image.width(), image.height()) <= v.LIVE_MAX_SIDE
+    assert "live result" in v._live_note.text()
+
+
+def test_a_drag_never_queues_more_than_one_solve(project_viewer):
+    v = project_viewer
+    sl = v._sliders["arch"]
+    started = []
+    real = v._submit_live
+
+    def spy():
+        before = v._solve_job
+        real()
+        if v._solve_job is not None and v._solve_job is not before:
+            started.append(1)
+    v._submit_live = spy
+    v._live_timer.timeout.disconnect()
+    v._live_timer.timeout.connect(spy)
+    for i in range(40):                          # a fast drag, no event loop
+        sl.setValue(sl.value() + 1)
+    _wait(lambda: v._solve_job is None and v._live_pending is None
+          and not v._live_timer.isActive())
+    assert 1 <= len(started) <= 3
+    # ...and the last thing shown is the LAST position.
+    lo, _hi, step = v._RANGES["arch"]
+    assert v._from_curl(v._pending_slider["curl"])["arch"] == pytest.approx(
+        lo + sl.value() * step)
+
+
+def test_the_hint_no_longer_claims_a_small_shift(project_viewer):
+    page = project_viewer._editor_stack.widget(
+        project_viewer._field_pages["curl"])
+    texts = " ".join(w.text() for w in page.findChildren(type(
+        project_viewer._live_note)))
+    assert "shifts a little" not in texts

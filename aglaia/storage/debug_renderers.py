@@ -757,11 +757,16 @@ def _dewarp_renderer(img: np.ndarray, parent: Optional[np.ndarray],
         curl = {"alpha": float(params[6]), "beta": float(params[7]),
                 "gamma": float(spine.get("gamma", 0.0) or 0.0)}
     edit_frame = parent if parent is not None else img
+    # Where the output picture sits in the composite (below its label bar),
+    # so the debug view can lay the live result of a curl edit over it (#273).
+    output_rect = [int(src_p.shape[1] + sep.shape[1]), int(_bar_h(ow)),
+                   int(ow), int(oh)]
     return [{"url": _png_data_url(side_by_side),
              "label": "source <-> output",
              "geom": _geom(edit_frame,
                            origin=(0, _bar_h(src_canvas.shape[1])),
-                           composite=side_by_side, curl=curl)}]
+                           composite=side_by_side, curl=curl,
+                           output_rect=output_rect)}]
 
 
 def _default_renderer(img: np.ndarray, parent: Optional[np.ndarray],

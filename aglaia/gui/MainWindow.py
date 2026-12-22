@@ -1199,6 +1199,16 @@ class MainWindow(QMainWindow):
                 pass
         self._rerun_scans_from_raw({int(scan_id)})
 
+    def _step_options_for_editor(self, step_name: str):
+        """The running chain's option object for a step (`NN_name`), so the
+        debug view's live dewarp preview solves with what a rerun solves
+        with — calibration included (#273). None without a chain."""
+        chain = getattr(self, "chain", None)
+        for el in getattr(chain, "elements", None) or []:
+            if el.instance_name == step_name:
+                return el.options
+        return None
+
     def _open_debug_viewer(self, node_id: int, label: str):
         """Open a debug viewer for `node_id` as a new closable tab.
 
@@ -1216,7 +1226,8 @@ class MainWindow(QMainWindow):
         # The viewer is also the per-page editor (M9 #97): a manual override
         # it stores has to rerun that page-branch to be visible.
         viewer = DebugViewerWidget(self.db_path, node_id, title_hint=label,
-                                   reprocess_cb=self._reprocess_for_editor)
+                                   reprocess_cb=self._reprocess_for_editor,
+                                   step_options_cb=self._step_options_for_editor)
         tab_label = (self.tr("Inspect · {label}").format(label=label) if label
                      else self.tr("Inspect · node {nid}").format(nid=node_id))
         idx = self.tabs.addTab(viewer, _lucide_tab("image", size=14), tab_label)

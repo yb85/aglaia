@@ -12,6 +12,7 @@ upstream says which edge is bound, so γ used to be dropped without a word
 (#272); a per-page `binding_side` override now gives it somewhere to go.
 """
 import numpy as np
+import pytest
 
 from tests.dewarp_page import dewarp_input, dewarper
 
@@ -53,3 +54,59 @@ def test_no_override_reads_the_layout_as_before():
     out = _run()
     assert out.meta["dewarp_spine_axis"]["x0"] == 0.0      # right page: left edge
     assert "manual" not in out.meta or "binding_side" not in out.meta["manual"]
+
+
+# ── the live preview is the rerun (#273) ──────────────────────────────
+
+def test_the_tuner_is_the_rerun():
+    """The old preview drew the new curl with the OLD pose; the rerun
+    re-fits the pose (on D12, 6 px against 57 px for tilt +0.05). The tuner
+    runs the rerun's own frozen-curl solve, so it must stamp exactly what the
+    rerun stamps — the grid, the page size, the cost."""
+    from aglaia.processors.curl_tuner import CurlTuner
+    tuner = CurlTuner(dewarper(), dewarp_input(overrides={"force": True}))
+    for curl in (CURL, {"alpha": -0.06, "beta": 0.10, "gamma": 0.0}):
+        fit = tuner.solve(curl)
+        real = dewarper().run(dewarp_input(overrides={"curl": curl,
+                                                      "force": True}))
+        assert fit.replay_params == real.meta["replay_params"]
+        assert fit.cost == real.meta["dewarp_cost"]
+        assert fit.out_wh == (real.buffer.shape[1], real.buffer.shape[0])
+        small = tuner.render(fit, max_side=300)
+        assert max(small.shape[:2]) <= 300
+
+
+def test_the_tuner_ignores_a_stored_curl_but_keeps_the_binding_side():
+    from aglaia.processors.curl_tuner import CurlTuner
+    tuner = CurlTuner(dewarper(), dewarp_input(
+        page_side=False,
+        overrides={"curl": {"alpha": 0.3}, "binding_side": "left"}))
+    fit = tuner.solve(CURL)
+    assert fit.replay_params["params"][6] == pytest.approx(CURL["alpha"])
+    assert fit.replay_params["spine"]["x0"] == 0.0
+
+
+def test_a_tuner_from_the_stored_nodes_matches(tmp_path):
+    """Rebuilt from the project — the input node decoded as a rerun decodes
+    it, the step's options from the stored pipeline."""
+    from aglaia.processors.curl_tuner import CurlTuner, tuner_for_node
+    from aglaia.storage.db import open_db
+    from tests.dewarp_page import dewarp_project
+    ids = dewarp_project(str(tmp_path / "p.agl"))
+    conn = open_db(str(tmp_path / "p.agl"))
+    try:
+        stored = tuner_for_node(conn, ids["pages_dewarp"])
+    finally:
+        conn.close()
+    direct = CurlTuner(dewarper(), dewarp_input())
+    assert (stored.solve(CURL).replay_params
+            == direct.solve(CURL).replay_params)
+
+
+def test_a_passthrough_page_cannot_be_tuned():
+
+    from aglaia.processors.curl_tuner import CurlTuner, TunerUnavailable
+    buf = dewarp_input()
+    buf.buffer[:] = 255                         # no text, no spans
+    with pytest.raises(TunerUnavailable):
+        CurlTuner(dewarper(), buf)

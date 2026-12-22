@@ -683,6 +683,19 @@ when the binding side is unresolved) says where a spine term would sit, so the
 debug view can preview a hand-set γ on a page whose fit chose the plain cubic
 (#271).
 
+### Manual curl
+
+`manual_overrides.curl = {alpha, beta, gamma}` freezes the sheet and re-fits
+only the pose, principal point and page size around it (`_solve_lm`, LM backend
+only). γ is placed with `_spine_axis`, so it needs a binding side: the
+`binding_side` option, the layout's `page_side`, or the per-page
+`manual_overrides.binding_side` (#272). Without one γ is ignored.
+`processors/curl_tuner.py` is the same solve for the debug view's live preview
+(#273). `CurlTuner` builds the problem once and answers each curl with
+`_solve_lm`, the page dims and zoom of `_finish_dewarp`, and a low-resolution
+remap. A test holds its `replay_params` equal to a real run's: a change to
+how `_finish_dewarp` sizes the page has to be mirrored there.
+
 ### Failure ladder
 
 A fit is judged by the `max_oob` gate on its remap, not by its objective — the
