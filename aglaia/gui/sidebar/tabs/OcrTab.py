@@ -71,7 +71,7 @@ class OcrTab(QWidget):
 
     # engine, languages, mode, complement. ``complement`` is only
     # meaningful for the ``apple_docs`` engine ("surya" / "glm" /
-    # "unlimited" / "none"); for every other engine it is "".
+    # "none"); for every other engine it is "".
     run_requested = Signal(str, list, str, str)
     # bool — emitted whenever the user flips the Live-OCR toggle so
     # MainWindow can install / tear down its branch_ready hook.
@@ -319,9 +319,9 @@ class OcrTab(QWidget):
     _DEFAULT_ENGINE = "apple_docs"
     # Card order: Apple Document leads, then Mistral cloud, the generic
     # OpenAI-compatible endpoint (the maintained VLM engine, #244), the frozen
-    # local VLMs (glm, unlimited, surya), with the legacy Apple Vision last.
+    # local VLMs (glm, surya), with the legacy Apple Vision last.
     _ENGINE_ORDER = ("apple_docs", "mistral_cloud", "openai", "glm",
-                     "unlimited", "surya", "apple_vision")
+                     "surya", "apple_vision")
     # Per-engine card icon (bundled SVGs in assets/icons/). Apple engines →
     # apple mark, Mistral → Mistral mark, generic VLMs → an OCR glyph.
     _ENGINE_ICONS = {
@@ -329,7 +329,6 @@ class OcrTab(QWidget):
         "apple_vision": "apple",
         "surya": "ocr",
         "glm": "ocr",
-        "unlimited": "ocr",
         "mistral_cloud": "mistral",
         "openai": "ocr",
     }
@@ -344,21 +343,15 @@ class OcrTab(QWidget):
 
         # Drop engines the platform can't run at all — no point showing an
         # Install button for an unreachable backend. Apple engines need
-        # macOS; the in-process MLX VLM (unlimited) is Apple-Silicon-only.
-        # Removed outright (the macOS-26 sub-gating for apple_docs still
-        # happens in _apply_engine_gating for the cards that survive here).
-        import sys
-        import platform as _plat
+        # macOS; they are removed outright (the macOS-26 sub-gating for
+        # apple_docs still happens in _apply_engine_gating for the cards that
+        # survive here).
         from aglaia.workers.ocr.apple_caps import probe_apple_caps
         _is_macos = probe_apple_caps().is_macos
-        _is_apple_silicon = (sys.platform == "darwin"
-                             and _plat.machine() in ("arm64", "aarch64"))
 
         def _platform_ok(name: str) -> bool:
             if name in ("apple_docs", "apple_vision"):
                 return _is_macos
-            if name == "unlimited":
-                return _is_apple_silicon
             return True
 
         names = [n for n in names if _platform_ok(n)]
@@ -625,6 +618,18 @@ class OcrTab(QWidget):
 
         self._complement_combo = combo
         return wrap
+
+    def restore_saved_engine(self, key: str | None) -> bool:
+        """Select a persisted engine if its card exists AND is enabled on this
+        platform; otherwise keep the gated default already selected. A name
+        that is no longer registered (a removed engine) is ignored. Returns
+        whether the saved engine was applied."""
+        if not key or key not in self.engine_group.keys():
+            return False
+        card = self.engine_group._cards.get(key)
+        if card is None or not card.frame.isEnabled():
+            return False
+        return self.engine_group.set_current_key(key)
 
     def current_complement(self) -> str:
         """The picked complement for apple_docs, or "" when the active

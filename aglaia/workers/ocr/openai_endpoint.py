@@ -11,8 +11,8 @@ New document VLMs ship faster than Aglaïa can wrap each one. This engine takes
 the model out of the code: the user points it at a server — a local vLLM,
 LM Studio, Ollama or llama.cpp, or a hosted provider — and names the model.
 A new model is a settings change, not a release. It is the VLM OCR engine
-that is maintained from now on; ``surya`` / ``glm`` / ``unlimited`` stay
-available but frozen.
+that is maintained from now on; ``surya`` / ``glm`` stay available but
+frozen.
 
 It reuses `OpenAiCompatVlmOcr` for the page loop, the DPI downsample, the
 prompt + language hint and the output parsing (``<|ref|>…<|det|>`` grounding,

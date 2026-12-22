@@ -37,7 +37,6 @@ plugin](./processors.md) appears automatically.
 | **openai** | any OpenAI-compatible server (local or hosted) | the **maintained** VLM engine: any model, set by URL + name — see [below](#openai-compatible-endpoint-openai) |
 | **surya** | on-device | Qwen-VL served via `mlx-vlm`; `whole_doc`. **Frozen** — bug fixes only, see `openai` |
 | **glm** | on-device | VLM served via `mlx-vlm`. **Frozen** — bug fixes only, see `openai` |
-| **unlimited** | on-device | Baidu Unlimited-OCR (MLX port, in-process); whole-doc, per-page (window=1), DPI-independent. **Not offered to users yet** — the q4 weights it needs are unpublished, so the card reads *(missing)* on every machine but a developer's. Registered and benchmarked (see [ocr-benchmark](ocr-benchmark.md)); left out of the user-facing engine list until the model ships. |
 | **mistral_cloud** | cloud | Mistral Document AI over HTTPS; reads any script; footnote + header/footer post-processing |
 
 ## OpenAI-compatible endpoint (`openai`)
@@ -49,9 +48,9 @@ vLLM, SGLang, LM Studio, Ollama, llama.cpp `llama-server`, or a hosted
 provider (OpenRouter, a cloud vendor's OpenAI-compatible route) — and name the
 model. A new model is a settings change, not a release.
 
-**It is the VLM OCR engine maintained from now on.** `surya`, `glm` and
-`unlimited` stay available but are frozen: no new model wrappers, bug fixes
-only. Removing them is a later issue, once `openai` covers their models.
+**It is the VLM OCR engine maintained from now on.** `surya` and `glm`
+stay available but are frozen: no new model wrappers, bug fixes only.
+`unlimited` was removed (#261): serve its model behind this engine instead.
 
 It subclasses `OpenAiCompatVlmOcr` (`openai_compat.py`) and keeps its page
 loop, DPI downsample, prompt + language hint and output parsing. It replaces

@@ -84,11 +84,11 @@ dependencies = [
 [project.optional-dependencies]
 # NOTE: Surya 2 OCR no longer has its own extra. It's a Qwen3.5-VL model now
 # served through the shared local VLM backend (mlx-vlm in `macos`, vLLM in
-# `cuda`) like glm/unlimited — so `--ocr surya` needs no Surya-specific deps,
+# `cuda`) like glm — so `--ocr surya` needs no Surya-specific deps,
 # and the old surya-ocr/torch/llama-server/GGUF stack (+ its conflicts) is gone.
 # (PaddleOCR-VL was dropped 2026-07: weak on Greek, and it dragged in
 # paddleocr + paddlepaddle + opencv-contrib for little gain.)
-# NOTE: the vLLM serving backend (for the `glm` / `unlimited` OCR engines on
+# NOTE: the vLLM serving backend (for the `glm` / `surya` OCR engines on
 # CUDA/Linux) is intentionally NOT a managed extra. vLLM hard-pins an exact
 # torch/CUDA build and conflicts with every other OCR stack here, so it must be
 # installed per-box to match the local CUDA (e.g. `uv pip install vllm`). The
@@ -128,22 +128,14 @@ macos = [
     # cubic-sheet optimisation). Disabled outside arm64 by the marker.
     "mlx>=0.30; sys_platform == 'darwin' and platform_machine == 'arm64'",
     # MLX VLM serving backend (mlx_vlm.server). The local OCR VLM engine
-    # `glm` serves through it on Apple Silicon; `unlimited` uses
-    # it IN-PROCESS (mlx_vlm.load/generate) for the fused multipage R-SWA path.
-    # `unlimited_ocr` (PR Blaizzy/mlx-vlm#1427) needed a git pin until it
-    # shipped: mlx-vlm resolves model_type→mlx_vlm.models.{name} with no
-    # external registration hook, so the model must live inside the package.
-    # Released in 0.7.1 (2026-09-14): the wheel carries
-    # `mlx_vlm/models/unlimited_ocr/`, and its `mlx_vlm.server` CLI still
-    # takes the four flags `MlxBackend` passes (--port, --model,
-    # --trust-remote-code, --max-tokens). The git URL is also why **PyPI
-    # rejected every wheel since rc2** ("Can't have direct dependency"), so
-    # the version pin is what makes `pip install aglaia` work at all.
+    # `glm` / `surya` serve through it on Apple Silicon. 0.7.1 is the
+    # release the suite was validated against: its `mlx_vlm.server` CLI takes
+    # the four flags `MlxBackend` passes (--port, --model,
+    # --trust-remote-code, --max-tokens). Keep a registry pin, never a git
+    # URL: PyPI rejects a wheel with a direct dependency (every wheel from rc2
+    # on was refused until this became a version pin).
     # Disjoint from the `cuda` extra's vLLM by platform marker.
     "mlx-vlm>=0.7.1; sys_platform == 'darwin' and platform_machine == 'arm64'",
-    # `unlimited` builds its repetition-suppression logits processor from
-    # mlx-lm (a mlx-vlm dep, declared explicitly since we import it directly).
-    "mlx-lm>=0.28; sys_platform == 'darwin' and platform_machine == 'arm64'",
 ]
 dev = [
     "pytest>=8.0.0",
@@ -164,7 +156,7 @@ cuda = [
     # aglaia/processors/dewarp_batcher.py + #28). Pure Python on JAX; the batched
     # solver imports it lazily and the CPU per-page path never needs it.
     "optax>=0.2.0",
-    # vLLM serving backend for the local OCR VLM engines (`glm` / `unlimited`) on
+    # vLLM serving backend for the local OCR VLM engines (`glm` / `surya`) on
     # Linux — so `--extra cuda` gives a working local VLM backend. GPU when a CUDA
     # torch is present; CPU otherwise (the bundled torch is the CPU build via the
     # pytorch-cpu index — the "worst case" path). Disjoint from `macos`'s mlx-vlm
@@ -273,7 +265,7 @@ override-dependencies = [
     # no attribute 'imdecode'`), and PyInstaller bundles whichever payload
     # wins non-deterministically. Pinning the GUI build to the same version
     # as headless keeps the shared `cv2/` a single consistent payload.
-    # NB: mlx-vlm (unlimited_ocr) declares opencv-python>=4.12,
+    # NB: mlx-vlm declares opencv-python>=4.12,
     # but 4.12+ needs numpy>=2.1 (we hold numpy<2.1) — so we force 4.11.0.86.
     # Verified functional: mlx-vlm's cv2 use works on 4.11. If a fresh sync
     # leaves a half-written cv2/, force-reinstall the three opencv distros.

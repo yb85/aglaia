@@ -8,7 +8,7 @@
 """Abstract OpenAI-compatible VLM OCR engine.
 
 A base for *end-to-end* document VLMs that emit a whole page as Markdown over an
-OpenAI ``/v1/chat/completions`` endpoint (GLM-OCR, Baidu Unlimited-OCR, …). The
+OpenAI ``/v1/chat/completions`` endpoint (GLM-OCR, …). The
 model runs **locally and auto-managed**: the OCR-agnostic ``LocalVlmServer``
 spins up the right backend for the machine — MLX on Apple Silicon, vLLM on
 CUDA — and this base does the rest (DPI downsample, the chat call, grounding-
