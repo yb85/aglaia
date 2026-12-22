@@ -289,9 +289,8 @@ def test_a_drag_never_queues_more_than_one_solve(project_viewer):
           and not v._live_timer.isActive())
     assert 1 <= len(started) <= 3
     # ...and the last thing shown is the LAST position.
-    lo, _hi, step = v._RANGES["arch"]
     assert v._from_curl(v._pending_slider["curl"])["arch"] == pytest.approx(
-        lo + sl.value() * step)
+        v._value_of("arch", sl.value()))
 
 
 def test_the_hint_no_longer_claims_a_small_shift(project_viewer):
@@ -323,9 +322,8 @@ def test_find_a_better_fit_offers_results_and_stores_the_pick(project_viewer):
     with db_session(v.db_path) as c:
         stored = ManualOverrideRepo(c).get(sid, "A")["curl"]
     got = v._from_curl(stored)
-    lo, _hi, step = v._RANGES["tilt"]
-    assert got["tilt"] == pytest.approx(lo + v._sliders["tilt"].value() * step,
-                                        abs=step)
+    assert got["tilt"] == pytest.approx(
+        v._value_of("tilt", v._sliders["tilt"].value()), abs=1e-3)
     assert v.canvas._preview_image is not None
 
 
@@ -338,3 +336,55 @@ def test_the_candidates_are_frozen_fits_a_stored_curl_reproduces():
     assert cands and [c.cost for c in cands] == sorted(c.cost for c in cands)
     real = dewarper().run(dewarp_input(overrides={"curl": cands[0].curl}))
     assert real.meta["replay_params"] == cands[0].replay_params
+
+
+# ── ranges, scale, dead zone, label (#281) ────────────────────────────
+
+def test_the_curl_scale_is_fine_near_zero_and_round_trips():
+    W = DebugViewerWidget
+    for key in ("arch", "tilt", "gamma"):
+        n = W._slider_max(key)
+        mid = n // 2
+        assert W._value_of(key, mid) == pytest.approx(0.0, abs=1e-12)
+        lo, hi, _ = W._RANGES[key]
+        assert W._value_of(key, 0) == pytest.approx(lo)
+        assert W._value_of(key, n) == pytest.approx(hi)
+        near = W._value_of(key, mid + 1) - W._value_of(key, mid)
+        far = W._value_of(key, n) - W._value_of(key, n - 1)
+        assert near < 0.5 * (hi - lo) / n < far       # finer than linear at 0
+        assert near <= 0.0005                         # sub-thousandth steps
+        for raw in (0, 1, mid - 7, mid, mid + 13, n - 1, n):
+            assert W._raw_of(key, W._value_of(key, raw)) == raw
+        assert W._raw_of(key, 10.0) == n and W._raw_of(key, -10.0) == 0
+
+
+def test_skew_stays_linear():
+    W = DebugViewerWidget
+    assert W._value_of("skew_deg", W._raw_of("skew_deg", 2.35)) == \
+        pytest.approx(2.35)
+
+
+def test_a_dead_zone_is_shaded_and_flagged(viewer):
+    rp = _plain_cubic_stamp()
+    viewer.add_row({"replay_params": rp, "dewarp_spine_axis": None})
+    for k, v in (("tilt", 0.30), ("arch", 0.0)):
+        viewer._sliders[k].setValue(viewer._raw_of(k, v))
+    arch = viewer._sliders["arch"]
+    dead = arch.dead_ranges()
+    assert len(dead) == 2                             # both ends, |arch| > 0.2
+    assert viewer._value_of("arch", dead[0][1]) == pytest.approx(-0.2, abs=2e-3)
+    assert viewer._value_of("arch", dead[1][0]) == pytest.approx(0.2, abs=2e-3)
+    arch.grab()                                       # paints offscreen
+    assert viewer._slider_labels["arch"].toolTip() == ""
+    arch.setValue(viewer._raw_of("arch", 0.3))
+    assert "nothing" in viewer._slider_labels["arch"].toolTip()
+    viewer._sliders["tilt"].setValue(viewer._raw_of("tilt", 0.0))
+    assert viewer._sliders["arch"].dead_ranges() == []
+
+
+def test_the_arch_tooltip_says_where_the_sheet_is_pinned(viewer):
+    rp = dict(_plain_cubic_stamp(), model_dims=[1.94, 2.0])
+    viewer.add_row({"replay_params": rp, "dewarp_spine_axis": None})
+    tip = viewer._sliders["arch"].toolTip()
+    assert "52 % of the page width" in tip
+    assert "%" not in viewer._slider_labels["arch"].text()

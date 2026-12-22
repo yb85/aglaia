@@ -188,6 +188,54 @@ class _CurlCandidatesJob(QThread):
         self.done.emit(self._key, out)
 
 
+class _CurlSlider(QSlider):
+    """A QSlider that can shade the part of its groove that does nothing
+    (#281): past the solver's ±0.5 slope clip a curl slider moves and the
+    page does not, which reads as a broken control unless it is shown."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self._live: Optional[tuple[int, int]] = None
+
+    def set_live_range(self, live: Optional[tuple[int, int]]) -> None:
+        self._live = live
+        self.update()
+
+    def dead_ranges(self) -> list[tuple[int, int]]:
+        """Slider-position intervals with no effect."""
+        if self._live is None:
+            return []
+        lo, hi = self._live
+        out = []
+        if lo > self.minimum():
+            out.append((self.minimum(), lo))
+        if hi < self.maximum():
+            out.append((hi, self.maximum()))
+        return out
+
+    def paintEvent(self, ev) -> None:  # noqa: N802
+        super().paintEvent(ev)
+        dead = self.dead_ranges()
+        if not dead:
+            return
+        from PySide6.QtWidgets import QStyle, QStyleOptionSlider
+        opt = QStyleOptionSlider()
+        self.initStyleOption(opt)
+        groove = self.style().subControlRect(
+            QStyle.ComplexControl.CC_Slider, opt,
+            QStyle.SubControl.SC_SliderGroove, self)
+        span = max(1, self.maximum() - self.minimum())
+        p = QPainter(self)
+        col = QColor(COLOR_WARNING)
+        col.setAlpha(110)
+        for a, b in dead:
+            x0 = groove.left() + (a - self.minimum()) * groove.width() / span
+            x1 = groove.left() + (b - self.minimum()) * groove.width() / span
+            p.fillRect(int(x0), groove.top() - 2, max(1, int(x1 - x0)),
+                       groove.height() + 4, col)
+        p.end()
+
+
 def _gray_or_rgb_qimage(arr) -> QImage:
     import numpy as np
     a = np.ascontiguousarray(arr)
@@ -616,31 +664,107 @@ class DebugViewerWidget(QWidget):
         self._overlay_job.start()
 
     #: Slider ranges, chosen for MANUAL tuning rather than for the fit's own
-    #: freedom, and measured against the corpus rather than guessed. Steps are
-    #: 0.001 so a full-width slider is about one step per pixel.
+    #: freedom, and measured against the corpus rather than guessed.
     #:
     #: `arch` and `tilt` are NOT the fitted parameters. The solver fits α and
-    #: β, which are the sheet's slopes at the LEFT and RIGHT page edges
-    #: (z'(0) = α, z'(1) = β, and z is pinned to 0 at both). Neither moves one
-    #: visible thing on its own — every drag of either changes the whole
-    #: surface, which is why they are unusable by hand. The rotation of the
-    #: pair is:
+    #: β, the sheet's slopes at its two fixed points (model x = 0, the left
+    #: edge, and x = 1; z is pinned to 0 at both). Neither moves one visible
+    #: thing on its own, which is why they are unusable by hand. The rotation
+    #: of the pair is:
     #:
     #:     arch = (α − β)/2      tilt = (α + β)/2
     #:     α = arch + tilt       β = tilt − arch
     #:
-    #: and z(0.5) = (α − β)/8 = arch/4, so **arch alone sets the mid-page
-    #: rise** — the arch of a bound page, the thing the eye actually reads —
-    #: while `tilt` alone slides its crest left or right. They decouple.
+    #: and z(0.5) = (α − β)/8 = arch/4: arch alone bends the sheet between
+    #: its fixed points, tilt alone slides that bend left or right. They
+    #: decouple. The second fixed point is NOT the right edge: the model page
+    #: is 1.1-1.9 units wide, so x = 1 sits at 52-88 % of the width and the
+    #: rest is extrapolated (bounded by #252). The arch tooltip says where it
+    #: falls on the selected page.
     #:
-    #: Ranges cover the whole `delbrel-oc9` corpus (276 fitted pages):
-    #: |arch| ≤ 0.325, |tilt| ≤ 0.250, |γ| ≤ 0.100.
+    #: Ranges cover every fitted page of the Dec 2026 corpus (7,670 pages:
+    #: |arch| ≤ 0.421, |tilt| ≤ 0.372); the earlier ranges came from one book
+    #: and left 1.4 % of the corpus untunable. γ reaches past the fit's own
+    #: grid (±0.10), where the best hand-found points sat. The curl sliders
+    #: are non-linear (`_CURVE`): fine near 0, where most pages live, coarse
+    #: at the ends.
     _RANGES = {
         "skew_deg": (-15.0, 15.0, 0.05),
-        "arch": (-0.35, 0.35, 0.001),
-        "tilt": (-0.25, 0.25, 0.001),
-        "gamma": (-0.12, 0.12, 0.001),
+        "arch": (-0.45, 0.45, 0.001),
+        "tilt": (-0.40, 0.40, 0.001),
+        "gamma": (-0.15, 0.15, 0.001),
     }
+    #: Non-linear curl sliders: value = hi·(a·t + (1 − a)·t³), t ∈ [−1, 1]
+    #: the knob position. `a` is the linear share — the slope at 0 relative
+    #: to a linear slider of the same range (0.3: ~3x finer near 0, ~2.4x
+    #: coarser at the ends). Ranges are symmetric, so 0 sits mid-slider.
+    _CURVE = {"arch": 0.3, "tilt": 0.3, "gamma": 0.3}
+    _curve_tables: dict = {}
+
+    @classmethod
+    def _slider_max(cls, key: str) -> int:
+        lo, hi, step = cls._RANGES[key]
+        return int(round((hi - lo) / step))
+
+    @classmethod
+    def _value_of(cls, key: str, raw: int) -> float:
+        """The value at slider position `raw`."""
+        lo, hi, step = cls._RANGES[key]
+        a = cls._CURVE.get(key)
+        if a is None:
+            return lo + raw * step
+        t = 2.0 * raw / cls._slider_max(key) - 1.0
+        return hi * (a * t + (1.0 - a) * t ** 3)
+
+    @classmethod
+    def _raw_of(cls, key: str, value: float) -> int:
+        """The slider position nearest `value`, clamped to the range."""
+        lo, _hi, step = cls._RANGES[key]
+        n = cls._slider_max(key)
+        if key not in cls._CURVE:
+            return max(0, min(n, int(round((float(value) - lo) / step))))
+        import numpy as np
+        table = cls._curve_tables.get(key)
+        if table is None:
+            table = np.array([cls._value_of(key, r) for r in range(n + 1)])
+            cls._curve_tables[key] = table
+        i = int(np.clip(np.searchsorted(table, float(value)), 1, n))
+        return i if abs(table[i] - value) < abs(table[i - 1] - value) else i - 1
+
+    def _dead_zone(self, key: str, other: Optional[float]):
+        """The live interval of `key` given the other of arch/tilt, or None
+        when all of its range is live. α = arch + tilt and β = tilt − arch
+        are clipped at ±`CURL_CLIP` by the solver, so past |arch| + |tilt| =
+        0.5 the slider moves and the page does not."""
+        from aglaia.processors.sheet_models import CURL_CLIP
+        if key not in ("arch", "tilt") or other is None:
+            return None
+        lo, hi, _ = self._RANGES[key]
+        room = max(0.0, CURL_CLIP - abs(float(other)))
+        if room >= max(-lo, hi):
+            return None
+        return (-room, room)
+
+    def _sync_dead_zones(self) -> None:
+        """Shade each curl slider's dead zone, and flag a value inside it."""
+        vals = {k: (self._value_of(k, self._sliders[k].value())
+                    if self._sliders[k].isEnabled() else None)
+                for k in ("arch", "tilt")}
+        for key, other in (("arch", "tilt"), ("tilt", "arch")):
+            sl = self._sliders[key]
+            live = self._dead_zone(key, vals[other])
+            sl.set_live_range(None if live is None else
+                              (self._raw_of(key, live[0]),
+                               self._raw_of(key, live[1])))
+            dead = (live is not None and vals[key] is not None
+                    and not live[0] <= vals[key] <= live[1])
+            lbl = self._slider_labels[key]
+            lbl.setStyleSheet(
+                f"color: {COLOR_WARNING if dead else COLOR_FONT_PRIMARY}; "
+                "font-size: 11px;")
+            lbl.setToolTip(self.tr(
+                "Past the solver's slope limit (|arch| + |tilt| ≤ 0.5): this "
+                "part of the slider changes nothing.") if dead else "")
 
     @staticmethod
     def _to_curl(arch: float, tilt: float, gamma: float) -> dict:
@@ -712,7 +836,7 @@ class DebugViewerWidget(QWidget):
         curl_page, curl_layout = self._slider_page(
             [("arch", self.tr("Arch")), ("tilt", self.tr("Tilt")),
              ("gamma", self.tr("Spine γ"))],
-            self.tr("Arch is the mid-page rise, tilt slides its crest. "
+            self.tr("Arch bends the page, tilt slides the bend. "
                     "The magenta grid and the output on the right show the "
                     "real result: the pose is re-fitted live around the "
                     "curl, as the rerun does."))
@@ -823,16 +947,15 @@ class DebugViewerWidget(QWidget):
         hint.setStyleSheet(f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
         v.addWidget(hint)
         for key, label in fields:
-            lo, hi, step = self._RANGES[key]
             row = QHBoxLayout()
             row.setContentsMargins(0, 0, 0, 0)
             name = QLabel(label)
             name.setFixedWidth(64)
             name.setStyleSheet(f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
             row.addWidget(name)
-            sl = QSlider(Qt.Orientation.Horizontal)
+            sl = _CurlSlider(Qt.Orientation.Horizontal)
             sl.setMinimum(0)
-            sl.setMaximum(int(round((hi - lo) / step)))
+            sl.setMaximum(self._slider_max(key))
             # Two signals, two jobs. `valueChanged` only moves the LIVE
             # preview: writing and rerunning per step made the background
             # image change under the grid on every pixel of the drag, which
@@ -1400,14 +1523,15 @@ class DebugViewerWidget(QWidget):
                       else {"arch": None, "tilt": None, "gamma": None})
         for k, sl in self._sliders.items():
             v = values.get(k)
-            lo, _hi, step = self._RANGES[k]
             sl.blockSignals(True)
             sl.setEnabled(v is not None)
-            sl.setValue(0 if v is None else int(round((float(v) - lo) / step)))
+            sl.setValue(0 if v is None else self._raw_of(k, float(v)))
             sl.blockSignals(False)
             self._slider_labels[k].setText(
                 "—" if v is None else self._fmt(k, float(v)))
         self._sync_binding(row, stored)
+        self._sync_dead_zones()
+        self._sync_arch_tooltip(row)
         self._ensure_tuner(row)
         mine = self._stage_stored(row)
         self._manual_note.setText(
@@ -1453,9 +1577,8 @@ class DebugViewerWidget(QWidget):
             sl.setEnabled(on)
             sl.setToolTip("")
             if on:
-                lo, _hi, step = self._RANGES["gamma"]
                 self._slider_labels["gamma"].setText(
-                    self._fmt("gamma", lo + sl.value() * step))
+                    self._fmt("gamma", self._value_of("gamma", sl.value())))
 
     def _on_binding_changed(self, _index: int) -> None:
         side = self.binding_combo.currentData()
@@ -1465,18 +1588,31 @@ class DebugViewerWidget(QWidget):
 
     @staticmethod
     def _fmt(key: str, value: float) -> str:
+        # No "% mid-page rise" beside arch any more: z(0.5) = arch/4 is the
+        # rise at model x = 0.5, which is mid-page only on a page one model
+        # unit wide — 26 % of the width on the widest pages (#281).
         if key == "skew_deg":
             return f"{value:+.2f}°"
-        if key == "arch":
-            # z(0.5) = arch/4, in page-width units. The percentage is the
-            # number a user can judge against the picture; the raw value is
-            # kept for the record.
-            return f"{value:+.3f}  ({value / 4.0 * 100:+.1f}%)"
         return f"{value:+.3f}"
 
+    def _sync_arch_tooltip(self, row: int) -> None:
+        """Say where arch actually acts on THIS page: the cubic's fixed
+        points are model x = 0 and 1, the page is `model_dims[0]` wide."""
+        dims = (self._row_meta(row).get("replay_params") or {}).get("model_dims")
+        sl = self._sliders["arch"]
+        if not dims or not float(dims[0]) > 0:
+            sl.setToolTip(self.tr("Bends the sheet; tilt slides the bend."))
+            return
+        node = min(100.0, 100.0 / float(dims[0]))
+        sl.setToolTip(self.tr(
+            "Bends the sheet between its two fixed points: the left edge and "
+            "{node:.0f} % of the page width. Its rise at {mid:.0f} % of the "
+            "width is arch/4 (in page heights); past {node:.0f} % the shape "
+            "is continued, not fitted. Tilt slides the bend.").format(
+                node=node, mid=node / 2.0))
+
     def _on_slider(self, key: str, raw: int) -> None:
-        lo, _hi, step = self._RANGES[key]
-        value = lo + raw * step
+        value = self._value_of(key, raw)
         self._slider_labels[key].setText(self._fmt(key, value))
         if key == "skew_deg":
             self.canvas.set_rotation_deg(value)
@@ -1497,6 +1633,7 @@ class DebugViewerWidget(QWidget):
             else:
                 self._preview_curl(curl)
             self._pending_slider = {"curl": curl}
+            self._sync_dead_zones()
         sl = self._sliders.get(key)
         if sl is not None and sl.isSliderDown():
             return          # committed on release, see `_commit_slider`
@@ -1731,12 +1868,12 @@ class DebugViewerWidget(QWidget):
         plain `manual_overrides.curl`, so nothing new is stored."""
         values = self._from_curl(curl)
         for k in ("arch", "tilt", "gamma"):
-            lo, _hi, step = self._RANGES[k]
             sl = self._sliders[k]
             sl.blockSignals(True)
-            sl.setValue(int(round((values[k] - lo) / step)))
+            sl.setValue(self._raw_of(k, values[k]))
             sl.blockSignals(False)
             self._slider_labels[k].setText(self._fmt(k, values[k]))
+        self._sync_dead_zones()
         curl = self._to_curl(values["arch"], values["tilt"], values["gamma"])
         self._live_pending = curl
         self._submit_live()
@@ -1825,13 +1962,10 @@ class DebugViewerWidget(QWidget):
         commit is `_on_canvas_edit_finished`, exactly as the sliders beside
         it commit on `sliderReleased`."""
         if kind == "skew_deg":
-            lo, _hi, step = self._RANGES["skew_deg"]
             sl = self._sliders["skew_deg"]
             sl.blockSignals(True)
             sl.setEnabled(True)
-            sl.setValue(max(sl.minimum(),
-                            min(sl.maximum(),
-                                int(round((float(value) - lo) / step)))))
+            sl.setValue(self._raw_of("skew_deg", float(value)))
             sl.blockSignals(False)
             self._slider_labels["skew_deg"].setText(
                 self._fmt("skew_deg", float(value)))

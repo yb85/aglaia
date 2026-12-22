@@ -167,23 +167,36 @@ slider from).
 | TrapezoidalCorrection | the column quad — drag a corner. **Four corners, no more**: a keystone is a projective map from exactly four points, so this polygon refuses insertion. When the step fell back and found no quad, the corners are seeded from the frame — that is precisely the page a user wants to draw one on |
 | PageDewarper | sliders for **arch**, **tilt** and the spine γ, a **Binding** selector, plus **Force dewarp**. The grid previews the sheet live |
 
-**Arch and tilt are not the fitted parameters.** The solver fits α and β,
-which are the sheet's slopes at the LEFT and RIGHT page edges (`z'(0) = α`,
-`z'(1) = β`, and `z` is pinned to 0 at both). Neither moves one visible thing
-on its own — every drag of either reshapes the whole surface — which is what
-made them unusable by hand. The editor rotates the pair:
+**Arch and tilt are not the fitted parameters.** The solver fits α and β, the
+sheet's slopes at its two fixed points: model x = 0 (the left edge) and
+x = 1, where `z` is pinned to 0. Neither moves one visible thing on its own —
+every drag of either reshapes the whole surface — which is what made them
+unusable by hand. The editor rotates the pair:
 
 ```
 arch = (α − β)/2        tilt = (α + β)/2
 α    = arch + tilt      β    = tilt − arch
 ```
 
-`z(0.5) = (α − β)/8 = arch/4`, so **arch alone sets the mid-page rise** — the
-arch of a bound page, the thing the eye reads — and **tilt alone slides its
-crest** left or right. The arch slider shows that rise as a percentage of the
-page width beside its raw value. Ranges cover the whole `delbrel-oc9` corpus
-(276 fitted pages: |arch| ≤ 0.325, |tilt| ≤ 0.250, |γ| ≤ 0.100) at a 0.001
-step, about one step per slider pixel.
+`z(0.5) = (α − β)/8 = arch/4`, so **arch alone bends the sheet** between its
+fixed points and **tilt alone slides the bend** left or right. The second
+fixed point is *not* the right edge. The model page is 1.1–1.9 units wide,
+so x = 1 falls at 52–88 % of the width, and past it the shape is continued,
+not fitted (bounded by #252). The old label "arch = mid-page rise" was
+therefore wrong on most pages. The arch slider's tooltip now gives the page's
+own fixed point, and the value label shows the raw value only (#281).
+
+**Ranges, scale, dead zone (#281).** The ranges cover every fitted page of
+the Dec 2026 corpus (7,670 pages: |arch| ≤ 0.421, |tilt| ≤ 0.372): arch
+±0.45, tilt ±0.40, γ ±0.15. γ reaches past the fit's own grid (±0.10), to
+where the best hand-found points sat. The old ranges came from one book and
+left 1.4 % of the corpus untunable. The curl sliders are non-linear
+(`_CURVE`: value = hi·(0.3·t + 0.7·t³) over the knob position t ∈ [−1, 1]).
+That is about 3× finer than a linear slider near 0, where most pages live,
+and coarser at the ends. The solver clips α and β at ±0.5, so past
+|arch| + |tilt| = 0.5 a slider moves and the page does not. That dead zone
+is shaded in orange on the arch and tilt grooves, and a value inside it turns
+the label orange with a tooltip saying why.
 
 **The preview is the real result (#273).** The first time a dewarp row is
 selected, a worker thread builds the page's dewarp problem once
@@ -393,9 +406,8 @@ wipe of a large project idled the chain long enough for the bar to snap to
 a real `branch_ready` after a forced 100 % drops the padding and counts again.
 
 The slider ranges are chosen for manual tuning, not for the solver's freedom:
-curl is clamped at ±0.5 internally but a page past ±0.35 is already extreme,
-and a full-width slider over the solver's range would make every useful value
-a two-pixel move.
+they cover the corpus's fits, not the whole clip box (see "Ranges, scale, dead
+zone" above).
 
 ## Hand-edited pages in the scan views
 
