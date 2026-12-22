@@ -788,6 +788,32 @@ rerun with that curl poses), `_solve_lm`, `_page_geometry` (page dims, zoom,
 sampling grid) and `_replay_stamp`, then a low-resolution remap. A test holds
 its `replay_params` equal to a real run's.
 
+### Traced evidence (#279)
+
+Which text lines the fit uses is automatic. On a sparse or busy page the user
+can add one: `manual_overrides.lines` is a list of `{kind, pts, frame_wh}`,
+`pts` a polyline in the step's **input** pixels, `frame_wh` the frame it was
+drawn on (a line drawn on a frame of another size is dropped and named in
+`manual_dropped`, like any spatial override). A `kind: "text"` line is
+resampled along its length every `SPAN_PX_PER_STEP` analysis pixels, as the
+detected spans are, and joins the fit as one more span after them (the
+detected spans keep their indices, which the margin anchors refer to). Its
+keypoint residuals are weighted `trace_weight` (8) on the LM backend: the
+user looked, so a traced line counts for more than a detected one. Traced
+lines count toward the `min_spans` guard. Honoured lines are stamped
+`manual: lines`; they change only the fit, so replay is the stamp as ever,
+and a page without them fits exactly as before.
+
+It works with the automatic fit and with a hand-set curl (the pose is then
+re-fitted with the traced line in the evidence; the live tuner is rebuilt on
+it). Measured on D12, the page whose automatic fit sits in a basin 20× too
+costly: one five-click trace along the bent second footnote moves the fit to
+the good basin — keypoint row deviation 0.335 → 0.061 mm, bottom third
+0.531 → 0.070 mm, the traced footnote 0.66 → 0.06 mm — the result the best
+slider point gives, without the slider search. A trace along a short line
+the detector missed, in a region the fit already explains, changes nothing
+measurable, as it should.
+
 ### Justified-margin constraints (#254, `margin_weight`, default off)
 
 Every keypoint of the LM fit has a free page-x, so the objective only says
@@ -959,6 +985,7 @@ options:
   margin_min_full: 5            #   of them also on a margin of the other side
   margin_min_frac: 0.3
   margin_shear_cost: 4.0        #   pitch prior on a page with margins
+  trace_weight: 8.0             # LM: weight of a hand-traced text line (#279)
   cubic_normalised: false       # LM: cubic on x / page width (#259)
   soft_clip: true               # LM: tanh bound on α, β instead of a hard clip
   support_margin: 0.0           # widen that range, fraction of page width

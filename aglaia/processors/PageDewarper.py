@@ -568,6 +568,12 @@ class DewarpOption(AbstractProcessorOption):
     margin_min_full: int = 5
     margin_min_frac: float = 0.3
     margin_shear_cost: float = 4.0
+    # Traced evidence (#279): a text line the user traced on the dewarp's
+    # input (`manual_overrides.lines`, kind "text") joins the fit as one more
+    # span, its keypoints' residuals weighted by `trace_weight` — the user
+    # looked, the detector did not find it, so it counts for more than one
+    # detected line. LM only (the other backends take no weights).
+    trace_weight: float = 8.0
     # Small geometric fixes (#259, LM only). `cubic_normalised`: the cubic
     # z = W·c(x / W), whose zeros and edge slopes α, β sit at the page edges
     # x = 0 and x = W (W = model page width ≈ 1.2) — the raw-x cubic put its
@@ -748,7 +754,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
     # nothing upstream resolved it (#272) — a γ needs one.
     EDITABLE: ClassVar[dict[str, MetaKind]] = {
         "curl": MetaKind.OPAQUE, "force": MetaKind.SCALAR,
-        "binding_side": MetaKind.LABEL}
+        "binding_side": MetaKind.LABEL, "lines": MetaKind.OPAQUE}
 
     @classmethod
     def render_debug(cls, img, parent, meta, siblings=None):
@@ -883,6 +889,10 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         "margin_shear_cost": _f(4.0, 0.0, 1000.0, 1.0,
                                 "Pitch prior on a page with margin constraints "
                                 "(they make pitch observable).", advanced=True),
+        "trace_weight": _f(8.0, 1.0, 100.0, 1.0,
+                           "LM only: residual weight of a text line traced by "
+                           "hand on the debug view (#279), against 1 for a "
+                           "detected line.", advanced=True),
         "cubic_normalised": _b(False,
                                "LM only: fit the cubic on x / page width, so "
                                "its zeros sit at the page edges (#259).",
@@ -1262,6 +1272,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         self.margin_min_full = int(getattr(options, "margin_min_full", 5))
         self.margin_min_frac = float(getattr(options, "margin_min_frac", 0.3))
         self.margin_shear_cost = float(getattr(options, "margin_shear_cost", 4.0))
+        self.trace_weight = max(float(getattr(options, "trace_weight", 8.0)), 1.0)
         #: Last-resort mode, set only by `_retry_flat` for one page: fit pose
         #: and page dims around a FLAT sheet (curl frozen at 0). Never a user
         #: option — it is the bottom rung of the failure ladder, not a model.
@@ -1930,8 +1941,11 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             for k, v in saved.items():
                 setattr(pd_cfg, k, v)
 
+        # Lines the user traced (#279/#280), in this step's input frame.
+        traced = self._traced_lines(img_buf, _orig_buffer.shape)
+        n_text = len(traced["text"])
         success = True
-        if len(spans) < 1:
+        if len(spans) + n_text < 1:
             success = False
 
         # Coward check: skip dewarp when the cubic-sheet model has too little
@@ -1949,10 +1963,10 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
 
         # Span-count guard: under-constrained fits (title pages, figure crops)
         # let the optimiser wander OPT_MAX_ITER iters and balloon memory.
-        if success and not forced and len(spans) < self.min_spans:
+        if success and not forced and len(spans) + n_text < self.min_spans:
             coward_skip = True
             img_buf.meta["fallback_reason"] = (
-                f"too few spans ({len(spans)} < {self.min_spans})"
+                f"too few spans ({len(spans) + n_text} < {self.min_spans})"
             )
         if success and not coward_skip:
             # Stamp our config into the library's global cfg for the
@@ -1982,6 +1996,12 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             span_points = _sample_spans_xband(small.shape, spans,
                                               baseline_source=self.baseline_source,
                                               ends=span_ends)
+            # Traced text lines (#279) go LAST: the detected spans keep their
+            # indices, which `span_ends` and the margin anchors refer to.
+            text_spans = [sp for sp in (
+                self._trace_span(pts, pad_px, small.shape, img.shape)
+                for pts in traced["text"]) if sp is not None]
+            span_points = span_points + text_spans
             corners, ycoords, xcoords = keypoints_from_samples("dewarp", small, pagemask, page_outline, span_points)
             rough_dims, span_counts, params = get_default_params(corners, ycoords, xcoords)
             span_counts = [len(xc) for xc in xcoords]
@@ -2019,6 +2039,11 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                     dstpoints.reshape((-1, 2))[:, 0],
                     self.spine_weight_boost, self.spine_weight_zone,
                     spine_right=(binding_side == "right"))
+            n_traced = int(sum(len(sp) for sp in text_spans))
+            if self.backend == "lm" and n_traced and self.trace_weight > 1.0:
+                weights = (np.ones(len(dstpoints)) if weights is None
+                           else np.asarray(weights, dtype=np.float64).copy())
+                weights[-n_traced:] *= self.trace_weight
 
             manual_curl = manual_value(img_buf, "curl")
             n_spans, cover = _span_evidence(dstpoints, span_counts)
@@ -2053,6 +2078,58 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         img_buf.meta["success"] = False
         img_buf.meta["status"] = int(Status.ERROR)
         return None, img_buf
+
+    #: What a traced line is, by `kind` (#279/#280).
+    _TRACE_KINDS = ("text", "vertical")
+
+    def _traced_lines(self, img_buf, frame_hw) -> dict:
+        """The page's traced lines (`manual_overrides.lines`), by kind, as
+        ``(N, 2)`` arrays in this step's input pixels. Each line carries the
+        `frame_wh` it was drawn on and is dropped (noted in
+        ``meta["manual_dropped"]``) on a frame of another size, like any
+        spatial override. Honoured lines are stamped ``manual: lines``."""
+        out: dict = {k: [] for k in self._TRACE_KINDS}
+        lines = manual_value(img_buf, "lines")
+        if not isinstance(lines, list):
+            return out
+        h, w = int(frame_hw[0]), int(frame_hw[1])
+        dropped = False
+        for ln in lines:
+            try:
+                kind = str(ln.get("kind"))
+                pts = np.asarray(ln.get("pts"), dtype=np.float64).reshape(-1, 2)
+                fwh = ln.get("frame_wh")
+                if fwh and (int(fwh[0]), int(fwh[1])) != (w, h):
+                    dropped = True
+                    continue
+            except (AttributeError, TypeError, ValueError):
+                continue
+            if kind in out and len(pts) >= 2 and np.all(np.isfinite(pts)):
+                out[kind].append(pts)
+        if dropped:
+            img_buf.meta.setdefault("manual_dropped", []).append("lines")
+        if any(out.values()):
+            stamp_manual(img_buf, "lines")
+        return out
+
+    @staticmethod
+    def _trace_span(pts, pad_px, small_shape, img_shape):
+        """A traced text line as one more span (#279): the polyline, from
+        input pixels to the analysis image, resampled every
+        `SPAN_PX_PER_STEP` along its length as the detected spans are, in
+        pix2norm units — or None when too short to say anything."""
+        k = small_shape[1] / float(img_shape[1])
+        q = (np.asarray(pts, dtype=np.float64) + pad_px) * k
+        seg = np.hypot(*np.diff(q, axis=0).T)
+        arc = np.r_[0.0, np.cumsum(seg)]
+        step = float(pd_cfg.SPAN_PX_PER_STEP)
+        if arc[-1] < 2.0 * step:
+            return None
+        t = np.arange(0.5 * step, arc[-1], step)
+        res = np.column_stack([np.interp(t, arc, q[:, 0]),
+                               np.interp(t, arc, q[:, 1])])
+        res = res[np.argsort(res[:, 0])]
+        return pix2norm(small_shape, res.astype(np.float32).reshape((-1, 1, 2)))
 
     def _set_manual_curl(self, ctx, manual_curl) -> None:
         """Pose the problem for `manual_curl` (None = the automatic fit): the

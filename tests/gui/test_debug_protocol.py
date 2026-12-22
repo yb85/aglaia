@@ -84,7 +84,8 @@ def test_the_builtins_declare_what_the_name_tables_used_to_say():
     assert dv._owned_fields("PageDetector", {}) == (
         "roi", "frame_wh", "layouts", "layouts_frame_wh")
     assert dv._owned_fields("TrapezoidalCorrection", {}) == ("quad", "frame_wh")
-    assert dv._owned_fields("PageDewarper", {}) == ("curl", "force", "binding_side")
+    assert dv._owned_fields("PageDewarper", {}) == (
+        "curl", "force", "binding_side", "lines")
     assert dv._owned_fields("Binarizer", {}) == ()
     assert dv._editor_plan("PageDetector", {"layouts": [SQ]})["field"] == "layouts"
     assert dv._editor_plan("PageDetector", {"roi": SQ})["insert"] is True
