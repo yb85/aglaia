@@ -87,6 +87,29 @@ class SpineCurl:
 
 
 @dataclass(frozen=True)
+class SpineFree:
+    """The spine term with γ and its decay s FITTED (#256), not grid-searched:
+    two extra globals after the camera block (and the margins), γ and
+    σ = ln s (s stays positive). x₀, the binding, is fixed.
+
+    `sign_cost` is the sign prior, an L2 hinge λ·min(0, sign·γ)²: the
+    disfavoured sign is not forbidden, only made to pay (sign 0: no prior).
+    `s_cost` is a weak L2 prior on ln(s / s₀), which keeps the decay from
+    collapsing into a fold the data cannot carry (the sharp-spine grid that
+    broke G6 in the review). The caller scales both to the data cost."""
+
+    x0: float
+    s0: float
+    sign_cost: float = 0.0
+    s_cost: float = 0.0
+    sign: float = 1.0
+
+    @property
+    def ln_s0(self) -> float:
+        return float(np.log(self.s0))
+
+
+@dataclass(frozen=True)
 class MarginAnchors:
     """Justified-margin constraints (#254). Each anchor says: the observed
     END of text line `span[k]` (image point `dst[k]`, pix2norm) lies on the
@@ -160,7 +183,8 @@ class Objective:
                  shear_cost: float = 0.0, cubic_cost: float = 0.0,
                  huber_delta: float = 0.0, weights=None,
                  spine: SpineCurl | None = None, n_cam: int = 8,
-                 yaw_roll_cost: float = 0.0, anchors: MarginAnchors | None = None):
+                 yaw_roll_cost: float = 0.0, anchors: MarginAnchors | None = None,
+                 spine_free: SpineFree | None = None):
         self.focal = float(focal)
         self.shear_cost = float(shear_cost)
         # L2 prior on rvec[1]² + rvec[2]² (yaw, roll) — the companion of
@@ -177,7 +201,13 @@ class Objective:
         # block. `n_glob` is the size of the whole global block.
         self.anchors = anchors if anchors is not None and anchors.n else None
         self.n_margin = self.anchors.n_margin if self.anchors is not None else 0
-        self.n_glob = self.n_cam + self.n_margin
+        # Free spine term (#256): γ and ln s, after the margins. Replaces any
+        # fixed `spine`.
+        self.spine_free = spine_free
+        if spine_free is not None:
+            self.spine = None
+        self.i_gamma = self.n_cam + self.n_margin
+        self.n_glob = self.i_gamma + (2 if spine_free is not None else 0)
         self.span_counts = [int(c) for c in span_counts]
         idx = keypoint_index(self.span_counts, self.n_glob)
         self.xi = idx[:, 0].copy()
@@ -209,15 +239,26 @@ class Objective:
         cy = float(p[9]) if self.n_cam > 9 else 0.0
         return x, y, alpha, beta, cx, cy
 
-    def height(self, x, alpha: float, beta: float):
-        """z(x) and z′(x) for the cubic sheet (+ the fixed spine term)."""
+    def spine_of(self, pvec) -> SpineCurl | None:
+        """The spine term at `pvec`: the fixed one, or the free one's
+        current (γ, s)."""
+        if self.spine_free is None:
+            return self.spine
+        p = np.asarray(pvec, dtype=np.float64)
+        return SpineCurl(float(p[self.i_gamma]),
+                         float(np.exp(p[self.i_gamma + 1])), self.spine_free.x0)
+
+    def height(self, x, alpha: float, beta: float, spine=None):
+        """z(x) and z′(x) for the cubic sheet (+ the spine term: `spine`,
+        else the fixed one)."""
         c3 = alpha + beta
         c2 = -2.0 * alpha - beta
         z = ((c3 * x + c2) * x + alpha) * x
         zp = 3.0 * c3 * x * x + 2.0 * c2 * x + alpha
-        if self.spine is not None:
-            z = z + self.spine.z(x)
-            zp = zp + self.spine.dz(x)
+        spine = spine if spine is not None else self.spine
+        if spine is not None:
+            z = z + spine.z(x)
+            zp = zp + spine.dz(x)
         return z, zp
 
     def residuals(self, pvec):
@@ -225,7 +266,7 @@ class Objective:
         Jacobian assembly reuses."""
         p = np.asarray(pvec, dtype=np.float64)
         x, y, alpha, beta, cx, cy = self.unpack(p)
-        z, zp = self.height(x, alpha, beta)
+        z, zp = self.height(x, alpha, beta, self.spine_of(p))
         R = _rodrigues(p[0:3])
         t = p[3:6]
         pc0 = R[0, 0] * x + R[0, 1] * y + R[0, 2] * z + t[0]
@@ -246,7 +287,7 @@ class Objective:
         _x, _y, alpha, beta, cx, cy = self.unpack(p)
         xm = p[self.n_cam + a.margin]
         ym = p[self.n_glob + a.span]
-        z, zp = self.height(xm, alpha, beta)
+        z, zp = self.height(xm, alpha, beta, self.spine_of(p))
         R = _rodrigues(p[0:3])
         t = p[3:6]
         pc0 = R[0, 0] * xm + R[0, 1] * ym + R[0, 2] * z + t[0]
@@ -286,6 +327,11 @@ class Objective:
             err += self.yaw_roll_cost * (float(p[1]) ** 2 + float(p[2]) ** 2)
         if self.cubic_cost > 0.0:
             err += self.cubic_cost * (float(p[6]) ** 2 + float(p[7]) ** 2)
+        sf = self.spine_free
+        if sf is not None:
+            g = sf.sign * float(p[self.i_gamma])
+            err += sf.sign_cost * min(0.0, g) ** 2
+            err += sf.s_cost * (float(p[self.i_gamma + 1]) - sf.ln_s0) ** 2
         return err
 
 
@@ -426,6 +472,15 @@ def minimize(objective: Objective, x0, *, max_iterations: int = 60,
           if n_cam > 8:
               JG[8, 0] = s_w
               JG[9, 1] = s_w
+          sf = objective.spine_free
+          if sf is not None:
+              # ∂z/∂γ = e, ∂z/∂ln s = γ·e·|x − x₀|/s, e = exp(−|x − x₀|/s)
+              ig = objective.i_gamma
+              sp = objective.spine_of(p)
+              dx = np.abs(x - sp.x0)
+              e = np.exp(-dx / sp.s_x)
+              JG[ig] = proj((e)[:, None] * rz)
+              JG[ig + 1] = proj((sp.gamma * e * dx / sp.s_x)[:, None] * rz)
 
           # local columns: ∂X/∂y_i = R·e₂, ∂X/∂x_ij = R·(1, 0, z′)
           jy_x, jy_y = proj(np.broadcast_to(R[:, 1], (objective.n, 3)))
@@ -465,6 +520,11 @@ def minimize(objective: Objective, x0, *, max_iterations: int = 60,
               if n_cam > 8:
                   JA[8, 0] = a_sw
                   JA[9, 1] = a_sw
+              if sf is not None:
+                  adx = np.abs(axm - sp.x0)
+                  ae = np.exp(-adx / sp.s_x)
+                  JA[ig] = aproj(ae[:, None] * rz)
+                  JA[ig + 1] = aproj((sp.gamma * ae * adx / sp.s_x)[:, None] * rz)
               # ∂/∂x_m: R·(1, 0, z′(x_m)) on that anchor's margin column.
               axv = aproj(R[:, 0] + azp[:, None] * R[:, 2])
               cols = n_cam + anc.margin
@@ -481,6 +541,14 @@ def minimize(objective: Objective, x0, *, max_iterations: int = 60,
           for c in (1, 2):
               U[c, c] += objective.yaw_roll_cost
               gg[c] += objective.yaw_roll_cost * float(p[c])
+          if sf is not None:
+              # sign hinge on γ and the ln-s prior (see SpineFree)
+              g = float(p[ig])
+              if sf.sign * g < 0.0:
+                  U[ig, ig] += sf.sign_cost * sf.sign * sf.sign
+                  gg[ig] += sf.sign_cost * sf.sign * sf.sign * g
+              U[ig + 1, ig + 1] += sf.s_cost
+              gg[ig + 1] += sf.s_cost * (float(p[ig + 1]) - sf.ln_s0)
           if objective.cubic_cost > 0.0 and not freeze_curl:
               # L2 on the RAW slopes — the clamp does not gate this penalty
               # (it is what pulls a railed coefficient back inside).

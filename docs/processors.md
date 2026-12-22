@@ -547,6 +547,43 @@ pinhole, so these options are forced off on those backends:
   compression at the fold: output x-scale comes solely from ∫√(1+z′²)dx, so an
   under-sloped surface under-allocates arc length exactly there. Both signs of
   each γ are tried (the physical curl direction is not fixed across corpora).
+- **`spine_search: continuous` (#256, default) — γ and s fitted, kept by
+  BIC.** The grid above picked γ by raw objective among seven solves, so any γ
+  that lowered the robust cost by ε won: γ ≠ 0 on 54 % of the corpus, 2,345
+  of 4,146 picks at the smallest grid value, and the decay was fixed at
+  `spine_gamma_scale`·W. Now γ and σ = ln s are two more LM globals
+  (`lm_solver.SpineFree`), solved from the plain cubic's optimum with γ
+  started at ±0.05 (two solves instead of six), and the spine is kept only if
+  it wins by the Bayesian information criterion: its two parameters must buy
+  n·ln(c₀/c₁) > 2·ln n on the n keypoint residuals (data costs; priors
+  excluded). Priors, in BIC units of the page's own cost: `spine_sign_cost`
+  (4) for a γ of 0.05 on the disfavoured side, `spine_s_cost` (1) per unit of
+  ln(s/s₀). A fitted |γ| above `spine_gamma_max` (0.1, the old grid edge) is
+  refused — a sharper / stronger spine grid was prototyped in the review and
+  broke G6 — and so is a decay below 0.04·W. The two solves start from the
+  winning curl seed's start, not from the plain optimum (whose basin the
+  spine term cannot leave): γ alone with s held at s₀, then γ and s together.
+  The stamp keeps the `spine` format (γ, s_x, x₀), so replay and old
+  stamps are unchanged. `spine_search: grid` restores the search above; an
+  empty `spine_gammas` turns both off.
+
+  *Measured (Dec 2026).* A random 250-page sample of the user corpus, stored
+  keystone output, grid → continuous: γ ≠ 0 on 51 % → 14 % of pages, 85 → 19
+  picks at |γ| ≤ 0.02, 19 → 0 at the grid edge 0.1; signs +33/−94 →
+  +11/−25. Geometry harness: synthetic mean unchanged (0.496 mm;
+  curl_strong 0.548 → 0.556, centred 0.666 → 0.653), stamps identical,
+  dewarp p50 ~420 → ~360 ms. Review pages: G2 jx 1.19 → 1.14 (α no longer
+  railed: −0.62 → −0.44, γ −0.10 → none), G6 1.14 → 1.12 (β off the clip:
+  0.50 → 0.18), G3 γ 0.02 → 0.08 with s 0.25·W (jx 1.08, gutter glyph
+  ratio 1.07 → 1.06), G4 margins 0.72° → 0.63°, G1 jx 1.06 → 1.07, D12
+  unchanged.
+
+  *Sign.* With +z pointing away from the camera, γ > 0 deepens the valley at
+  the binding — what a page does — and that is the sign the synthetic pages
+  of the geometry harness (exponential lift off the spine, ground truth known)
+  fit. `spine_sign: 1` favours it. The Dec 2026 review labelled the other sign
+  physical; on its 20-page set the choice changes only D12 (γ > 0 kept with
+  `spine_sign: -1`, margins worse) and nothing on G1–G6.
 - **Curl initialisation (#250) — deterministic multi-start.** The plain cubic
   is solved from two fixed seeds: flat (curl 0) and *curled toward the spine*
   (`_CURL_SEEDS`, the corpus medians of the solved (α, β) per binding side);
@@ -747,9 +784,9 @@ down, cheapest rung first:
 
 | rung | what | cost | why it can fail |
 |---|---|---|---|
-| 1 | LM fit, γ grid searched | ~660 ms | the γ grid can select a wild surface |
+| 1 | LM fit, spine term fitted (or γ grid searched) | ~550 ms | the spine term can select a wild surface |
 | 2 | diverged `page_dims` → rough dims, let the gate judge | free | — |
-| 3 | re-fit with the γ grid off (plain cubic) | ~125 ms | the curl itself can run away |
+| 3 | re-fit with the spine term off (plain cubic) | ~125 ms | the curl itself can run away |
 | 4 | re-fit with the **curl frozen at 0** — pose and page dims around a flat sheet | ~6 ms | cannot: a zero-curl surface has no runaway remap |
 | 5 | grayscale passthrough, `Status.ERROR` | — | — |
 
@@ -812,6 +849,11 @@ options:
   spine_weight_boost: 4.0       # LM: residual weight at the binding (1 = off)
   spine_weight_zone: 0.25       # LM: width of the up-weighted spine zone
   spine_gammas: 0.02, 0.05, 0.10  # LM: spine-curl γ grid ("" = off)
+  spine_search: continuous      # LM: γ, s fitted + BIC (#256) | grid
+  spine_sign: 1.0               #   favoured sign of γ (0 = no prior)
+  spine_sign_cost: 4.0          #   BIC units for |γ| = 0.05 of the other sign
+  spine_s_cost: 1.0             #   BIC units per unit of ln(s/s0)
+  spine_gamma_max: 0.1          #   refuse a larger fitted |γ|
   spine_gamma_scale: 0.15       # LM: spine-curl decay length, fraction of page width
   binding_side: auto            # LM spine features: auto | left | right
   bound_extrapolation: true     # tangent continuation outside the lines' x-range (#252)

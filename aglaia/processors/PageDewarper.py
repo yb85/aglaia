@@ -380,6 +380,18 @@ class DewarpOption(AbstractProcessorOption):
     # Empty string / "0" disables the search.
     spine_gammas: str = "0.02, 0.05, 0.10"
     spine_gamma_scale: float = 0.15
+    # How γ is chosen (#256). "continuous": γ and the decay s are LM
+    # parameters, fitted in ONE solve from the plain cubic's optimum and kept
+    # only if they win by BIC; `spine_sign_cost` is a prior against the
+    # non-physical sign (γ < 0: the gutter bulging toward the camera) and
+    # `spine_s_cost` a weak prior holding ln s near ln(spine_gamma_scale·W).
+    # "grid": the pre-#256 search over `spine_gammas` (fixed s, raw
+    # objective wins). An empty `spine_gammas` disables both.
+    spine_search: str = "continuous"
+    spine_sign: float = 1.0
+    spine_sign_cost: float = 4.0
+    spine_s_cost: float = 1.0
+    spine_gamma_max: float = 0.1
     processing_dpi: Optional[float] = 150.0
     camera_matrix: Optional[np.ndarray] = None
     camera_matrix_resolution: Optional[tuple] = None
@@ -769,6 +781,22 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                                 "LM only: decay length s of the spine curl "
                                 "term, as a fraction of the model page width.",
                                 advanced=True),
+        "spine_search": _e("continuous", ["continuous", "grid"],
+                           "LM only: how the spine term is chosen. continuous = γ "
+                           "and s fitted, kept only if they win by BIC; grid = the "
+                           "spine_gammas search at fixed s.", advanced=True),
+        "spine_sign": _f(1.0, -1.0, 1.0, 1.0,
+                         "Favoured sign of γ (+1: the valley deepens at the "
+                         "binding; 0: no sign prior).", advanced=True),
+        "spine_sign_cost": _f(4.0, 0.0, 100.0, 1.0,
+                              "Sign prior, in BIC units for |γ| = 0.05 on the "
+                              "disfavoured side.", advanced=True),
+        "spine_s_cost": _f(1.0, 0.0, 100.0, 0.5,
+                           "Prior holding the decay s near spine_gamma_scale·W, "
+                           "BIC units per unit of ln(s/s0).", advanced=True),
+        "spine_gamma_max": _f(0.1, 0.0, 1.0, 0.01,
+                              "Refuse a fitted |γ| above this (a stronger spine "
+                              "broke good pages).", advanced=True),
         "margin_weight": _f(0.0, 0.0, 1000.0, 4.0,
                             "LM only: weight of the justified-margin constraints "
                             "(line ends on a margin share one page-x). 0 = off; "
@@ -1120,6 +1148,14 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             float(getattr(options, "spine_gamma_scale", 0.15)), 1e-3)
         self.spine_gammas = _parse_gammas(
             getattr(options, "spine_gammas", "0.02, 0.05, 0.10"))
+        self.spine_search = str(getattr(options, "spine_search", "continuous")
+                                or "continuous").lower()
+        if self.spine_search not in ("continuous", "grid"):
+            self.spine_search = "continuous"
+        self.spine_sign = float(getattr(options, "spine_sign", 1.0))
+        self.spine_sign_cost = float(getattr(options, "spine_sign_cost", 4.0))
+        self.spine_s_cost = float(getattr(options, "spine_s_cost", 1.0))
+        self.spine_gamma_max = float(getattr(options, "spine_gamma_max", 0.1))
         self.margin_weight = max(float(getattr(options, "margin_weight", 0.0) or 0.0), 0.0)
         self.margin_tol_char = float(getattr(options, "margin_tol_char", 0.6))
         self.margin_min_lines = int(getattr(options, "margin_min_lines", 8))
@@ -1972,7 +2008,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         # zero-curl sheet needs no curl prior.
         weak = ctx.weak and not self._flat_fit
 
-        def _objective(spine):
+        def _objective(spine, spine_free=None):
             return lm_solver.Objective(
                 ctx.span_counts, ctx.dstpoints,
                 focal=ctx.focal,
@@ -1982,15 +2018,22 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                 yaw_roll_cost=self.weak_pose_cost if weak else 0.0,
                 huber_delta=self.huber_delta,
                 weights=ctx.weights, spine=spine, n_cam=ctx.n_cam,
-                anchors=ctx.anchors)
+                anchors=ctx.anchors, spine_free=spine_free)
 
-        def _minimize(obj, x0, **kw):
-            # The margins' page-x (#254) live in the solve only: inserted
-            # into the start vector here, taken out of the result.
-            if ctx.anchors is None:
+        def _minimize(obj, x0, extra=(), **kw):
+            # The margins' page-x (#254) and a free spine's (γ, ln s) (#256)
+            # live in the solve only: inserted into the start vector after
+            # the camera block here, taken out of the result (→ fit.extra).
+            n = obj.n_glob - ctx.n_cam
+            if n == 0:
                 return lm_solver.minimize(obj, x0, **kw)
-            fit = lm_solver.minimize(obj, self._with_margins(ctx, x0), **kw)
-            fit.x = self._strip_margins(ctx, fit.x)
+            x0 = np.asarray(x0, dtype=np.float64)
+            head = list(ctx.anchor_init) if ctx.anchors is not None else []
+            fit = lm_solver.minimize(obj, np.concatenate(
+                [x0[:ctx.n_cam], head, list(extra), x0[ctx.n_cam:]]), **kw)
+            fit.margins = fit.x[ctx.n_cam:ctx.n_cam + len(head)]
+            fit.extra = fit.x[ctx.n_cam + len(head):ctx.n_cam + n]
+            fit.x = np.concatenate([fit.x[:ctx.n_cam], fit.x[ctx.n_cam + n:]])
             return fit
 
         def _fit(spine, x0):
@@ -2062,10 +2105,14 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             fit = _fit(None, seed)
             if best is None or fit.fun < best.fun:
                 best, x_seed = fit, seed
-        # No γ grid on a weak page (#248): with a few short lines any γ
+        # No spine term on a weak page (#248): with a few short lines any γ
         # that lowers the robust cost by ε wins, and lands on the grid
         # edge (D09, D10).
-        if not weak and self.spine_gammas and ctx.binding_side is not None:
+        if (not weak and self.spine_gammas and self.spine_search == "continuous"
+                and ctx.binding_side is not None):
+            best, best_spine = self._fit_free_spine(ctx, best, x_seed,
+                                                    _objective, _minimize)
+        elif not weak and self.spine_gammas and ctx.binding_side is not None:
             w_m = float(ctx.model_dims[0])
             x0 = w_m if ctx.binding_side == "right" else 0.0
             s_x = self.spine_gamma_scale * w_m
@@ -2088,6 +2135,61 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                   + (f" cx,cy=({best.x[8]:+.4f}, {best.x[9]:+.4f})"
                      if ctx.n_cam > 8 else ""), flush=True)
         return best.x.astype(np.float32)
+
+    #: Narrowest spine decay a free fit may keep, × page width (#256). The
+    #: corpus sample fitted micro-folds of s ≈ 0.005 with γ ≈ 0.003 — a
+    #: wrinkle no line can carry — and a sharp spine is what broke G6.
+    _SPINE_S_MIN = 0.04
+
+    def _fit_free_spine(self, ctx, plain, x_seed, objective, minimize):
+        """The spine term with γ and s fitted (#256) instead of the γ grid.
+
+        Two solves (see below) under the priors of `SpineFree`; the result
+        is kept only if it wins against the plain cubic by the Bayesian
+        information criterion: 2 more parameters must buy n·ln(c₀/c₁) >
+        2·ln n on the n residuals, where the grid kept any γ that lowered the
+        cost by ε (γ ≠ 0 on 54 % of the corpus, 2,345 of 4,146 picks at its
+        smallest value). The priors are in the same units: `spine_sign_cost`
+        BIC units for a γ of 0.05 on the disfavoured side, `spine_s_cost`
+        per unit of ln(s / s₀). A γ past `spine_gamma_max` is refused (a
+        sharper / stronger spine broke G6). Returns (fit, SpineCurl or None).
+        """
+        from aglaia.processors import lm_solver
+        w_m = float(ctx.model_dims[0])
+        x0 = w_m if ctx.binding_side == "right" else 0.0
+        s0 = self.spine_gamma_scale * w_m
+        n = 2 * int(sum(ctx.span_counts))
+        c0 = float(plain.fun)
+        unit = c0 / max(n, 1)            # one BIC unit, in cost
+        free = lm_solver.SpineFree(
+            x0=x0, s0=s0, sign=self.spine_sign,
+            sign_cost=self.spine_sign_cost * unit / 0.05 ** 2,
+            s_cost=self.spine_s_cost * unit)
+        # Two solves from the winning seed's START (the plain optimum sits in
+        # a basin the spine term cannot leave): γ alone with s held at s₀
+        # (a stiff ln-s prior), then γ and s together from there. Started
+        # at once with s free, s ran off to a constant offset on G3.
+        held = lm_solver.SpineFree(x0=x0, s0=s0, sign=free.sign,
+                                   sign_cost=free.sign_cost, s_cost=1e6 * unit)
+        g0 = 0.05 * (self.spine_sign or 1.0)
+        first = minimize(objective(None, held), x_seed,
+                         extra=(g0, float(np.log(s0))))
+        best = minimize(objective(None, free), first.x,
+                        extra=tuple(first.extra))
+        gamma, s_x = float(best.extra[0]), float(np.exp(best.extra[1]))
+        cand = lm_solver.SpineCurl(gamma, s_x, x0)
+        # BIC on the DATA terms: the free fit's cost carries its priors.
+        x1 = best.x
+        if ctx.anchors is not None:
+            x1 = np.concatenate([x1[:ctx.n_cam], best.margins, x1[ctx.n_cam:]])
+        c1 = float(objective(cand)(x1))
+        if (np.isfinite(c1) and 0.0 < c1 < c0
+                and n * np.log(c0 / c1) > 2.0 * np.log(n)
+                and abs(gamma) <= self.spine_gamma_max
+                and self._SPINE_S_MIN * w_m < s_x < 2.0 * w_m):
+            best.fun = c1
+            return best, cand
+        return plain, None
 
     def _robust_cost(self, params, ctx) -> float | None:
         """Final reprojection cost of the fitted sheet, per keypoint (#248).

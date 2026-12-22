@@ -108,7 +108,7 @@ def test_binding_side_option_overrides_missing_page_side_meta():
 def test_gamma_grid_can_only_improve_the_fit():
     """γ = 0 always competes, so a page the plain cubic wins is unchanged."""
     plain = _lm(spine_weight_boost=4.0, spine_gammas="").process(_buf("left"))
-    grid = _lm(spine_weight_boost=4.0,
+    grid = _lm(spine_weight_boost=4.0, spine_search="grid",
                spine_gammas="0.02, 0.05, 0.10").process(_buf("left"))
     spine = grid.meta["replay_params"]["spine"]
     if spine is None:                 # cubic won — the surface must be identical
