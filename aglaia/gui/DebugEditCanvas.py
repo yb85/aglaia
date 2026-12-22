@@ -29,7 +29,7 @@ from __future__ import annotations
 import math
 from typing import Optional
 
-from PySide6.QtCore import QPoint, QPointF, Qt, Signal
+from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
@@ -103,6 +103,10 @@ class EditCanvas(ZoomCanvas):
         # Read-only polylines in stage coordinates, drawn through the same
         # mapping as the handles — the dewarp's live grid preview.
         self._preview: list = []
+        # The live RESULT of a curl edit (#273): a low-resolution output laid
+        # over the composite's output picture, `(QImage, [x, y, w, h])` in
+        # full-resolution composite pixels — or None.
+        self._preview_image = None
         self._drag_vertex: Optional[int] = None
         self._drag_rot = False
         # Layout-set mode (#118): several polygons at once, each with a
@@ -242,6 +246,33 @@ class EditCanvas(ZoomCanvas):
         the sheet the sliders describe, live, before anything is rerun."""
         self._preview = [list(pl) for pl in (lines or [])]
         self.update()
+
+    def set_preview_image(self, image, rect=None) -> None:
+        """Lay `image` (a QImage) over the composite rectangle `rect` =
+        ``[x, y, w, h]`` (full-resolution composite pixels, like `origin`),
+        or clear with None. Drawn aspect-fitted on the composite's
+        background, so a result wider than the old one still reads whole."""
+        self._preview_image = (None if image is None or rect is None
+                               else (image, [float(v) for v in rect]))
+        self.update()
+
+    def _composite_to_view(self, x: float, y: float) -> QPointF:
+        fit = self._fit_rect()
+        return QPointF(fit.x() + x * self._scale * fit.width() / self._pix.width(),
+                       fit.y() + y * self._scale * fit.height() / self._pix.height())
+
+    def _paint_preview_image(self, p: QPainter) -> None:
+        image, (x, y, w, h) = self._preview_image
+        tl = self._composite_to_view(x, y)
+        br = self._composite_to_view(x + w, y + h)
+        box = QRectF(tl, br)
+        p.fillRect(box, QColor(245, 245, 245))
+        iw, ih = max(1, image.width()), max(1, image.height())
+        k = min(box.width() / iw, box.height() / ih)
+        p.drawImage(QRectF(box.x(), box.y(), iw * k, ih * k), image)
+        p.setPen(QPen(_PREVIEW_LINE, 2))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRect(box)
 
     def is_editing(self) -> bool:
         return self._drag_vertex is not None or self._drag_rot
@@ -474,10 +505,13 @@ class EditCanvas(ZoomCanvas):
     def paintEvent(self, ev) -> None:  # noqa: N802
         super().paintEvent(ev)
         if self._pix is None or (self._poly is None and self._rot_deg is None
-                                 and not self._preview and not self._layouts):
+                                 and not self._preview and not self._layouts
+                                 and self._preview_image is None):
             return
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if self._preview_image is not None:
+            self._paint_preview_image(p)
         if self._preview:
             p.setPen(QPen(_PREVIEW_LINE, 1))
             p.setBrush(Qt.BrushStyle.NoBrush)

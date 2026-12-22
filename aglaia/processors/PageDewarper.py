@@ -693,14 +693,17 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
     OPTION_CLASS = DewarpOption
     PROVIDES_META = frozenset({
         "char_h_frac", "success", "fallback_reason", "oob", "oob_forced",
-        "dewarp_n_spans", "dewarp_weak", "dewarp_cost",
+        "dewarp_n_spans", "dewarp_weak", "dewarp_cost", "dewarp_spine_axis",
     })
     # page_side resolves binding_side=auto (unresolved → spine features off);
     # char_h_frac is a cache — recomputed when absent (#143).
     OPTIONAL_META = frozenset({"page_side", "char_h_frac"})
-    # The sheet's curl (alpha/beta/gamma, edited as arch/tilt/γ) and the
-    # force flag that bypasses the guards.
-    EDITABLE: ClassVar[dict[str, MetaKind]] = {"curl": MetaKind.OPAQUE, "force": MetaKind.SCALAR}
+    # The sheet's curl (alpha/beta/gamma, edited as arch/tilt/γ), the
+    # force flag that bypasses the guards, and the page's binding side when
+    # nothing upstream resolved it (#272) — a γ needs one.
+    EDITABLE: ClassVar[dict[str, MetaKind]] = {
+        "curl": MetaKind.OPAQUE, "force": MetaKind.SCALAR,
+        "binding_side": MetaKind.LABEL}
 
     @classmethod
     def render_debug(cls, img, parent, meta, siblings=None):
@@ -1429,6 +1432,14 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         option set explicitly. The meta has to survive the intervening steps:
         TrapezoidalCorrection returns a fresh buffer and dropped it until
         2026-08, which silently disabled every feature gated on this."""
+        # A per-page binding side the user set (#272) wins over the option
+        # and the meta: on a single-page capture `page_side` is absent, and a
+        # hand-set γ had nowhere to go. It moves the spine weights, the curl
+        # seeds and the γ grid exactly as `binding_side=left|right` would.
+        manual = str(manual_value(img_buf, "binding_side") or "").lower()
+        if manual in ("left", "right"):
+            stamp_manual(img_buf, "binding_side")
+            return manual
         side = self.binding_side
         if side in ("left", "right"):
             return side
@@ -2094,14 +2105,11 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             else:
                 x0 = np.asarray(ctx.params, dtype=np.float64).copy()
                 x0[6], x0[7] = alpha, beta
+                axis = self._spine_axis(ctx)
                 spine = None
-                if gamma and ctx.binding_side is not None:
+                if gamma and axis is not None:
                     from aglaia.processors.lm_solver import SpineCurl
-                    w_m = float(ctx.model_dims[0])
-                    spine = SpineCurl(
-                        gamma,
-                        self.spine_gamma_scale * w_m,
-                        w_m if ctx.binding_side == "right" else 0.0)
+                    spine = SpineCurl(gamma, axis["s_x"], axis["x0"])
                 fit = _minimize(_objective(spine), x0,
                                          freeze_curl=True)
                 ctx.spine = spine
@@ -2231,6 +2239,20 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             best.fun = c1
             return best, cand
         return plain, None
+
+    def _spine_axis(self, ctx) -> dict | None:
+        """Where a spine term would sit on this page — its decay length `s_x`
+        and binding edge `x0`, in model page-x — or None when the binding
+        side is unresolved and no spine term can be placed.
+
+        Stamped (`dewarp_spine_axis`) so the debug view can put a hand-set γ
+        on a page whose automatic fit chose the plain cubic (#271): there the
+        stamped `spine` is None, and the γ slider had nothing to act on."""
+        if ctx.binding_side not in ("left", "right"):
+            return None
+        w_m = float(ctx.model_dims[0])
+        return {"s_x": float(self.spine_gamma_scale * w_m),
+                "x0": w_m if ctx.binding_side == "right" else 0.0}
 
     def _robust_cost(self, params, ctx) -> float | None:
         """Final reprojection cost of the fitted sheet, per keypoint (#248).
@@ -2454,6 +2476,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         img_buf.meta["dewarp_n_spans"] = int(ctx.n_spans)
         img_buf.meta["dewarp_weak"] = bool(ctx.weak)
         img_buf.meta["dewarp_cost"] = self._robust_cost(params, ctx)
+        img_buf.meta["dewarp_spine_axis"] = self._spine_axis(ctx)
 
         # Only max_oob (above) gates status. Sub-threshold fringe OOB is
         # expected on any non-zero page-margin remap.

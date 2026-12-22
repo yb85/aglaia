@@ -47,6 +47,7 @@ MANUAL_FIELD_LABELS = {
     "roi": "page ROI",
     "quad": "keystone quad",
     "curl": "dewarp curl",
+    "binding_side": "binding side",
     "force": "forced dewarp",
 }
 
