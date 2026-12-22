@@ -49,6 +49,10 @@ MIN_SOLIDITY = 0.75
 # Plausible card area range vs frame area.
 MIN_AREA_FRAC = 0.003
 MAX_AREA_FRAC = 0.6
+# Rounded-corner signature: mean distance from each enclosing-quad corner
+# to the contour, over the short side. An ID-1 card (r = 3.18 mm) gives
+# r(√2 − 1)/53.98 ≈ 0.024; a page or a sheet with sharp corners ≈ 0.007.
+MIN_CORNER_GAP = 0.015
 # Contours examined per mask (the largest ones in the area range; nested
 # contours count, hence more than the outer ones alone would need).
 MAX_CONTOURS = 40
@@ -198,6 +202,7 @@ def _classical_candidates(bgr: np.ndarray) -> list[tuple[float, np.ndarray, floa
     min_area = MIN_AREA_FRAC * img_area
     max_area = MAX_AREA_FRAC * img_area
 
+    enclosing = hasattr(cv2, "approxPolyN")
     out: list[tuple[float, np.ndarray, float]] = []
     for mask in _candidate_masks(small, gray):
         # RETR_LIST, not RETR_EXTERNAL: a card lying ON a page sits inside
@@ -219,14 +224,22 @@ def _classical_candidates(bgr: np.ndarray) -> list[tuple[float, np.ndarray, floa
             hull_area = max(cv2.contourArea(hull), 1e-6)
             fit = cv2.contourArea(quad) / hull_area
             solidity = cv2.contourArea(c) / hull_area
-            fit_min = (QUAD_HULL_RATIO[0] if hasattr(cv2, "approxPolyN")
-                       else QUAD_HULL_MIN_INSCRIBED)
+            fit_min = QUAD_HULL_RATIO[0] if enclosing else QUAD_HULL_MIN_INSCRIBED
             if not (fit_min <= fit <= QUAD_HULL_RATIO[1]) or solidity < MIN_SOLIDITY:
                 continue
             ev = _evaluate_quad(quad)
             if ev is None:
                 continue
-            long_px, _short_px, aspect_err = ev
+            long_px, short_px, aspect_err = ev
+            # A lone paperback page has nearly the ID-1 aspect (1.62) and a
+            # clean outline; its corners are sharp, the card's are rounded.
+            # Needs the ENCLOSING quad: the approxPolyDP fallback's corners
+            # sit on the contour, so the check is skipped without it.
+            if enclosing:
+                pts = c.reshape(-1, 2).astype(np.float32)
+                gap = np.mean([np.min(np.linalg.norm(pts - p, axis=1)) for p in quad])
+                if gap / short_px < MIN_CORNER_GAP:
+                    continue
             out.append((_shape_score(aspect_err, fit),
                         _order_quad(quad / scale), long_px / scale))
     return out

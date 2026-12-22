@@ -105,3 +105,18 @@ def test_coloured_card_found_by_chroma(bg, seed):
     _dpi, quad = detect_card_dpi(f.bgr)
     assert quad is not None
     assert iou(quad, f.quad) > 0.9
+
+
+# ── rounded corners: a card, not a card-shaped page ────────────────────────
+
+@pytest.mark.parametrize("seed", range(4))
+def test_a_lone_paperback_page_is_not_a_card(seed):
+    """Aspect 1.62, a clean outline, but sharp corners."""
+    f = render_empty(seed=seed, bg="paperback", dpi=90)
+    assert detect_card_dpi(f.bgr)[1] is None
+
+
+def test_heavy_blur_keeps_the_rounded_corner_signature():
+    f = render(seed=5, bg="grey", card="dark", dpi=100, blur=2.5, noise=6)
+    _dpi, quad = detect_card_dpi(f.bgr)
+    assert quad is not None and iou(quad, f.quad) > 0.9

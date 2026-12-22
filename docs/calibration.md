@@ -110,7 +110,13 @@ Detection (`detect_card_dpi`):
    `approxPolyDP` sweep on older OpenCV). Its corners are the sharp corners
    of the card's rounded ones. It must explain the hull (quad/hull area
    0.97–1.06, solidity ≥ 0.75).
-3. Card shape: aspect within ±12 % of 1.586, opposite sides within 1.25×.
+3. Card shape: aspect within ±12 % of 1.586, opposite sides within 1.25×,
+   and **rounded corners**: the mean distance from each enclosing-quad
+   corner to the contour, over the short side, must be ≥ 0.015 (ID-1 gives
+   0.024, a page or sheet with sharp corners about 0.007). A lone paperback
+   page has nearly the ID-1 aspect and was otherwise taken for a card. The
+   check needs the enclosing quad, so it is skipped on OpenCV < 4.11; it
+   does not apply to Vision's rectangles either (no contour).
 4. **Ranked by shape, not size**: score = (1 − aspect error / 0.12) ×
    quad/hull fit. A paperback page (aspect 1.62) or an A4 sheet in view is
    bigger than the card, and used to win when the area weighed in.
