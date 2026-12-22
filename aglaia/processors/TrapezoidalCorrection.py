@@ -134,11 +134,18 @@ class TrapezoidalOption(AbstractProcessorOption):
     # it would ADD more than this many degrees of median tilt to the
     # full-width baselines vs the source. 0 disables the gate.
     max_added_tilt_deg: float = 1.5
-    # Reject an implausibly THIN column quad (w/h below this) — a real body
-    # column on these scans sits ~0.6-0.9; a thinner one means the column-edge
-    # fit collapsed (the worst, most obvious slant case). Tighter than the
-    # max_aspect_ratio floor (1/5 = 0.2). 0 disables.
-    min_column_aspect: float = 0.5
+    # Text-coverage rule (#253): the estimated quad must span at least this
+    # fraction of the total baseline length (each baseline counted by the part
+    # of its x-extent inside the quad's x-range). A quad that latched onto one
+    # column of a two-column index, or onto a sliver after the edge fit
+    # collapsed, leaves most of the text outside; a narrow body column next to
+    # short marginalia (dates, line numbers) holds nearly all of it. It
+    # replaces the old aspect < 0.5 "column too thin" test, which refused
+    # legitimate narrow columns (55 % of the trap fallbacks of the Dec 2026
+    # corpus screen, ~60 consecutive pages of one book). Horizontal only: a
+    # running head or footnote block above/below the quad is not a miss.
+    # Estimated quad only; 0 disables. Refuses as `text_coverage`.
+    min_text_coverage: float = 0.7
     # Keystone plausibility gate (#247). The quad's side edges are where the
     # text lines END, and nothing upstream checks that those ends are aligned:
     # on a centred or ragged layout (title, part-title, copyright pages,
@@ -209,7 +216,7 @@ class TrapezoidalCorrection(AbstractImageProcessor):
         "vp_inlier_frac", "recovered_aspect_w_h", "recovered_focal_px",
         # keystone plausibility gate (#247): decision, why, measured shape
         "keystone_plausible", "keystone_refusal", "keystone_review",
-        "keystone_shear_deg",
+        "keystone_shear_deg", "text_coverage",
         "keystone_convergence_deg", "keystone_tb_ratio", "keystone_lr_ratio",
     })
     # page_side: binding side on a spread (absent on a single page → the
@@ -324,9 +331,10 @@ class TrapezoidalCorrection(AbstractImageProcessor):
                                  "more than this much median tilt to the body baselines "
                                  "(a degenerate quad slants the page). 0 = off.",
                                  advanced=True),
-        "min_column_aspect": _f(0.5, 0.0, 1.0, 0.01,
-                                "Auto-discard: reject an implausibly thin column quad "
-                                "(w/h below this) — the column-edge fit collapsed. "
+        "min_text_coverage": _f(0.7, 0.0, 1.0, 0.05,
+                                "Auto-discard: reject a column quad whose x-range holds "
+                                "less than this fraction of the text-line length (it "
+                                "latched onto one column, or the edge fit collapsed). "
                                 "0 = off.",
                                 advanced=True),
         "keystone_gate": _b(True,
@@ -721,6 +729,11 @@ class TrapezoidalCorrection(AbstractImageProcessor):
                             0.6, (0, 0, 255), 2)
             self.debug_save(vis, "3_column_quad", buf)
 
+        # Share of the text the quad holds (#253) — measured here, where the
+        # quad and the baselines share the analysis frame; a ratio, so it
+        # needs no rescale.
+        text_coverage = _text_coverage(baselines, quad)
+
         # Back to source coordinates — exact for the 4 corner points;
         # everything below (Zhang-He, margins, warp) is full-res.
         if ana_scale < 1.0:
@@ -734,25 +747,43 @@ class TrapezoidalCorrection(AbstractImageProcessor):
         if quad_area < self.opt.min_quad_area_ratio * crop_area:
             return self._fallback(buf, reason=f"column quad too small ({quad_area/crop_area:.2f})")
 
-        # Keystone plausibility gate (#247; see the option block). Runs on the
-        # ESTIMATED quad only — a manual quad is the user's call. Its decision
-        # and the measured shape go into the meta either way, so a refused
-        # page says why and an accepted one shows its margin to the bounds.
+        # Keystone plausibility gate (#247; see the option block) and the
+        # text-coverage rule (#253). Both judge the ESTIMATED quad only — a
+        # manual quad is the user's call. They refuse through one path: the
+        # coverage miss joins the gate's `keystone_refusal` list as
+        # `text_coverage`, so a page refused by both says so, and a later step
+        # (review flags, #249) reads one stable list whatever refused it. The
+        # coverage rule is independent of `keystone_gate`: with the gate off
+        # it still refuses, with the shape keys absent.
         gate_meta = self._keystone_gate(quad, int(quad_info["n_full_width"]))
-        if gate_meta is not None and not gate_meta["keystone_plausible"]:
-            out = self._fallback(
-                buf,
-                reason="implausible keystone: " + ", ".join(
-                    gate_meta["keystone_refusal"]),
-                n_lines=len(baselines),
-            )
+        refusal = list(gate_meta["keystone_refusal"]) if gate_meta else []
+        if (self.opt.min_text_coverage > 0
+                and text_coverage < self.opt.min_text_coverage):
+            refusal.append("text_coverage")
+            if gate_meta is None:
+                gate_meta = {"keystone_review": []}
+        if gate_meta is not None:
+            gate_meta["keystone_refusal"] = refusal
+            gate_meta["keystone_plausible"] = not refusal
+        if refusal:
+            parts = [r for r in refusal if r != "text_coverage"]
+            reasons = (["implausible keystone: " + ", ".join(parts)]
+                       if parts else [])
+            if "text_coverage" in refusal:
+                reasons.append(
+                    f"quad misses the text (holds {text_coverage:.0%} of the "
+                    f"line length < {self.opt.min_text_coverage:.0%})")
+            out = self._fallback(buf, reason="; ".join(reasons),
+                                 n_lines=len(baselines))
             out.meta["n_full_width"] = int(quad_info["n_full_width"])
+            out.meta["text_coverage"] = round(text_coverage, 4)
             out.meta.update(gate_meta)
             return out
 
         out = self._rectify(buf, quad, quad_info, W_src=W_src,
                             H_src=H_src, bw=bw, ana_scale=ana_scale,
                             baselines=baselines)
+        out.meta["text_coverage"] = round(text_coverage, 4)
         if gate_meta is not None:
             out.meta.update(gate_meta)
         return out
@@ -846,19 +877,7 @@ class TrapezoidalCorrection(AbstractImageProcessor):
         ], dtype=np.float32)
         H_col = cv2.getPerspectiveTransform(quad.astype(np.float32), dst_col)
 
-        # 5a. Degenerate-quad guard: an implausibly thin column means the
-        # left/right edge fit collapsed — the most obvious bad-keystone case
-        # (a sliver quad rectified to a sliver, the page sheared to fill it).
-        if (self.opt.min_column_aspect > 0
-                and recovered_aspect < self.opt.min_column_aspect):
-            return self._fallback(
-                buf,
-                reason=(f"column too thin (aspect {recovered_aspect:.2f} < "
-                        f"{self.opt.min_column_aspect:.2f})"),
-                n_lines=len(baselines),
-            )
-
-        # 5b. Self-check / auto-discard. A sound keystone keeps the text
+        # 5a. Self-check / auto-discard. A sound keystone keeps the text
         # baselines at least as horizontal as the source; a degenerate quad
         # (VP/edge fit gone astray) rotates them — the visible page slant.
         # Measure ALL baselines, not just the full-width subset: those define
@@ -1108,6 +1127,22 @@ def _quad_shape(quad: np.ndarray) -> dict:
         "tb_ratio": top / max(bottom, 1e-9),
         "lr_ratio": left / max(right, 1e-9),
     }
+
+
+def _text_coverage(baselines, quad: np.ndarray) -> float:
+    """Fraction of the total baseline length that lies inside the quad's
+    x-range: each baseline counts the part of its x-extent between the
+    quad's leftmost and rightmost corner. Horizontal only — lines above or
+    below the quad (running head, footnotes) are not a miss; lines beside it
+    (the other column of an index) are. 1.0 when there is no line length."""
+    q = np.asarray(quad, dtype=np.float64).reshape(4, 2)
+    qx0, qx1 = float(q[:, 0].min()), float(q[:, 0].max())
+    total = inside = 0.0
+    for pL, pR in baselines:
+        x0, x1 = sorted((float(pL[0]), float(pR[0])))
+        total += x1 - x0
+        inside += max(0.0, min(x1, qx1) - max(x0, qx0))
+    return inside / total if total > 0 else 1.0
 
 
 def _is_convex(quad: np.ndarray) -> bool:

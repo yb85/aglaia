@@ -416,7 +416,7 @@ options:
   zhang_he_min_skew: 0.05     # skip metric upgrade on near-axis-aligned quads
 ```
 
-Falls back to passthrough (`Status.REVIEW`) when too few baselines or the quad fails convexity/area/aspect sanity checks.
+Falls back to passthrough (`Status.REVIEW`) when too few baselines, when the quad fails the convexity/area/aspect-bound (`max_aspect_ratio`) sanity checks, or when the plausibility gate or the text-coverage rule below refuses it.
 
 ### Keystone plausibility gate (`keystone_*`, #247)
 
@@ -435,9 +435,19 @@ A refused page passes through unchanged (it is already deskewed; the dewarp hand
 
 **On strong support, shear only flags.** After deskew a camera converges the verticals rather than leaning them together, so a shear is suspect; on weak support it refuses (above). With ≥ 5 full-width lines, though, the shear cases are mostly handheld captures not yet validated by eye, so the quad is **kept** and the page only gets a review reason (`keystone_review: ["shear"]`). Issue #249 turns that into a REVIEW status.
 
-`keystone_gate: false` turns the gate off. Whatever the decision, the step meta records it and the measures: `keystone_plausible` (bool), `keystone_refusal` (refusing checks by stable name — `full_width`, `shear`, `convergence`, `side_ratio` — empty when kept), `keystone_review` (flag-only checks — `shear` on strong support), `keystone_shear_deg`, `keystone_convergence_deg`, `keystone_tb_ratio`, `keystone_lr_ratio`, plus `n_full_width`. The keys are absent when the gate did not run (gate off, manual quad, or an earlier fallback).
+`keystone_gate: false` turns the gate off. Whatever the decision, the step meta records it and the measures: `keystone_plausible` (bool), `keystone_refusal` (refusing checks by stable name — `full_width`, `shear`, `convergence`, `side_ratio`, and `text_coverage` from the rule below — empty when kept), `keystone_review` (flag-only checks — `shear` on strong support), `keystone_shear_deg`, `keystone_convergence_deg`, `keystone_tb_ratio`, `keystone_lr_ratio`, plus `n_full_width`. The keys are absent when the gate did not run (gate off, manual quad, or an earlier fallback).
 
 Measured on the Dec 2026 review set: the six good pages (\|shear\| ≤ 1.7°, \|conv\| ≤ 1.2°, ratios 0.92–1.13, ≥ 3 full-width lines) are bit-for-bit unchanged. Refused: a part title (convergence on 4 full-width lines + side ratio), a copyright page (shear 7.8° on 4 full-width lines), a centred contents page, a letter + poem and two index pages (0–2 full-width lines). Flagged but kept: a short handheld crop (shear 3.1° on 5 full-width lines). On the 7,714-page corpus screen about 147 pages (1.9 %) are refused and 37 more flagged for shear.
+
+### Text-coverage rule (`min_text_coverage`, #253)
+
+The estimated quad must hold at least `min_text_coverage` (default 0.7) of the text: each baseline counts the part of its x-extent that lies between the quad's leftmost and rightmost corners. A quad that latched onto one column of a two-column index, or onto a sliver after the edge fit collapsed, leaves half the text beside it; a narrow body column next to short marginalia (dates, line numbers) holds nearly all of it. The test is horizontal only: a running head or a footnote block above or below the quad is not a miss. `0` turns it off; a manual quad is never judged.
+
+It replaces the old `min_column_aspect` test (refuse w/h < 0.5, "column too thin"), which used the column's shape as a proxy for a collapsed fit and so also refused every legitimate narrow column — 123 of the 222 trap fallbacks of the Dec 2026 corpus screen, ~60 consecutive pages of one book. A pipeline that still sets `min_column_aspect` gets the usual unknown-option warning and the key is ignored. The sanity bound `max_aspect_ratio` (w/h within 1/5 … 5) stays.
+
+A refusal goes through the same path as the plausibility gate: the page passes through with `Status.REVIEW`, `text_coverage` is appended to `keystone_refusal` (with `keystone_plausible: false`, even when `keystone_gate` is off), and `fallback_reason` reads `quad misses the text (holds 48% of the line length < 70%)`, after the gate's own `implausible keystone: …` part when both refuse. The measured `text_coverage` is in the step meta whenever an estimated quad reached the check.
+
+Measured on the review set: the narrow-column page D08 is now corrected (cover 1.0; the dewarp's horizontal stretch stays flat — `jx_page` 1.10 → 1.11, thanks to the bounded extrapolation of #252), the index page D06 is still refused (cover 0.48), and G1–G6 and the other D pages are unchanged (cover ≥ 0.95). On the 7,714-page corpus, of the 123 stored "column too thin" fallbacks, 9 are now refused by the plausibility gate anyway, 90 are corrected and 24 are refused by this rule (index columns, quads cut through the text); 9 pages the old rules accepted are newly refused (index halves, copyright pages with a quad through the text).
 
 ### Spine-aware estimation (`spine_aware`, default off)
 
