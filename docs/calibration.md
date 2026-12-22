@@ -112,17 +112,21 @@ else:
     step_opts["camera_matrix_resolution"] = None
 ```
 
-`PageDewarper.__init__` then normalizes the matrix to the `[-1, 1]` cube the page-dewarp library expects:
+It also injects `camera_dpi`, the numeric `args.options["general"]["input_dpi"]` of the capture session (the DPI of the frame the matrix describes; `None` for `auto` / `force:N`).
+
+### How the intrinsics reach the dewarp (#255)
+
+The dewarp's `focal_length` is in **pix2norm units of the padded analysis crop** — the image the spans are measured on, scaled by `2 / max(h, w)`. A calibrated focal `f_px` of the capture frame becomes, in those units,
 
 ```python
-scl = 2.0 / max(h, w)
-focal_length = (fx + fy) / 2 * scl
-K[0,0] *= scl; K[1,1] *= scl
-K[0,2] = (cx - w*0.5) * scl
-K[1,2] = (cy - h*0.5) * scl
+f = 2 * f_px * (analysis_dpi / camera_dpi) / max(h, w)   # PageDewarper.crop_focal
 ```
 
-If no calibration is available, the default `focal_length: 1.3` (`DewarpOption.focal_length`, overridable per step in the pipeline YAML) is used.
+The crop's position in the frame does not enter (a focal is a scale); its size and every resampling since the frame do, and they collapse to the DPI ratio because each resampling updates the DPI meta. The calibration resolution is assumed to be the capture resolution. For a one-page crop of a typical capture this is ≈ 3–4. The principal point is not converted: after TrapezoidalCorrection's homography it is no longer the camera's, so the LM fits it (`principal_point: true`).
+
+**Default: the calibration is NOT used** (`focal_from_calibration: false`), and every page gets `focal_length: 1.3` (`DewarpOption.focal_length`, overridable per step in the pipeline YAML). The dewarp runs after the keystone correction, whose homography leaves a general projective camera that a pinhole of the true focal does not describe; in that frame the true focal measured worse than 1.3 (geometry harness, synthetic mean 0.496 → 0.58 mm at f = 3.7; wider glyph-width spread on the review's good pages). `focal_from_calibration: true` (LM backend only) switches to the converted focal per page — the right model once the fit runs in the camera frame (#257).
+
+Before #255 a real calibration was always applied, converted with the **frame** size (`2 * f_px / max(frame_w, frame_h)`, ≈ 1.4–1.7), and a normalised `K` was built that nothing read. Replay is unaffected either way: every dewarp stamp carries the `focal_length` it was fitted with, and replay uses that value.
 
 ## Manual edit
 

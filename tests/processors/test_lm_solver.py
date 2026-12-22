@@ -71,6 +71,8 @@ def _assembled_gradient(obj, p):
     for a, (cx, cy) in cols.items():
         g[a] = np.sum(cx * exw + cy * eyw)
     g[0] += obj.shear_cost * p[0]
+    g[1] += obj.yaw_roll_cost * p[1]
+    g[2] += obj.yaw_roll_cost * p[2]
     if obj.cubic_cost:
         g[6] += obj.cubic_cost * p[6]
         g[7] += obj.cubic_cost * p[7]
@@ -100,7 +102,8 @@ def test_analytic_jacobian_matches_finite_differences(n_cam, huber, with_spine):
     spine = SpineCurl(0.05, 0.15 * PAGE_W, PAGE_W) if with_spine else None
     span_counts, dst, p_true = _synthetic(n_cam, spine)
     obj = Objective(span_counts, dst, focal=FOCAL, shear_cost=40.0,
-                    cubic_cost=0.3, huber_delta=huber, n_cam=n_cam, spine=spine,
+                    cubic_cost=0.3, yaw_roll_cost=7.0,
+                    huber_delta=huber, n_cam=n_cam, spine=spine,
                     weights=spine_weights(dst[:, 0], 4.0, 0.25, spine_right=True))
     p = p_true + np.random.default_rng(7).normal(0, 1e-3, p_true.size)
     analytic = _assembled_gradient(obj, p)

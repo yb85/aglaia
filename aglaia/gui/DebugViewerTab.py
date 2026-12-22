@@ -24,13 +24,16 @@ from __future__ import annotations
 
 import base64
 import json
+import threading
 from typing import Optional
 
-from PySide6.QtCore import (QCoreApplication, QPointF, Qt, QThread,
+from PySide6.QtCore import (QCoreApplication, QPointF, QSize, Qt, QThread,
                             QTimer, Signal)
-from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPixmap, QPolygonF
+from PySide6.QtGui import (QColor, QFont, QIcon, QImage, QPainter, QPen, QPixmap,
+                           QPolygonF)
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+    QCheckBox, QComboBox, QDialog, QHBoxLayout, QLabel, QListWidget,
+    QListWidgetItem, QToolButton,
     QPlainTextEdit, QPushButton, QSlider, QStackedWidget, QVBoxLayout, QWidget,
 )
 
@@ -74,13 +77,175 @@ class _OverlayJob(QThread):
         try:
             conn = open_db(self._db_path)
             try:
-                images = render_chain_overlays(conn, self._leaf)
+                with _PAGE_DEWARP_CFG:
+                    images = render_chain_overlays(conn, self._leaf)
             finally:
                 conn.close()
         except Exception as e:
             self.failed.emit(f"{type(e).__name__}: {e}")
             return
         self.done.emit(images)
+
+
+#: page-dewarp keeps its tuning in ONE process-wide config object. The overlay
+#: renderer swaps its own values in for its span pass; building a dewarp
+#: problem (the live curl preview's tuner) stamps the step's. Run side by side
+#: on two threads, either can read the other's values — a page then "has" one
+#: span. Both hold this lock for the whole of their pass.
+_PAGE_DEWARP_CFG = threading.Lock()
+
+#: Live-preview jobs still running, held here rather than by their viewer: a
+#: tab closed mid-solve must not destroy a running QThread (Qt aborts the
+#: process on that). Each removes itself when it finishes.
+_LIVE_JOBS: set = set()
+
+
+def _hold(job: QThread) -> QThread:
+    _LIVE_JOBS.add(job)
+    job.finished.connect(lambda j=job: _LIVE_JOBS.discard(j))
+    return job
+
+
+class _CurlPrepJob(QThread):
+    """Builds the page's `CurlTuner` off the GUI thread (#273): decode the
+    dewarp's input node and assemble its spans and keypoints, once per page —
+    the expensive half of a dewarp."""
+
+    done = Signal(object, object)       # key, CurlTuner
+    failed = Signal(object, str)        # key, reason
+
+    def __init__(self, db_path: str, node_id: int, options, overrides: dict,
+                 key):
+        super().__init__()
+        self._db_path, self._node_id = db_path, int(node_id)
+        self._options, self._overrides, self._key = options, overrides, key
+
+    def run(self) -> None:
+        from aglaia.processors.curl_tuner import tuner_for_node
+        try:
+            conn = open_db(self._db_path)
+            try:
+                with _PAGE_DEWARP_CFG:
+                        tuner = tuner_for_node(conn, self._node_id,
+                                           options=self._options,
+                                           overrides=self._overrides)
+            finally:
+                conn.close()
+        except Exception as e:  # noqa: BLE001 — the preview degrades, the editor stays
+            self.failed.emit(self._key, f"{type(e).__name__}: {e}")
+            return
+        self.done.emit(self._key, tuner)
+
+
+class _CurlSolveJob(QThread):
+    """One live frozen-curl solve + low-resolution output (#273), ~30-150 ms.
+    Never more than one per viewer in flight: the viewer keeps only the
+    LATEST slider position waiting, so a fast drag cannot queue solves."""
+
+    done = Signal(object, object)       # key, payload
+    failed = Signal(object, str)
+
+    def __init__(self, tuner, curl: dict, key, max_side: int):
+        super().__init__()
+        self._tuner, self._curl, self._key = tuner, dict(curl), key
+        self._max_side = int(max_side)
+
+    def run(self) -> None:
+        from aglaia.storage.debug_renderers import dewarp_grid_lattice
+        try:
+            fit = self._tuner.solve(self._curl)
+            image = self._tuner.render(fit, self._max_side)
+            lattice = dewarp_grid_lattice(fit.replay_params, 18, 28)
+        except Exception as e:  # noqa: BLE001
+            self.failed.emit(self._key, f"{type(e).__name__}: {e}")
+            return
+        self.done.emit(self._key, {"fit": fit, "image": image,
+                                   "lattice": lattice})
+
+
+class _CurlCandidatesJob(QThread):
+    """"Find a better fit" (#274): the tuner's frozen-curl multi-start, ~2-4 s,
+    with a thumbnail of each candidate. Holds the viewer's solve slot — the
+    tuner is not re-entrant — so live slider solves wait for it."""
+
+    progress = Signal(object, int, int)  # key, done, total
+    done = Signal(object, object)        # key, [{"fit", "image"}]
+    failed = Signal(object, str)
+
+    def __init__(self, tuner, key, thumb_side: int):
+        super().__init__()
+        self._tuner, self._key, self._side = tuner, key, int(thumb_side)
+
+    def run(self) -> None:
+        try:
+            fits = self._tuner.candidates(
+                4, progress=lambda i, n: self.progress.emit(self._key, i, n))
+            out = [{"fit": f, "image": self._tuner.render(f, self._side)}
+                   for f in fits]
+        except Exception as e:  # noqa: BLE001
+            self.failed.emit(self._key, f"{type(e).__name__}: {e}")
+            return
+        self.done.emit(self._key, out)
+
+
+class _CurlSlider(QSlider):
+    """A QSlider that can shade the part of its groove that does nothing
+    (#281): past the solver's ±0.5 slope clip a curl slider moves and the
+    page does not, which reads as a broken control unless it is shown."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self._live: Optional[tuple[int, int]] = None
+
+    def set_live_range(self, live: Optional[tuple[int, int]]) -> None:
+        self._live = live
+        self.update()
+
+    def dead_ranges(self) -> list[tuple[int, int]]:
+        """Slider-position intervals with no effect."""
+        if self._live is None:
+            return []
+        lo, hi = self._live
+        out = []
+        if lo > self.minimum():
+            out.append((self.minimum(), lo))
+        if hi < self.maximum():
+            out.append((hi, self.maximum()))
+        return out
+
+    def paintEvent(self, ev) -> None:  # noqa: N802
+        super().paintEvent(ev)
+        dead = self.dead_ranges()
+        if not dead:
+            return
+        from PySide6.QtWidgets import QStyle, QStyleOptionSlider
+        opt = QStyleOptionSlider()
+        self.initStyleOption(opt)
+        groove = self.style().subControlRect(
+            QStyle.ComplexControl.CC_Slider, opt,
+            QStyle.SubControl.SC_SliderGroove, self)
+        span = max(1, self.maximum() - self.minimum())
+        p = QPainter(self)
+        col = QColor(COLOR_WARNING)
+        col.setAlpha(110)
+        for a, b in dead:
+            x0 = groove.left() + (a - self.minimum()) * groove.width() / span
+            x1 = groove.left() + (b - self.minimum()) * groove.width() / span
+            p.fillRect(int(x0), groove.top() - 2, max(1, int(x1 - x0)),
+                       groove.height() + 4, col)
+        p.end()
+
+
+def _gray_or_rgb_qimage(arr) -> QImage:
+    import numpy as np
+    a = np.ascontiguousarray(arr)
+    if a.ndim == 2:
+        img = QImage(a.data, a.shape[1], a.shape[0], a.strides[0],
+                     QImage.Format.Format_Grayscale8)
+    else:
+        img = QImage(a.data, a.shape[1], a.shape[0], a.strides[0],
+                     QImage.Format.Format_RGB888)
+    return img.copy()       # own the pixels: `a` dies with this frame
 
 
 def _draw_overlay(pix: QPixmap, processor: str, meta: dict) -> QPixmap:
@@ -366,10 +531,30 @@ class DebugViewerWidget(QWidget):
     _auto_process_session: Optional[bool] = None
 
     def __init__(self, db_path: str, leaf_node_id: int,
-                 title_hint: str = "", parent=None, *, reprocess_cb=None):
+                 title_hint: str = "", parent=None, *, reprocess_cb=None,
+                 step_options_cb=None):
         super().__init__(parent)
         self.db_path = db_path
         self.leaf_node_id = leaf_node_id
+        #: ``cb(step_name) -> options | None`` — a step's option object as
+        #: the running chain holds it (calibration injected). The live curl
+        #: preview builds its dewarper from it; without one it rebuilds the
+        #: step from the project's stored pipeline.
+        self._step_options_cb = step_options_cb
+        self._row_nodes: list[tuple] = []
+        # Live curl preview (#273): the tuner for the selected page, the key
+        # it was built for, the latest slider position not yet solved, and
+        # the job in flight (at most one of each kind).
+        self._tuner = None
+        self._tuner_key = None
+        self._tuner_failed: Optional[str] = None
+        self._prep_job: Optional[QThread] = None
+        self._solve_job: Optional[QThread] = None
+        self._live_pending: Optional[dict] = None
+        self._want_candidates = False
+        self._live_timer = QTimer(self)
+        self._live_timer.setSingleShot(True)
+        self._live_timer.timeout.connect(self._submit_live)
         #: ``cb(scan_id, branch_path)`` — reruns one page-branch from its
         #: split point. Without it the editor still stores overrides; only
         #: the rerun is unavailable.
@@ -383,6 +568,7 @@ class DebugViewerWidget(QWidget):
         self._poly_field = "roi"
         self._poly_kind = None
         self._busy = False
+        self._binding_override: Optional[str] = None
         self._pending_slider: dict = {}
         self._slider_timer = QTimer(self)
         self._slider_timer.setSingleShot(True)
@@ -478,31 +664,107 @@ class DebugViewerWidget(QWidget):
         self._overlay_job.start()
 
     #: Slider ranges, chosen for MANUAL tuning rather than for the fit's own
-    #: freedom, and measured against the corpus rather than guessed. Steps are
-    #: 0.001 so a full-width slider is about one step per pixel.
+    #: freedom, and measured against the corpus rather than guessed.
     #:
     #: `arch` and `tilt` are NOT the fitted parameters. The solver fits α and
-    #: β, which are the sheet's slopes at the LEFT and RIGHT page edges
-    #: (z'(0) = α, z'(1) = β, and z is pinned to 0 at both). Neither moves one
-    #: visible thing on its own — every drag of either changes the whole
-    #: surface, which is why they are unusable by hand. The rotation of the
-    #: pair is:
+    #: β, the sheet's slopes at its two fixed points (model x = 0, the left
+    #: edge, and x = 1; z is pinned to 0 at both). Neither moves one visible
+    #: thing on its own, which is why they are unusable by hand. The rotation
+    #: of the pair is:
     #:
     #:     arch = (α − β)/2      tilt = (α + β)/2
     #:     α = arch + tilt       β = tilt − arch
     #:
-    #: and z(0.5) = (α − β)/8 = arch/4, so **arch alone sets the mid-page
-    #: rise** — the arch of a bound page, the thing the eye actually reads —
-    #: while `tilt` alone slides its crest left or right. They decouple.
+    #: and z(0.5) = (α − β)/8 = arch/4: arch alone bends the sheet between
+    #: its fixed points, tilt alone slides that bend left or right. They
+    #: decouple. The second fixed point is NOT the right edge: the model page
+    #: is 1.1-1.9 units wide, so x = 1 sits at 52-88 % of the width and the
+    #: rest is extrapolated (bounded by #252). The arch tooltip says where it
+    #: falls on the selected page.
     #:
-    #: Ranges cover all 276 fitted pages of a reference book:
-    #: |arch| ≤ 0.325, |tilt| ≤ 0.250, |γ| ≤ 0.100.
+    #: Ranges cover every fitted page of the Dec 2026 corpus (7,670 pages:
+    #: |arch| ≤ 0.421, |tilt| ≤ 0.372); the earlier ranges came from one book
+    #: and left 1.4 % of the corpus untunable. γ reaches past the fit's own
+    #: grid (±0.10), where the best hand-found points sat. The curl sliders
+    #: are non-linear (`_CURVE`): fine near 0, where most pages live, coarse
+    #: at the ends.
     _RANGES = {
         "skew_deg": (-15.0, 15.0, 0.05),
-        "arch": (-0.35, 0.35, 0.001),
-        "tilt": (-0.25, 0.25, 0.001),
-        "gamma": (-0.12, 0.12, 0.001),
+        "arch": (-0.45, 0.45, 0.001),
+        "tilt": (-0.40, 0.40, 0.001),
+        "gamma": (-0.15, 0.15, 0.001),
     }
+    #: Non-linear curl sliders: value = hi·(a·t + (1 − a)·t³), t ∈ [−1, 1]
+    #: the knob position. `a` is the linear share — the slope at 0 relative
+    #: to a linear slider of the same range (0.3: ~3x finer near 0, ~2.4x
+    #: coarser at the ends). Ranges are symmetric, so 0 sits mid-slider.
+    _CURVE = {"arch": 0.3, "tilt": 0.3, "gamma": 0.3}
+    _curve_tables: dict = {}
+
+    @classmethod
+    def _slider_max(cls, key: str) -> int:
+        lo, hi, step = cls._RANGES[key]
+        return int(round((hi - lo) / step))
+
+    @classmethod
+    def _value_of(cls, key: str, raw: int) -> float:
+        """The value at slider position `raw`."""
+        lo, hi, step = cls._RANGES[key]
+        a = cls._CURVE.get(key)
+        if a is None:
+            return lo + raw * step
+        t = 2.0 * raw / cls._slider_max(key) - 1.0
+        return hi * (a * t + (1.0 - a) * t ** 3)
+
+    @classmethod
+    def _raw_of(cls, key: str, value: float) -> int:
+        """The slider position nearest `value`, clamped to the range."""
+        lo, _hi, step = cls._RANGES[key]
+        n = cls._slider_max(key)
+        if key not in cls._CURVE:
+            return max(0, min(n, int(round((float(value) - lo) / step))))
+        import numpy as np
+        table = cls._curve_tables.get(key)
+        if table is None:
+            table = np.array([cls._value_of(key, r) for r in range(n + 1)])
+            cls._curve_tables[key] = table
+        i = int(np.clip(np.searchsorted(table, float(value)), 1, n))
+        return i if abs(table[i] - value) < abs(table[i - 1] - value) else i - 1
+
+    def _dead_zone(self, key: str, other: Optional[float]):
+        """The live interval of `key` given the other of arch/tilt, or None
+        when all of its range is live. α = arch + tilt and β = tilt − arch
+        are clipped at ±`CURL_CLIP` by the solver, so past |arch| + |tilt| =
+        0.5 the slider moves and the page does not."""
+        from aglaia.processors.sheet_models import CURL_CLIP
+        if key not in ("arch", "tilt") or other is None:
+            return None
+        lo, hi, _ = self._RANGES[key]
+        room = max(0.0, CURL_CLIP - abs(float(other)))
+        if room >= max(-lo, hi):
+            return None
+        return (-room, room)
+
+    def _sync_dead_zones(self) -> None:
+        """Shade each curl slider's dead zone, and flag a value inside it."""
+        vals = {k: (self._value_of(k, self._sliders[k].value())
+                    if self._sliders[k].isEnabled() else None)
+                for k in ("arch", "tilt")}
+        for key, other in (("arch", "tilt"), ("tilt", "arch")):
+            sl = self._sliders[key]
+            live = self._dead_zone(key, vals[other])
+            sl.set_live_range(None if live is None else
+                              (self._raw_of(key, live[0]),
+                               self._raw_of(key, live[1])))
+            dead = (live is not None and vals[key] is not None
+                    and not live[0] <= vals[key] <= live[1])
+            lbl = self._slider_labels[key]
+            lbl.setStyleSheet(
+                f"color: {COLOR_WARNING if dead else COLOR_FONT_PRIMARY}; "
+                "font-size: 11px;")
+            lbl.setToolTip(self.tr(
+                "Past the solver's slope limit (|arch| + |tilt| ≤ 0.5): this "
+                "part of the slider changes nothing.") if dead else "")
 
     @staticmethod
     def _to_curl(arch: float, tilt: float, gamma: float) -> dict:
@@ -574,9 +836,67 @@ class DebugViewerWidget(QWidget):
         curl_page, curl_layout = self._slider_page(
             [("arch", self.tr("Arch")), ("tilt", self.tr("Tilt")),
              ("gamma", self.tr("Spine γ"))],
-            self.tr("Arch is the mid-page rise, tilt slides its crest. "
-                    "The grid previews the sheet live; the pose is re-fitted "
-                    "on reprocess, so the final page shifts a little."))
+            self.tr("Arch bends the page, tilt slides the bend. "
+                    "The magenta grid and the output on the right show the "
+                    "real result: the pose is re-fitted live around the "
+                    "curl, as the rerun does."))
+        # What the live preview is doing (#273): preparing, the result's
+        # size, or why it is off (the page then falls back to the sheet-only
+        # grid, drawn with the last fit's pose).
+        self._live_note = QLabel("")
+        self._live_note.setStyleSheet(
+            f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
+        self._live_note.setWordWrap(True)
+        curl_layout.addWidget(self._live_note)
+        # "Find a better fit" (#274): the automatic fit can sit in a basin
+        # far worse than a point the sliders reach, which nobody finds by
+        # hand. A search over the sliders' own space, shown as outputs to
+        # pick from — a human picks, the cost cannot see a stretched page.
+        find_row = QHBoxLayout()
+        find_row.setContentsMargins(0, 0, 0, 0)
+        self.find_btn = QPushButton(self.tr("Find a better fit"))
+        self.find_btn.setToolTip(self.tr(
+            "Try a grid of curls, re-fitting the pose around each, and show "
+            "the best few results. Click one to use it."))
+        self.find_btn.clicked.connect(self._find_candidates)
+        find_row.addWidget(self.find_btn)
+        self._find_note = QLabel("")
+        self._find_note.setStyleSheet(
+            f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
+        find_row.addWidget(self._find_note, 1)
+        curl_layout.addLayout(find_row)
+        self._gallery = QWidget()
+        self._gallery_row = QHBoxLayout(self._gallery)
+        self._gallery_row.setContentsMargins(0, 0, 0, 0)
+        self._gallery_row.addStretch(1)
+        self._gallery.setVisible(False)
+        curl_layout.addWidget(self._gallery)
+        # Which edge is bound (#272). γ is a lift AT the binding, so a page
+        # whose binding side nothing upstream resolved — every single-page
+        # capture — has nowhere to put it: the slider moved and the output
+        # never did. The γ slider is disabled there with the reason, and this
+        # sets the side for the page.
+        bind_row = QHBoxLayout()
+        bind_row.setContentsMargins(0, 0, 0, 0)
+        bind_name = QLabel(self.tr("Binding"))
+        bind_name.setFixedWidth(64)
+        bind_name.setStyleSheet(f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
+        bind_row.addWidget(bind_name)
+        self.binding_combo = QComboBox()
+        self.binding_combo.addItem(self.tr("auto"), None)
+        self.binding_combo.addItem(self.tr("left edge"), "left")
+        self.binding_combo.addItem(self.tr("right edge"), "right")
+        self.binding_combo.setToolTip(self.tr(
+            "The page edge at the book's spine. auto takes it from the page "
+            "layout of a two-page spread; a single page has none, and the "
+            "spine γ needs one."))
+        self.binding_combo.currentIndexChanged.connect(self._on_binding_changed)
+        bind_row.addWidget(self.binding_combo)
+        self._binding_note = QLabel("")
+        self._binding_note.setStyleSheet(
+            f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
+        bind_row.addWidget(self._binding_note, 1)
+        curl_layout.addLayout(bind_row)
         # "Force dewarp" belongs beside the sliders: a user forcing the fit
         # usually then sets the curl by hand (M9 #101).
         self.force_chk = QCheckBox(self.tr("Force dewarp (bypass the "
@@ -627,16 +947,15 @@ class DebugViewerWidget(QWidget):
         hint.setStyleSheet(f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
         v.addWidget(hint)
         for key, label in fields:
-            lo, hi, step = self._RANGES[key]
             row = QHBoxLayout()
             row.setContentsMargins(0, 0, 0, 0)
             name = QLabel(label)
             name.setFixedWidth(64)
             name.setStyleSheet(f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
             row.addWidget(name)
-            sl = QSlider(Qt.Orientation.Horizontal)
+            sl = _CurlSlider(Qt.Orientation.Horizontal)
             sl.setMinimum(0)
-            sl.setMaximum(int(round((hi - lo) / step)))
+            sl.setMaximum(self._slider_max(key))
             # Two signals, two jobs. `valueChanged` only moves the LIVE
             # preview: writing and rerunning per step made the background
             # image change under the grid on every pixel of the drag, which
@@ -662,11 +981,16 @@ class DebugViewerWidget(QWidget):
             images: list[dict] = []
             keys: list[tuple] = []
             steps: list[int | None] = []
+            nodes: list[tuple] = []
             for node in chain:
                 if node.get("processor_name") is None:
                     continue
                 rendered = _render_one(conn, node)
                 images.extend(rendered)
+                # (node id, its parent, its step name): what the live curl
+                # preview rebuilds the step from (#273).
+                nodes.extend([(node.get("id"), node.get("parent_id"),
+                               node.get("step_name"))] * len(rendered))
                 # `branch_path` is the node's `branch_label` (or "" for the
                 # pre-split trunk) — the same rule `step_overrides` uses.
                 keys.extend([(node.get("scan_id"),
@@ -676,6 +1000,7 @@ class DebugViewerWidget(QWidget):
                 steps.extend([None if sidx is None else int(sidx)] * len(rendered))
             self._row_keys = keys
             self._row_steps = steps
+            self._row_nodes = nodes
         finally:
             conn.close()
 
@@ -1176,6 +1501,15 @@ class DebugViewerWidget(QWidget):
         # A preview — and an uncommitted drag — belong to the row they were
         # made on.
         self.canvas.set_preview(None)
+        self.canvas.set_preview_image(None)
+        self._live_timer.stop()
+        self._live_pending = None
+        self._want_candidates = False
+        self._set_gallery([])
+        self.find_btn.setEnabled(self._solve_job is None
+                                 or not isinstance(self._solve_job,
+                                                   _CurlCandidatesJob))
+        self._find_note.setText("")
         self._slider_timer.stop()
         self._pending_slider = {}
         self._pending_canvas = {}
@@ -1189,33 +1523,96 @@ class DebugViewerWidget(QWidget):
                       else {"arch": None, "tilt": None, "gamma": None})
         for k, sl in self._sliders.items():
             v = values.get(k)
-            lo, _hi, step = self._RANGES[k]
             sl.blockSignals(True)
             sl.setEnabled(v is not None)
-            sl.setValue(0 if v is None else int(round((float(v) - lo) / step)))
+            sl.setValue(0 if v is None else self._raw_of(k, float(v)))
             sl.blockSignals(False)
             self._slider_labels[k].setText(
                 "—" if v is None else self._fmt(k, float(v)))
+        self._sync_binding(row, stored)
+        self._sync_dead_zones()
+        self._sync_arch_tooltip(row)
+        self._ensure_tuner(row)
         mine = self._stage_stored(row)
         self._manual_note.setText(
             self.tr("manual: {fields}").format(fields=", ".join(mine))
             if mine else "")
         self._sync_run_controls()
 
+    def _row_meta(self, row: int) -> dict:
+        item = self.strip.item(row) if row >= 0 else None
+        meta = item.data(Qt.ItemDataRole.UserRole + 1) if item else None
+        return meta if isinstance(meta, dict) else {}
+
+    def _sync_binding(self, row: int, stored: dict) -> None:
+        """The binding selector and whether γ can act on this page (#272)."""
+        side = stored.get("binding_side")
+        self._binding_override = side
+        self.binding_combo.blockSignals(True)
+        self.binding_combo.setCurrentIndex(
+            max(0, self.binding_combo.findData(side)))
+        self.binding_combo.blockSignals(False)
+        meta = self._row_meta(row)
+        axis = self._spine_axis_of(meta, side)
+        if side:
+            self._binding_note.setText("")
+        elif axis is not None:
+            self._binding_note.setText(
+                self.tr("found: left edge") if axis["x0"] == 0.0
+                else self.tr("found: right edge"))
+        else:
+            self._binding_note.setText(self.tr("not found"))
+        sl = self._sliders["gamma"]
+        has_fit = bool((meta.get("replay_params") or {}).get("params"))
+        if has_fit and axis is None:
+            sl.setEnabled(False)
+            self._slider_labels["gamma"].setText("—")
+            sl.setToolTip(self.tr(
+                "The spine γ lifts the sheet at the binding, and this page's "
+                "binding side is unknown (a single page). Set Binding below "
+                "to use it."))
+        else:
+            # γ is known exactly when the curl is: arch says which.
+            on = self._sliders["arch"].isEnabled()
+            sl.setEnabled(on)
+            sl.setToolTip("")
+            if on:
+                self._slider_labels["gamma"].setText(
+                    self._fmt("gamma", self._value_of("gamma", sl.value())))
+
+    def _on_binding_changed(self, _index: int) -> None:
+        side = self.binding_combo.currentData()
+        self._store({"binding_side": side or None})
+        row = self.strip.currentRow()
+        self._sync_binding(row, self._stored(row))
+
     @staticmethod
     def _fmt(key: str, value: float) -> str:
+        # No "% mid-page rise" beside arch any more: z(0.5) = arch/4 is the
+        # rise at model x = 0.5, which is mid-page only on a page one model
+        # unit wide — 26 % of the width on the widest pages (#281).
         if key == "skew_deg":
             return f"{value:+.2f}°"
-        if key == "arch":
-            # z(0.5) = arch/4, in page-width units. The percentage is the
-            # number a user can judge against the picture; the raw value is
-            # kept for the record.
-            return f"{value:+.3f}  ({value / 4.0 * 100:+.1f}%)"
         return f"{value:+.3f}"
 
+    def _sync_arch_tooltip(self, row: int) -> None:
+        """Say where arch actually acts on THIS page: the cubic's fixed
+        points are model x = 0 and 1, the page is `model_dims[0]` wide."""
+        dims = (self._row_meta(row).get("replay_params") or {}).get("model_dims")
+        sl = self._sliders["arch"]
+        if not dims or not float(dims[0]) > 0:
+            sl.setToolTip(self.tr("Bends the sheet; tilt slides the bend."))
+            return
+        node = min(100.0, 100.0 / float(dims[0]))
+        sl.setToolTip(self.tr(
+            "Bends the sheet between its two fixed points: the left edge and "
+            "{node:.0f} % of the page width. Its rise at {mid:.0f} % of the "
+            "width is arch/4 (in page heights); past {node:.0f} % the shape "
+            "is continued, not fitted. Tilt slides the bend.").format(
+                node=node, mid=node / 2.0))
+
     def _on_slider(self, key: str, raw: int) -> None:
-        lo, _hi, step = self._RANGES[key]
-        value = lo + raw * step
+        value = self._value_of(key, raw)
         self._slider_labels[key].setText(self._fmt(key, value))
         if key == "skew_deg":
             self.canvas.set_rotation_deg(value)
@@ -1228,8 +1625,17 @@ class DebugViewerWidget(QWidget):
             derived[key] = float(value)
             curl = self._to_curl(derived["arch"], derived["tilt"],
                                  derived["gamma"])
-            self._preview_curl(curl)
+            if base.get("cubic_w"):
+                curl["cubic_w"] = base["cubic_w"]   # which cubic (#259)
+            if self._live_coming():
+                # The real result is on its way: the old-pose grid would only
+                # flash a wrong answer first (#273).
+                self._live_pending = curl
+                self._live_timer.start(self.LIVE_PREVIEW_MS)
+            else:
+                self._preview_curl(curl)
             self._pending_slider = {"curl": curl}
+            self._sync_dead_zones()
         sl = self._sliders.get(key)
         if sl is not None and sl.isSliderDown():
             return          # committed on release, see `_commit_slider`
@@ -1248,6 +1654,232 @@ class DebugViewerWidget(QWidget):
         fields, self._pending_slider = self._pending_slider, {}
         if fields:
             self._store(fields)
+
+    # ── live curl preview (#273) ──────────────────────────────────
+    #: Debounce of the live solve. A drag emits a value per pixel; at most one
+    #: solve runs and only the latest position waits, so this only trims the
+    #: work of a fast drag — the preview still follows within a solve.
+    LIVE_PREVIEW_MS = 40
+    #: Longer side of the live output, px: enough to see a bent line.
+    LIVE_MAX_SIDE = 900
+
+    def _live_key(self, row: int):
+        """What a tuner is built from: the dewarp's input node, its step and
+        the page's overrides other than the curl (`force` and `binding_side`
+        change the problem). The dewarp node itself is NOT in it: a curl
+        commit reruns the step and leaves its input — and the tuner — as is."""
+        if "curl" not in _editable(self._row_key(row)[2] if self._row_key(row)
+                                   else ""):
+            return None
+        nodes = getattr(self, "_row_nodes", None) or []
+        if not 0 <= row < len(nodes):
+            return None
+        nid, parent, step = nodes[row]
+        meta = self._row_meta(row)
+        if nid is None or parent is None or not (
+                meta.get("replay_params") or {}).get("params"):
+            return None
+        rest = {k: v for k, v in self._stored(row).items() if k != "curl"}
+        return (int(parent), str(step or ""),
+                json.dumps(rest, sort_keys=True, default=str), int(nid))
+
+    def _ensure_tuner(self, row: int) -> None:
+        key = self._live_key(row)
+        if key is None:
+            self._tuner, self._tuner_key, self._tuner_failed = None, None, None
+            self._live_note.setText("")
+            return
+        if self._tuner_key is not None and key[:3] == self._tuner_key[:3]:
+            return                      # built, building, or known to fail
+        self._tuner, self._tuner_key, self._tuner_failed = None, key, None
+        options = None
+        if self._step_options_cb is not None:
+            try:
+                options = self._step_options_cb(key[1])
+            except Exception:
+                options = None
+        overrides = json.loads(key[2])
+        prep = _hold(_CurlPrepJob(self.db_path, key[3], options, overrides,
+                                  key))
+        prep.done.connect(self._on_tuner_ready)
+        prep.failed.connect(self._on_tuner_failed)
+        self._prep_job = prep
+        self._live_note.setText(self.tr("Preparing the live preview…"))
+        prep.start()
+
+    def _live_coming(self) -> bool:
+        """A tuner exists or is being built for the selected page."""
+        return self._tuner_key is not None and self._tuner_failed is None
+
+    def _on_tuner_ready(self, key, tuner) -> None:
+        if key != self._tuner_key:
+            return
+        self._tuner = tuner
+        self._live_note.setText("")
+        if self._live_pending is not None:
+            self._submit_live()
+
+    def _on_tuner_failed(self, key, reason: str) -> None:
+        if key != self._tuner_key:
+            return
+        self._tuner_failed = reason
+        self._live_note.setText(self.tr(
+            "Live preview unavailable ({reason}); the grid shows the sheet "
+            "with the last fit's pose.").format(reason=reason))
+        if self._live_pending is not None:
+            self._preview_curl(self._live_pending)
+            self._live_pending = None
+
+    def _submit_live(self) -> None:
+        if (self._tuner is None or self._live_pending is None
+                or self._solve_job is not None):
+            return          # the ready / done handlers pick the pending up
+        curl, self._live_pending = self._live_pending, None
+        job = _hold(_CurlSolveJob(self._tuner, curl, self._tuner_key,
+                                  self.LIVE_MAX_SIDE))
+        job.done.connect(self._on_live_done)
+        job.failed.connect(self._on_live_failed)
+        self._solve_job = job
+        job.start()
+
+    def _on_live_done(self, key, payload: dict) -> None:
+        self._solve_job = None
+        if getattr(self, "_want_candidates", False) and key == self._tuner_key:
+            self._start_candidates()
+        if key == self._tuner_key:
+            lattice = payload["lattice"]
+            lines = [[(float(x), float(y)) for x, y in r] for r in lattice]
+            lines += [[(float(x), float(y)) for x, y in c]
+                      for c in lattice.transpose(1, 0, 2)]
+            self.canvas.set_preview(lines)
+            rect = (self._current_geom or {}).get("output_rect")
+            if rect:
+                self.canvas.set_preview_image(
+                    _gray_or_rgb_qimage(payload["image"]), rect)
+            fit = payload["fit"]
+            note = self.tr("live result: {w} × {h} px").format(
+                w=fit.out_wh[0], h=fit.out_wh[1])
+            if fit.oob_fail:
+                note += " · " + self.tr(
+                    "out of bounds: the rerun will fall back unless Force "
+                    "dewarp is on")
+            self._live_note.setText(note)
+        if self._live_pending is not None:
+            self._submit_live()
+
+    def _on_live_failed(self, key, reason: str) -> None:
+        self._solve_job = None
+        if getattr(self, "_want_candidates", False) and key == self._tuner_key:
+            self._start_candidates()
+        if key == self._tuner_key:
+            self._live_note.setText(self.tr("Live preview failed: {reason}")
+                                    .format(reason=reason))
+        if self._live_pending is not None:
+            self._submit_live()
+
+    # ── "Find a better fit" (#274) ────────────────────────────────
+    #: Longer side of a candidate thumbnail, px.
+    CANDIDATE_THUMB = 240
+
+    def _find_candidates(self) -> None:
+        if self._tuner is None:
+            self._find_note.setText(
+                self._tuner_failed and self.tr("No live fit on this page.")
+                or self.tr("Preparing — try again in a moment."))
+            return
+        self._set_gallery([])
+        self.find_btn.setEnabled(False)
+        self._find_note.setText(self.tr("Searching…"))
+        if self._solve_job is not None:
+            self._want_candidates = True      # after the live solve in flight
+            return
+        self._start_candidates()
+
+    def _start_candidates(self) -> None:
+        self._want_candidates = False
+        job = _hold(_CurlCandidatesJob(self._tuner, self._tuner_key,
+                                       self.CANDIDATE_THUMB))
+        job.progress.connect(self._on_candidates_progress)
+        job.done.connect(self._on_candidates_done)
+        job.failed.connect(self._on_candidates_failed)
+        self._solve_job = job
+        job.start()
+
+    def _on_candidates_progress(self, key, done: int, total: int) -> None:
+        if key == self._tuner_key:
+            self._find_note.setText(self.tr("Searching… {done}/{total}")
+                                    .format(done=done, total=total))
+
+    def _on_candidates_done(self, key, items: list) -> None:
+        self._solve_job = None
+        self.find_btn.setEnabled(True)
+        if key == self._tuner_key:
+            self._set_gallery(items)
+            row = self.strip.currentRow()
+            cur = self._row_meta(row).get("dewarp_cost")
+            better = [it for it in items
+                      if cur and it["fit"].cost < 0.9 * float(cur)]
+            self._find_note.setText(
+                "" if not items else
+                self.tr("Click a result to use it.") if better else
+                self.tr("Nothing clearly better than the current fit."))
+            if not items:
+                self._find_note.setText(self.tr("No usable fit found."))
+        if self._live_pending is not None:
+            self._submit_live()
+
+    def _on_candidates_failed(self, key, reason: str) -> None:
+        self._solve_job = None
+        self.find_btn.setEnabled(True)
+        if key == self._tuner_key:
+            self._find_note.setText(self.tr("Search failed: {reason}")
+                                    .format(reason=reason))
+        if self._live_pending is not None:
+            self._submit_live()
+
+    def _set_gallery(self, items: list) -> None:
+        """One button per candidate: its output, and its cost against the
+        current fit's (the row's `dewarp_cost`)."""
+        while self._gallery_row.count() > 1:
+            w = self._gallery_row.takeAt(0).widget()
+            if w is not None:
+                w.deleteLater()
+        cur = self._row_meta(self.strip.currentRow()).get("dewarp_cost") \
+            if items else None
+        for i, it in enumerate(items):
+            fit = it["fit"]
+            pix = QPixmap.fromImage(_gray_or_rgb_qimage(it["image"]))
+            b = QToolButton()
+            b.setIcon(QIcon(pix))
+            b.setIconSize(QSize(pix.width(), pix.height()).scaled(
+                QSize(120, 160), Qt.AspectRatioMode.KeepAspectRatio))
+            b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+            d = self._from_curl(fit.curl)
+            b.setText(self.tr("cost ×{r:.2f}").format(r=fit.cost / float(cur))
+                      if cur else self.tr("fit {n}").format(n=i + 1))
+            b.setToolTip(self.tr(
+                "arch {arch:+.3f} · tilt {tilt:+.3f} · γ {gamma:+.3f}").format(
+                    **d))
+            b.clicked.connect(lambda _=False, c=dict(fit.curl):
+                              self._use_candidate(c))
+            self._gallery_row.insertWidget(i, b)
+        self._gallery.setVisible(bool(items))
+
+    def _use_candidate(self, curl: dict) -> None:
+        """Set the sliders to a candidate, show it live, and store it — as a
+        plain `manual_overrides.curl`, so nothing new is stored."""
+        values = self._from_curl(curl)
+        for k in ("arch", "tilt", "gamma"):
+            sl = self._sliders[k]
+            sl.blockSignals(True)
+            sl.setValue(self._raw_of(k, values[k]))
+            sl.blockSignals(False)
+            self._slider_labels[k].setText(self._fmt(k, values[k]))
+        self._sync_dead_zones()
+        curl = self._to_curl(values["arch"], values["tilt"], values["gamma"])
+        self._live_pending = curl
+        self._submit_live()
+        self._store({"curl": curl})
 
     def _preview_curl(self, curl: dict) -> None:
         """Draw the sheet the curl sliders describe, without reprocessing.
@@ -1271,12 +1903,10 @@ class DebugViewerWidget(QWidget):
         params[7] = float(curl.get("beta", 0.0) or 0.0)
         rp["params"] = params
         gamma = float(curl.get("gamma", 0.0) or 0.0)
-        spine = dict(rp.get("spine") or {})
-        if gamma and spine:
-            spine["gamma"] = gamma
-            rp["spine"] = spine
-        elif not gamma:
-            rp["spine"] = None
+        axis = (self._spine_axis_of(meta or {},
+                                    getattr(self, "_binding_override", None))
+                if gamma else None)
+        rp["spine"] = (dict(axis, gamma=gamma) if axis is not None else None)
         try:
             from aglaia.storage.debug_renderers import dewarp_grid_lattice
             lattice = dewarp_grid_lattice(rp, 18, 28)
@@ -1288,6 +1918,42 @@ class DebugViewerWidget(QWidget):
                   for col_pts in lattice.transpose(1, 0, 2)]
         self.canvas.set_preview(lines)
 
+    @staticmethod
+    def _spine_axis_of(meta: dict, side: Optional[str] = None) -> Optional[dict]:
+        """`{s_x, x0}` of the spine term a γ applies to on this dewarp node,
+        or None when the binding side is unresolved — the rerun then ignores
+        γ as well (#272), so the preview must not show it either.
+
+        The fitted spine, when the fit chose one. Otherwise the axis the step
+        stamped (`dewarp_spine_axis`): the plain cubic winning left the stamp
+        with `spine = None`, and the γ slider moved nothing (#271). A node
+        older than that stamp derives it as `PageDewarper._spine_axis` does,
+        from `page_side` and the default decay length. `side` is the binding
+        side the user set for the page, which wins over all three."""
+        from aglaia.processors.PageDewarper import DewarpOption
+        rp = meta.get("replay_params") or {}
+        dims = rp.get("model_dims")
+        spine = rp.get("spine") or meta.get("dewarp_spine_axis")
+        s_x = float(spine["s_x"]) if spine else None
+        if side in ("left", "right"):
+            # A binding side the user just set, not yet rerun: the node's own
+            # axis may be absent (unresolved) or on the other edge.
+            if not dims:
+                return None
+        elif spine:
+            return {"s_x": float(spine["s_x"]), "x0": float(spine["x0"])}
+        elif "dewarp_spine_axis" in meta:
+            return None
+        else:
+            side = {"left": "right", "right": "left"}.get(
+                str(meta.get("page_side") or "").lower())
+            if side is None or not dims:
+                return None
+        w_m = float(dims[0])
+        return {"s_x": float(s_x) if s_x is not None
+                else float(DewarpOption.spine_gamma_scale) * w_m,
+                "x0": w_m if side == "right" else 0.0}
+
     def _on_canvas_edited(self, kind: str, value) -> None:
         """A drag STEP. Update what the panel shows, stash the value, and —
         while the mouse is still down — write nothing.
@@ -1298,13 +1964,10 @@ class DebugViewerWidget(QWidget):
         commit is `_on_canvas_edit_finished`, exactly as the sliders beside
         it commit on `sliderReleased`."""
         if kind == "skew_deg":
-            lo, _hi, step = self._RANGES["skew_deg"]
             sl = self._sliders["skew_deg"]
             sl.blockSignals(True)
             sl.setEnabled(True)
-            sl.setValue(max(sl.minimum(),
-                            min(sl.maximum(),
-                                int(round((float(value) - lo) / step)))))
+            sl.setValue(self._raw_of("skew_deg", float(value)))
             sl.blockSignals(False)
             self._slider_labels["skew_deg"].setText(
                 self._fmt("skew_deg", float(value)))
@@ -1397,6 +2060,8 @@ class DebugViewerWidget(QWidget):
             if mine else "")
         self._mark_pending(int(key[0]), key[1], row)
         self._sync_run_controls()
+        # `force` / `binding_side` change the problem the tuner was built on.
+        self._ensure_tuner(row)
         self._reprocess_if_auto()
 
     def _reprocess_if_auto(self) -> None:

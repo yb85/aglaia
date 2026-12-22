@@ -65,7 +65,15 @@ def test_private_keys_are_opaque_by_rule():
 
 
 def test_the_geometric_keys_are_exactly_the_ones_a_warp_must_move():
-    assert ms.geometric_keys() == {"roi", "erase"}
+    assert ms.geometric_keys() == {"roi", "erase", "principal_point"}
+
+
+def test_the_principal_point_rides_every_warp():
+    """The optical axis's image point (#259) moves with the page, so the
+    keystone step reads it in its own frame."""
+    out = ms.transform_geometry({"principal_point": [[10.0, 20.0]]},
+                                lambda p: p * 2.0)
+    assert out["principal_point"] == [[20.0, 40.0]]
 
 
 def test_the_parent_crop_is_a_parent_frame_bbox_that_no_warp_moves():

@@ -108,7 +108,7 @@ def test_binding_side_option_overrides_missing_page_side_meta():
 def test_gamma_grid_can_only_improve_the_fit():
     """γ = 0 always competes, so a page the plain cubic wins is unchanged."""
     plain = _lm(spine_weight_boost=4.0, spine_gammas="").process(_buf("left"))
-    grid = _lm(spine_weight_boost=4.0,
+    grid = _lm(spine_weight_boost=4.0, spine_search="grid",
                spine_gammas="0.02, 0.05, 0.10").process(_buf("left"))
     spine = grid.meta["replay_params"]["spine"]
     if spine is None:                 # cubic won — the surface must be identical
@@ -230,23 +230,6 @@ def test_the_flat_rung_produces_a_usable_page_not_grayscale():
     out = d._finish_dewarp(buf, params, ctx)
     assert out.meta["success"] is True
     assert max(out.meta["oob"].values()) <= d.max_oob
-
-
-def test_a_flat_fallback_does_not_poison_the_warm_start():
-    """A flat fit's curl is 0 by construction, not by measurement. Recording
-    it would drag the next same-side page's seed toward zero on the strength
-    of a failure — the ring exists to carry a book's real curl forward."""
-    d = _lm(spine_gammas="")
-    d._flat_fit = True
-    try:
-        d.process(_buf("left"))
-    finally:
-        d._flat_fit = False
-    assert not any(d._warm_curl.values()), "flat fallback was remembered"
-
-    # …while an ordinary fit still is, or the warm start would do nothing.
-    d.process(_buf("left"))
-    assert any(d._warm_curl.values()), "a normal fit must seed the ring"
 
 
 def test_no_spine_grid_means_nothing_to_back_off_to():

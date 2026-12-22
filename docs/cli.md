@@ -83,6 +83,12 @@ new project.
 | `--send-to SLUG[+SLUG…]` | After the exports, hand the written files to these export plugins (`aglaia list destinations` shows what is installed). Each plugin gets every file whose format it accepts. A plugin that is missing or unconfigured **fails the run** and names the fix (`aglaia plugins install …` / `aglaia plugins config …`): a batch that "succeeded" without sending is the expensive kind of success. |
 | shared | `-p/--pipeline`, `--workers`, `--force-proc`. |
 
+After the pipeline, the run lists the pages a step flagged for review (#249;
+[imagebuffer.md](imagebuffer.md#review-flags)) — `Flagged for review: N
+page(s)`, then one line per page, `scan 66 B: trap:shear, dewarp:stretch_weak`.
+It is information, not an error: a flagged page is exported like any other and
+the exit code is unchanged.
+
 ```bash
 # Open an existing project, run the full pipeline, OCR (FR+EN), export both
 aglaia run ~/scans/book.agl -p full \

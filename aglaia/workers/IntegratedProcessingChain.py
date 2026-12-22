@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Type
 
 from aglaia.ImageBuffer import ImageBuffer, ImageType
+from aglaia.Status import Status
 from aglaia.processors.abstraction import AbstractImageProcessor, ReplayTrait
 from aglaia.processors.batching import BatchableTrait
 from aglaia.workers.chain_abstraction import SimpleChainElement
@@ -1259,7 +1260,13 @@ class IntegratedProcessingChain:
                         branch_path=current.branch_path,
                     )
                     replay_buf.meta.update(replay_meta)
-                    replay_buf.meta["status"] = 1
+                    # A page some step flagged for review (#249) keeps the
+                    # flag on its final node — the one the views and the
+                    # headless summary read. The pixels are the same.
+                    replay_status = (int(Status.REVIEW)
+                                     if replay_meta.get("review_reasons")
+                                     else int(Status.SUCCESS))
+                    replay_buf.meta["status"] = replay_status
                     replay_buf.meta["elapsed_ms"] = replay_elapsed_ms
                     replay_inst = f"{N + 1:02d}_replay"
                     replay_config = SimpleChainElement(
@@ -1267,7 +1274,8 @@ class IntegratedProcessingChain:
                     )
                     rnid, riid = persist_step(
                         replay_buf, replay_config, N + 1,
-                        current.parent_node_id, replay_elapsed_ms, 1,
+                        current.parent_node_id, replay_elapsed_ms,
+                        replay_status,
                     )
                     branches_repo.upsert(current.scan_id,
                                          current.branch_path or "", rnid)

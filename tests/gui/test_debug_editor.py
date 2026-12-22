@@ -193,14 +193,15 @@ def test_arch_alone_sets_the_mid_page_rise(qapp_or_skip):
 
 
 def test_the_slider_ranges_cover_the_corpus(qapp_or_skip):
-    """Measured over 276 fitted pages of a reference book: |arch| <= 0.325,
-    |tilt| <= 0.250, |gamma| <= 0.100. A range that clipped a real page would
-    make it untunable."""
+    """Every fitted page of the Dec 2026 corpus (7,670 pages): |arch| <=
+    0.421, |tilt| <= 0.372; γ beyond the fit's own grid (0.10) to where the
+    best hand-found points sat (0.12). A range that clipped a real page
+    would make it untunable — the earlier, one-book ranges left 1.4 %."""
     from aglaia.gui.DebugViewerTab import DebugViewerWidget as W
-    for key, seen in (("arch", 0.325), ("tilt", 0.250), ("gamma", 0.100)):
+    for key, seen in (("arch", 0.421), ("tilt", 0.372), ("gamma", 0.12)):
         lo, hi, step = W._RANGES[key]
         assert lo <= -seen and hi >= seen
-        assert step <= 0.001            # ~one step per slider pixel
+        assert step <= 0.001
 
 
 def test_a_preview_can_be_drawn_and_cleared(canvas):
