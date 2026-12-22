@@ -678,7 +678,10 @@ before.
 Every fitted page records its evidence in the meta, for review flags:
 `dewarp_n_spans`, `dewarp_weak`, and `dewarp_cost` — the final robust
 reprojection cost per keypoint, priors excluded (evaluated with the LM
-objective whatever the backend).
+objective whatever the backend). `dewarp_spine_axis` (`{s_x, x0}`, or `None`
+when the binding side is unresolved) says where a spine term would sit, so the
+debug view can preview a hand-set γ on a page whose fit chose the plain cubic
+(#271).
 
 ### Failure ladder
 

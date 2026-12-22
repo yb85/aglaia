@@ -97,6 +97,7 @@ META_SCHEMA: dict[str, MetaKind] = {
     "dewarp_n_spans": MetaKind.SCALAR,   # PageDewarper: spans in the fit (#248)
     "dewarp_weak": MetaKind.SCALAR,      # PageDewarper: fitted under weak-page priors
     "dewarp_cost": MetaKind.SCALAR,      # PageDewarper: robust reprojection cost / keypoint
+    "dewarp_spine_axis": MetaKind.OPAQUE,  # PageDewarper: where a spine γ would sit ({s_x, x0} | None)
     "oob_pct": MetaKind.SCALAR,
     "status": MetaKind.SCALAR,
     "blank_page": MetaKind.SCALAR,       # PageDetector: white page for a textless side (#196)

@@ -65,6 +65,7 @@ and checks this table lists every declared key — neither the code nor this pag
 | `dewarp_n_spans` | scalar — copied | PageDewarper: spans that constrained the fit (#248) |
 | `dewarp_weak` | scalar — copied | PageDewarper: the page was fitted under the weak-page priors (#248) |
 | `dewarp_cost` | scalar — copied | PageDewarper: final robust reprojection cost per keypoint, priors excluded (#248) |
+| `dewarp_spine_axis` | opaque — copied | PageDewarper: `{s_x, x0}` of the spine term a hand-set γ would use (model page-x), `None` when the binding side is unresolved (#271) |
 | `oob_pct` | scalar — copied | PageDewarper / manual quad path |
 | `status` | scalar — copied | chain / PageDewarper |
 | `blank_page` | scalar — copied | PageDetector (white page for a textless side, #196) |

@@ -554,7 +554,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
     OPTION_CLASS = DewarpOption
     PROVIDES_META = frozenset({
         "char_h_frac", "success", "fallback_reason", "oob", "oob_forced",
-        "dewarp_n_spans", "dewarp_weak", "dewarp_cost",
+        "dewarp_n_spans", "dewarp_weak", "dewarp_cost", "dewarp_spine_axis",
     })
     # page_side resolves binding_side=auto (unresolved → spine features off);
     # char_h_frac is a cache — recomputed when absent (#143).
@@ -1785,14 +1785,11 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             else:
                 x0 = np.asarray(ctx.params, dtype=np.float64).copy()
                 x0[6], x0[7] = alpha, beta
+                axis = self._spine_axis(ctx)
                 spine = None
-                if gamma and ctx.binding_side is not None:
+                if gamma and axis is not None:
                     from aglaia.processors.lm_solver import SpineCurl
-                    w_m = float(ctx.model_dims[0])
-                    spine = SpineCurl(
-                        gamma,
-                        self.spine_gamma_scale * w_m,
-                        w_m if ctx.binding_side == "right" else 0.0)
+                    spine = SpineCurl(gamma, axis["s_x"], axis["x0"])
                 fit = lm_solver.minimize(_objective(spine), x0,
                                          freeze_curl=True)
                 ctx.spine = spine
@@ -1863,6 +1860,20 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                   + (f" cx,cy=({best.x[8]:+.4f}, {best.x[9]:+.4f})"
                      if ctx.n_cam > 8 else ""), flush=True)
         return best.x.astype(np.float32)
+
+    def _spine_axis(self, ctx) -> dict | None:
+        """Where a spine term would sit on this page — its decay length `s_x`
+        and binding edge `x0`, in model page-x — or None when the binding
+        side is unresolved and no spine term can be placed.
+
+        Stamped (`dewarp_spine_axis`) so the debug view can put a hand-set γ
+        on a page whose automatic fit chose the plain cubic (#271): there the
+        stamped `spine` is None, and the γ slider had nothing to act on."""
+        if ctx.binding_side not in ("left", "right"):
+            return None
+        w_m = float(ctx.model_dims[0])
+        return {"s_x": float(self.spine_gamma_scale * w_m),
+                "x0": w_m if ctx.binding_side == "right" else 0.0}
 
     def _robust_cost(self, params, ctx) -> float | None:
         """Final reprojection cost of the fitted sheet, per keypoint (#248).
@@ -2080,6 +2091,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         img_buf.meta["dewarp_n_spans"] = int(ctx.n_spans)
         img_buf.meta["dewarp_weak"] = bool(ctx.weak)
         img_buf.meta["dewarp_cost"] = self._robust_cost(params, ctx)
+        img_buf.meta["dewarp_spine_axis"] = self._spine_axis(ctx)
 
         # Only max_oob (above) gates status. Sub-threshold fringe OOB is
         # expected on any non-zero page-margin remap.

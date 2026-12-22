@@ -1271,12 +1271,8 @@ class DebugViewerWidget(QWidget):
         params[7] = float(curl.get("beta", 0.0) or 0.0)
         rp["params"] = params
         gamma = float(curl.get("gamma", 0.0) or 0.0)
-        spine = dict(rp.get("spine") or {})
-        if gamma and spine:
-            spine["gamma"] = gamma
-            rp["spine"] = spine
-        elif not gamma:
-            rp["spine"] = None
+        axis = self._spine_axis_of(meta or {}) if gamma else None
+        rp["spine"] = (dict(axis, gamma=gamma) if axis is not None else None)
         try:
             from aglaia.storage.debug_renderers import dewarp_grid_lattice
             lattice = dewarp_grid_lattice(rp, 18, 28)
@@ -1287,6 +1283,35 @@ class DebugViewerWidget(QWidget):
         lines += [[(float(x), float(y)) for x, y in col_pts]
                   for col_pts in lattice.transpose(1, 0, 2)]
         self.canvas.set_preview(lines)
+
+    @staticmethod
+    def _spine_axis_of(meta: dict) -> Optional[dict]:
+        """`{s_x, x0}` of the spine term a γ applies to on this dewarp node,
+        or None when the binding side is unresolved — the rerun then ignores
+        γ as well (#272), so the preview must not show it either.
+
+        The fitted spine, when the fit chose one. Otherwise the axis the step
+        stamped (`dewarp_spine_axis`): the plain cubic winning left the stamp
+        with `spine = None`, and the γ slider moved nothing (#271). A node
+        older than that stamp derives it as `PageDewarper._spine_axis` does,
+        from `page_side` and the default decay length."""
+        rp = meta.get("replay_params") or {}
+        spine = rp.get("spine")
+        if spine:
+            return {"s_x": float(spine["s_x"]), "x0": float(spine["x0"])}
+        if "dewarp_spine_axis" in meta:
+            axis = meta.get("dewarp_spine_axis")
+            return ({"s_x": float(axis["s_x"]), "x0": float(axis["x0"])}
+                    if axis else None)
+        side = {"left": "right", "right": "left"}.get(
+            str(meta.get("page_side") or "").lower())
+        dims = rp.get("model_dims")
+        if side is None or not dims:
+            return None
+        from aglaia.processors.PageDewarper import DewarpOption
+        w_m = float(dims[0])
+        return {"s_x": float(DewarpOption.spine_gamma_scale) * w_m,
+                "x0": w_m if side == "right" else 0.0}
 
     def _on_canvas_edited(self, kind: str, value) -> None:
         """A drag STEP. Update what the panel shows, stash the value, and —
