@@ -195,3 +195,14 @@ def test_the_edited_layouts_are_marked_as_hand_edited():
 def test_a_detected_layout_is_not_marked_as_hand_edited():
     kids, _ = _detect()
     assert not kids[0].meta.get("manual")
+
+
+def test_each_child_carries_the_frame_centre_as_its_principal_point():
+    """#259: the optical axis is the frame's centre; in a child it sits where
+    that centre falls in the crop — not at the crop's own centre."""
+    polys = [[[10, 10], [180, 10], [180, 280], [10, 280]],
+             [[220, 10], [390, 10], [390, 280], [220, 280]]]
+    kids, _ = _detect(manual=polys, frame=(400, 300))
+    for kid in kids:
+        x, y, _w, _h = kid.meta["parent_crop_xywh"]
+        assert kid.meta["principal_point"] == [[200.0 - x, 150.0 - y]]

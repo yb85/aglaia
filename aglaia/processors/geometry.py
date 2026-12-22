@@ -458,7 +458,8 @@ def fit_span_baseline(xs: np.ndarray, ys: np.ndarray, heights: np.ndarray,
     return p
 
 
-def dewarp_arclength_x(params, page_w: float, n: int = 4096, spine=None
+def dewarp_arclength_x(params, page_w: float, n: int = 4096, spine=None,
+                       x_support=None, cubic_w=None, soft_clip: bool = False
                        ) -> tuple[np.ndarray, np.ndarray]:
     """Cumulative arc length of the cubic-sheet height profile.
 
@@ -477,13 +478,21 @@ def dewarp_arclength_x(params, page_w: float, n: int = 4096, spine=None
     mechanism behind the horizontal compression fix of #60: output x-scale
     comes solely from ∫√(1+z′²)dx, so an under-sloped surface under-allocates
     arc length exactly at the fold.
+
+    `x_support = (x_lo, x_hi)` (#252): the slope is held at its value at the
+    nearer support end outside that range — the tangent-line continuation of
+    `sheet_models.cylindrical_z`. None = the plain profile everywhere.
     """
-    alpha = float(np.clip(params[6], -0.5, 0.5))
-    beta = float(np.clip(params[7], -0.5, 0.5))
+    from aglaia.processors.sheet_models import cubic_dz, curl_slopes
+    # `cubic_w` / `soft_clip` (#259): the page-width cubic and the soft clip
+    # of `sheet_models`; both off on stamps that predate them.
+    alpha, beta = curl_slopes(params[6], params[7], soft_clip)
     xs = np.linspace(0.0, float(page_w), int(n))
-    zp = 3.0 * (alpha + beta) * xs ** 2 - 2.0 * (2.0 * alpha + beta) * xs + alpha
+    xz = xs if x_support is None else np.clip(
+        xs, float(x_support[0]), float(x_support[1]))
+    zp = cubic_dz(xz, alpha, beta, cubic_w)
     if spine is not None:
-        zp = zp + spine.dz(xs)
+        zp = zp + spine.dz(xz)
     ds = np.sqrt(1.0 + zp * zp)
     s = np.concatenate([[0.0],
                         np.cumsum(0.5 * (ds[1:] + ds[:-1]) * np.diff(xs))])
@@ -882,11 +891,11 @@ def fit_margin_line_clustered(points: np.ndarray, *, side: str,
     """Slope-bounded, cluster-aware column-margin fit.
 
     Replaces hard-anchor-box + max-cardinality RANSAC, both of which
-    fail on blockquote-heavy pages (see docs/algorithms.md §3.6.7):
+    fail on blockquote-heavy pages (see aglaia-dev/private_docs/algorithms.md §3.6.7):
     the anchor box can't distinguish perspective drift from indentation
     in raw x, and unconstrained RANSAC prefers a *tilted* band mixing
     body-margin and blockquote endpoints over the true near-vertical
-    margin cluster (athanase 070 B / 256 A / 198 B / 191 B / 161 A).
+    margin cluster (book A p. 070 B / 256 A / 198 B / 191 B / 161 A).
 
     1. Global slope b via bounded Theil-Sen over ALL endpoints (slope
        is consensus-stable across parallel sub-populations).
@@ -985,7 +994,7 @@ def _envelope_intercept(line: np.ndarray, pts: np.ndarray, outer_sign: int,
 
     `_fit_line_lstsq` returns the cluster *centerline*, so roughly half of a
     justified column's endpoints fall outside it and get clipped by the warp
-    ROI (athanase 014_A / 046_B: body text shaved on the right). Keep the TLS
+    ROI (book A p. 014_A / 046_B: body text shaved on the right). Keep the TLS
     slope but move the intercept to the outer percentile of the member
     residuals (+ a small margin) so the edge envelopes the body text instead
     of bisecting it. A high percentile (not max) ignores a lone over-extended
@@ -1038,7 +1047,7 @@ def select_per_side_anchors(
     Seeds come from the **median of the top-40 %-widest baselines**
     — same robust statistic the old `select_full_width_baselines`
     used. Extremum (p5 / p95) seeds were tried (Track A in
-    `docs/algorithms.md` §3.6.4) but regressed pages with
+    `aglaia-dev/private_docs/algorithms.md` §3.6.4) but regressed pages with
     page-edge ink outliers (scan-44 A: rights [..., 1660, 1663,
     1663] dragged p95 onto noise). Median-of-top-40 %-widest
     rejects those without losing the per-side decoupling, which is
@@ -1126,7 +1135,7 @@ def block_justified_mask(all_left: np.ndarray, all_right: np.ndarray,
 
     Used to pick which baselines vote for the horizontal vanishing point:
     short/biased non-block lines were rotating the quad on blockquote-heavy
-    pages (athanase 055 A)."""
+    pages (book A p. 055 A)."""
     lx = np.asarray(all_left, dtype=np.float64)[:, 0]
     rx = np.asarray(all_right, dtype=np.float64)[:, 0]
     return (_supported_x_mask(lx, gap_px=gap_px, min_support=min_support)
@@ -1186,7 +1195,7 @@ def split_block_by_left_margin(
 
     `segment_baselines_vblocks` splits on vertical GAPS, so a block can mix
     columns that abut with no gap — e.g. an indented blockquote directly
-    followed by full-width body (athanase 100: the quote's 8 lines + 5
+    followed by full-width body (book A p. 100: the quote's 8 lines + 5
     body-after lines land in one block, whose median left margin is
     quote-dominated, so the body-after never re-merges with the body above
     and the column quad is fit on the top half only → a rotated warp).
@@ -1342,7 +1351,7 @@ def detect_column_quad_from_baselines(
     sides is kept as real keystone rather than reconciled. ``None`` is the
     exact prior behaviour.
 
-    Decoupled estimator (see `docs/algorithms.md` §3.6.2):
+    Decoupled estimator (see `aglaia-dev/private_docs/algorithms.md` §3.6.2):
 
     * **Horizontal VP** fitted on *every* baseline via RANSAC + TLS
       refit on the inlier set. Short lines (blockquotes, chapter
@@ -1372,7 +1381,7 @@ def detect_column_quad_from_baselines(
     # margin; a line counts only if BOTH endpoints sit on a shared margin
     # — its own block's). Running heads, page numbers and paragraph-final
     # short lines have one-off endpoints and are dropped. This is the key
-    # robustness step for blockquote-heavy pages: on athanase 055 A the
+    # robustness step for blockquote-heavy pages: on book A p. 055 A the
     # page number "118" + italic running head tilted the L/R margin fit
     # into a phantom ~6° rotation and biased the VP. Everything below —
     # VP, margins, top/bottom anchors — then runs on real block lines
@@ -1409,7 +1418,7 @@ def detect_column_quad_from_baselines(
     # CONCENTRATES the outermost endpoints (the justification margin is a
     # tight cluster), not the one that rakes in the most. A wide band let a
     # wrong slant gather short / indented stragglers and win on raw count,
-    # tilting the edge (athanase 062 B: rightmost ends are clustered to ~2 px
+    # tilting the edge (book A p. 062 B: rightmost ends are clustered to ~2 px
     # std yet the fit tilted +2.5°). A tight band is the L1/L0 criterion —
     # the densest concentration wins, the stragglers fall outside.
     bw = max(6.0, 0.008 * W_est)
@@ -1505,7 +1514,7 @@ def detect_column_quad_from_baselines(
     # (margin convergence) — never re-introduce rotation. On multi-width
     # pages the clustered fit can lock both margins onto a shared NON-zero
     # tilt (parallel = pure rotation) that disagrees with the near-
-    # horizontal baselines (athanase 055 A: baselines ~0°, margins +5.9° →
+    # horizontal baselines (book A p. 055 A: baselines ~0°, margins +5.9° →
     # the page got rotated 6°). Re-centre the margins' MEAN tilt onto the
     # baseline tilt while preserving their RELATIVE convergence (the true
     # keystone signal). base_ang (baseline tilt from horizontal) equals the
@@ -1698,6 +1707,7 @@ def detect_column_quad(line_bboxes: list[tuple[int, int, int, int]],
 def zhang_he_aspect_and_focal(quad: np.ndarray,
                               image_size: tuple[int, int],
                               focal_px: Optional[float] = None,
+                              principal_point: tuple[float, float] | None = None,
                               ) -> tuple[Optional[float], Optional[float]]:
     """Estimate the true rectangle aspect (w/h) and (optionally) focal length
     from a perspective-distorted quadrilateral.
@@ -1715,6 +1725,10 @@ def zhang_he_aspect_and_focal(quad: np.ndarray,
     focal_px : float or None
         Known focal length in pixels. If None, the equation (21) closed form
         is used to derive it.
+    principal_point : (u0, v0) or None
+        The camera's principal point in the quad's frame (#259). None = the
+        image centre, which is wrong for a crop: a page cut from a spread
+        sits a quarter frame off the optical axis.
 
     Returns
     -------
@@ -1747,9 +1761,11 @@ def zhang_he_aspect_and_focal(quad: np.ndarray,
     n3 = k3 * m3 - m1
 
     # Focal length from (21) if not provided.
+    if principal_point is not None:
+        u0, v0 = float(principal_point[0]), float(principal_point[1])
+    else:
+        u0, v0 = W / 2.0, H / 2.0
     if focal_px is None:
-        u0 = W / 2.0
-        v0 = H / 2.0
         n21, n22, n23 = n2
         n31, n32, n33 = n3
         denom = n23 * n33
@@ -1765,8 +1781,6 @@ def zhang_he_aspect_and_focal(quad: np.ndarray,
         focal_px = float(math.sqrt(sq))
 
     # Build A^{-T} A^{-1} (cheap because A is diagonal-ish with u0, v0 offsets).
-    u0 = W / 2.0
-    v0 = H / 2.0
     A = np.array([
         [focal_px, 0, u0],
         [0, focal_px, v0],

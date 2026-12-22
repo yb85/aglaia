@@ -68,6 +68,7 @@ META_SCHEMA: dict[str, MetaKind] = {
     # geometry that rides the page
     "roi": MetaKind.POLYGON,             # page outline (PageDetector → everyone)
     "erase": MetaKind.POLYGONS,          # regions to remove (erase.py)
+    "principal_point": MetaKind.POINTS,  # [[x, y]] the optical axis (PageDetector, #259)
     # records for the producer's debug view — in ITS input frame
     "column_quad": MetaKind.RECORD_GEOM,
     "line_boxes": MetaKind.RECORD_GEOM,
@@ -81,6 +82,9 @@ META_SCHEMA: dict[str, MetaKind] = {
     "replay_kind": MetaKind.LABEL,
     "fallback_reason": MetaKind.LABEL,
     "column_edge_source": MetaKind.LABEL,
+    "keystone_refusal": MetaKind.LABEL,  # TrapezoidalCorrection gate: failed checks (#247)
+    "keystone_review": MetaKind.LABEL,   # … and checks that only flag the page
+    "review_reasons": MetaKind.LABEL,    # "<step>:<check>" codes of a page to review (#249)
     # scalars
     "skew_angle": MetaKind.SCALAR,
     "skew": MetaKind.SCALAR,             # SkewFinder writes the GUI's name directly
@@ -92,6 +96,14 @@ META_SCHEMA: dict[str, MetaKind] = {
     "dewarp_success": MetaKind.SCALAR,
     "trapezoid_success": MetaKind.SCALAR,
     "oob_forced": MetaKind.SCALAR,
+    "dewarp_n_spans": MetaKind.SCALAR,   # PageDewarper: spans in the fit (#248)
+    "dewarp_weak": MetaKind.SCALAR,      # PageDewarper: fitted under weak-page priors
+    "dewarp_cost": MetaKind.SCALAR,      # PageDewarper: robust reprojection cost / keypoint
+    "dewarp_spine_axis": MetaKind.OPAQUE,  # PageDewarper: where a spine γ would sit ({s_x, x0} | None)
+    "dewarp_jx": MetaKind.SCALAR,        # PageDewarper: horizontal scale ratio p98/p2 (#249)
+    "rectify_mode": MetaKind.LABEL,      # PageRectifier: "joint" | "pair" (#257)
+    "rectify_focal": MetaKind.SCALAR,    # PageRectifier: fitted focal, crop-normalised
+    "rectify_fallback": MetaKind.LABEL,  # PageRectifier: why the pair ran
     "oob_pct": MetaKind.SCALAR,
     "status": MetaKind.SCALAR,
     "blank_page": MetaKind.SCALAR,       # PageDetector: white page for a textless side (#196)
@@ -106,6 +118,12 @@ META_SCHEMA: dict[str, MetaKind] = {
     "line_source": MetaKind.LABEL,
     "mode_used": MetaKind.LABEL,
     "n_full_width": MetaKind.SCALAR,
+    "keystone_plausible": MetaKind.SCALAR,
+    "keystone_shear_deg": MetaKind.SCALAR,
+    "keystone_convergence_deg": MetaKind.SCALAR,
+    "keystone_tb_ratio": MetaKind.SCALAR,
+    "keystone_lr_ratio": MetaKind.SCALAR,
+    "text_coverage": MetaKind.SCALAR,     # TrapezoidalCorrection: share of the text the quad holds (#253)
     "stamps_found": MetaKind.SCALAR,
     # opaque payloads
     "replay_params": MetaKind.OPAQUE,    # per-step; the replay engine owns its shape

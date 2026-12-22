@@ -72,7 +72,7 @@ new project.
 
 | Option | Meaning |
 |---|---|
-| `--ocr ENGINE[:opt…]` | Run OCR. **Requires a value** — use `--ocr auto` for the default (Apple Vision → Surya). e.g. `--ocr surya:lang=fr-FR`, `--ocr mistral:batch`. |
+| `--ocr ENGINE[:opt…]` | Run OCR. **Requires a value** — use `--ocr auto` for the default (Apple Vision → Surya). e.g. `--ocr surya:lang=fr-FR`, `--ocr mistral:batch`, `--ocr 'openai:base_url="http://localhost:8000/v1":model=NAME'` (any OpenAI-compatible server — [ocr.md](ocr.md#openai-compatible-endpoint-openai)). |
 | `--ocr-lang CODES` | `+`-joined BCP-47 codes (e.g. `fr-FR+en-US`) or `auto`. |
 | `--export SPECS` | `+`-joined export specs, e.g. `pdf:g4+md`. `textpack[:profile][:ocr=ENGINE][:zlib=ID]` writes the OCR textpack for corpus ([export.md](export.md#ocr-textpack)). `pdf` and `textpack` take **match page size**: `match=1[:exclude="11a,40b-45a"][:valign=auto\|top\|center\|bottom][:halign=left\|center\|right]` ([export.md](export.md#match-page-size-225)). `pdf:layer=auto\|on\|off` — the OCR text layer (`auto`: on when the project has OCR). `md` and `textpack` take `footnotes=numeric\|alphabetic\|off` and `headers=wrap\|inline` (unset → the Markdown card's stored settings). Unknown keys stop the run (#236). |
 | `--md-refine BACKEND` | On-device LLM backend for Markdown cleanup, e.g. `apple_fm`. |
@@ -82,6 +82,12 @@ new project.
 | `--check-ocr` | Poll + import pending Mistral batch OCR jobs for the project (the raw output JSONL is stored in the `.agl`; jobs imported without it are backfilled), then exit. |
 | `--send-to SLUG[+SLUG…]` | After the exports, hand the written files to these export plugins (`aglaia list destinations` shows what is installed). Each plugin gets every file whose format it accepts. A plugin that is missing or unconfigured **fails the run** and names the fix (`aglaia plugins install …` / `aglaia plugins config …`): a batch that "succeeded" without sending is the expensive kind of success. |
 | shared | `-p/--pipeline`, `--workers`, `--force-proc`. |
+
+After the pipeline, the run lists the pages a step flagged for review (#249;
+[imagebuffer.md](imagebuffer.md#review-flags)) — `Flagged for review: N
+page(s)`, then one line per page, `scan 66 B: trap:shear, dewarp:stretch_weak`.
+It is information, not an error: a flagged page is exported like any other and
+the exit code is unchanged.
 
 ```bash
 # Open an existing project, run the full pipeline, OCR (FR+EN), export both

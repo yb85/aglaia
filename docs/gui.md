@@ -165,33 +165,127 @@ slider from).
 | SkewFinder | a rotation handle on the image and a slider, both on the same angle |
 | PageDetector | the ROI polygon — drag a vertex, double-click an edge to add one |
 | TrapezoidalCorrection | the column quad — drag a corner. **Four corners, no more**: a keystone is a projective map from exactly four points, so this polygon refuses insertion. When the step fell back and found no quad, the corners are seeded from the frame — that is precisely the page a user wants to draw one on |
-| PageDewarper | sliders for **arch**, **tilt** and the spine γ, plus **Force dewarp**. The grid previews the sheet live |
+| PageDewarper | sliders for **arch**, **tilt** and the spine γ, the **spine handle** on the image, **Trace a text line** / **Trace an edge**, a **Binding** selector, **Find a better fit**, plus **Force dewarp**. The grid and the output preview the real result live |
 
-**Arch and tilt are not the fitted parameters.** The solver fits α and β,
-which are the sheet's slopes at the LEFT and RIGHT page edges (`z'(0) = α`,
-`z'(1) = β`, and `z` is pinned to 0 at both). Neither moves one visible thing
-on its own — every drag of either reshapes the whole surface — which is what
-made them unusable by hand. The editor rotates the pair:
+**Arch and tilt are not the fitted parameters.** The solver fits α and β, the
+sheet's slopes at its two fixed points: model x = 0 (the left edge) and
+x = 1, where `z` is pinned to 0. Neither moves one visible thing on its own —
+every drag of either reshapes the whole surface — which is what made them
+unusable by hand. The editor rotates the pair:
 
 ```
 arch = (α − β)/2        tilt = (α + β)/2
 α    = arch + tilt      β    = tilt − arch
 ```
 
-`z(0.5) = (α − β)/8 = arch/4`, so **arch alone sets the mid-page rise** — the
-arch of a bound page, the thing the eye reads — and **tilt alone slides its
-crest** left or right. The arch slider shows that rise as a percentage of the
-page width beside its raw value. Ranges cover the whole `delbrel-oc9` corpus
-(276 fitted pages: |arch| ≤ 0.325, |tilt| ≤ 0.250, |γ| ≤ 0.100) at a 0.001
-step, about one step per slider pixel.
+`z(0.5) = (α − β)/8 = arch/4`, so **arch alone bends the sheet** between its
+fixed points and **tilt alone slides the bend** left or right. The second
+fixed point is *not* the right edge. The model page is 1.1–1.9 units wide,
+so x = 1 falls at 52–88 % of the width, and past it the shape is continued,
+not fitted (bounded by #252). The old label "arch = mid-page rise" was
+therefore wrong on most pages. The arch slider's tooltip now gives the page's
+own fixed point, and the value label shows the raw value only (#281).
 
-**The grid previews live.** Dragging a curl slider redraws the sheet in
-magenta over the fitted grid, from the same builder the remap uses
-(`dewarp_grid_lattice`) with the row's stamp and the edited curl substituted —
-so it is the surface, not an approximation of it. The pose is the last fit's:
-a rerun re-optimises it around the frozen shape, so the final page shifts a
-little. Magenta deliberately, not the renderer's green: green is what was
-fitted, magenta is what the sliders are asking for.
+**Ranges, scale, dead zone (#281).** The ranges cover every fitted page of
+the Dec 2026 corpus (7,670 pages: |arch| ≤ 0.421, |tilt| ≤ 0.372): arch
+±0.45, tilt ±0.40, γ ±0.15. γ reaches past the fit's own grid (±0.10), to
+where the best hand-found points sat. The old ranges came from one book and
+left 1.4 % of the corpus untunable. The curl sliders are non-linear
+(`_CURVE`: value = hi·(0.3·t + 0.7·t³) over the knob position t ∈ [−1, 1]).
+That is about 3× finer than a linear slider near 0, where most pages live,
+and coarser at the ends. The solver clips α and β at ±0.5, so past
+|arch| + |tilt| = 0.5 a slider moves and the page does not. That dead zone
+is shaded in orange on the arch and tilt grooves, and a value inside it turns
+the label orange with a tooltip saying why.
+
+**The preview is the real result (#273).** The first time a dewarp row is
+selected, a worker thread builds the page's dewarp problem once
+(`processors/curl_tuner.CurlTuner`: the input node decoded as a rerun decodes
+it, the step's options from the running chain — calibration included — or,
+without one, from the project's stored pipeline). Each slider move then runs,
+off the GUI thread, the rerun's own frozen-curl solve: the pose, principal
+point and page size are re-fitted around the curl, exactly as on reprocess.
+The magenta grid on the source is that fit, and a low-resolution remap of it
+(≤ 900 px) replaces the output half of the picture, framed in magenta. The
+grid and the output match the rerun to the pixel (D12: 0.000 px). The old
+preview drew the new curl with the last fit's pose and was off the rerun by
+up to ~100 px (D12, tilt +0.05: the rerun moved the grid 47 px on average and
+the old preview was 47 px off it, 100 px at worst). Solves are debounced
+(40 ms) and never queued: one runs at a time and only the latest slider
+position waits, so a fast drag cannot pile up work. A solve takes 40–150 ms. The note under the sliders gives
+the result's size, and warns when the curl would fail the `max_oob` gate, so
+the rerun would fall back to a gray page unless **Force dewarp** is on. A
+page the dewarp passed through (too few spans), or a non-LM backend, has no
+live solve. The grid then falls back to the sheet drawn with the last fit's
+pose, and the note says so. Magenta deliberately, not the renderer's green:
+green is what was fitted, magenta is what the sliders are asking for.
+
+**Find a better fit (#274).** The automatic fit can settle in a basin far worse
+than a point the sliders reach. On D12 the best slider point has 1/20 of the
+automatic fit's cost, and nobody finds it by hand. The button runs
+`CurlTuner.candidates` on a worker thread, about 2–4 s. It solves a 3×3 grid
+of (α, β) with no spine term, then the γ values (±0.05, ±0.10) on the four
+best, keeping each shape's best γ. Every solve is frozen-curl, the same as the
+sliders, so a candidate is exactly a `manual_overrides.curl` and storage is
+unchanged. It drops a fit that would fail the `max_oob` gate, a fit whose page
+size is outside ½–2× the keystone's rough page, and a fit within 4 px of a
+cheaper one. Up to four outputs are shown, each with its cost against the
+current fit's (`dewarp_cost`). A click sets the sliders, shows the result live
+and stores the curl. **A human picks** because the cost cannot see the x-scale:
+on G1 one candidate had the same cost as the shipped fit and came out 3.5×
+too wide. Measured, the keypoint row deviation of the best candidate against
+the shipped fit:
+
+| page | shipped | best candidate |
+|---|---|---|
+| D12 | 0.298 mm | 0.060 mm (cost ×0.05) |
+| second stuck page | 0.228 mm | 0.066 mm (cost ×0.09) |
+| G1, G2, G3, G4, G6 | — | none cheaper than the shipped fit (best ×1.00–1.50) |
+
+The note says "Nothing clearly better" when no candidate is at least 10 %
+cheaper.
+
+**γ needs a binding side.** The spine γ is a lift *at the binding*, so it acts
+only where the page knows which edge is bound: a page of a spread gets it from
+the layout (`page_side`), a single-page capture has none. There the γ slider is
+disabled and says why, and **Binding** (auto / left edge / right edge) sets the
+side for the page (`manual_overrides.binding_side`). The note beside it shows
+what auto found. Setting a side changes the automatic fit too (spine weights,
+curl seeds, γ grid), exactly as the step's `binding_side` option would (#272).
+
+**The spine handle (#278).** Two dashed yellow page lines on the source: the
+fold (where γ lifts the sheet) and, inside it, the line one decay length away
+(how wide the fold is). Drag a knob sideways to move a line; the live result
+follows as for a slider, and the release stores the curl's `x0` or `s`
+(fractions of the model page width, see processors.md). The lines are page
+lines of the current fit, so they bend with the sheet. They appear when γ has
+somewhere to go — a binding side, or an `x0` already placed — and a placed
+`x0` enables γ on a single page without a Binding choice. A slider move
+keeps the placed spine; a "Find a better fit" pick, a plain curl, drops it.
+
+**Trace a text line (#279).** Press the button, then drag along a line of
+text on the source — one the detector missed, or one that comes out bent.
+The release stores it in `manual_overrides.lines` with the frame it was drawn
+on and reruns the page; the fit then uses it, weighted above a detected line
+(see processors.md). Traced lines are drawn in blue, each with a trash
+badge; **Clear override** drops them with the curl. With a stored curl the
+live preview re-solves on the new evidence; an automatic fit shows it on the
+rerun.
+
+**Trace an edge (#280)** works the same way for a straight vertical edge — a
+text margin, a column rule, the paper's edge — drawn in orange. The lines
+that end on it are held to one vertical line of the page, which is the only
+control that corrects a leaning margin (pitch, shear): the sliders set the
+curl, not the camera.
+
+**Tune the keystone first.** A stored curl is frozen, but the pose is
+re-fitted around it on every run, from the dewarp's input. A quad edit (or a
+deskew or ROI edit) upstream changes that input. The curl then sits on a
+different camera, and a curl tuned before the edit may no longer suit the
+page. Order matters: correct the quad, then tune the curl. After an upstream
+edit, reselect the dewarp row: the live preview rebuilds from the new input
+and shows what the stored curl now gives. **Clear override** returns the page
+to the automatic fit.
 
 **Force dewarp** runs the fit past the `min_spans` guard and the `max_oob`
 gate. Both are right by default and both are sometimes wrong — a sparse page
@@ -207,6 +301,8 @@ of the **stage frame**, with two mappings beside it:
   it, the crop offset of a child drawn on its parent;
 - `scale` — what `_png_data_url` shrinks the composite by on its way out (Qt's
   allocation cap). The picture on screen is not the composite.
+- `output_rect` (dewarp only) — `[x, y, w, h]` of the output picture in the
+  composite, which the live curl result is laid over (#273).
 
 A handle is drawn at `(point + origin) × scale`. Miss `origin` and every
 handle sits a bar-height, or a crop, from its pixel; miss `scale` and the
@@ -346,9 +442,8 @@ wipe of a large project idled the chain long enough for the bar to snap to
 a real `branch_ready` after a forced 100 % drops the padding and counts again.
 
 The slider ranges are chosen for manual tuning, not for the solver's freedom:
-curl is clamped at ±0.5 internally but a page past ±0.35 is already extreme,
-and a full-width slider over the solver's range would make every useful value
-a two-pixel move.
+they cover the corpus's fits, not the whole clip box (see "Ranges, scale, dead
+zone" above).
 
 ## Hand-edited pages in the scan views
 
@@ -374,6 +469,32 @@ which merges the layout's own payload with the pre-split trunk's. It is
 memoised per scan like `cell_disable_states` — the views ask on every repaint
 and it is one SQLite round-trip each — and the cache is dropped on
 `branch_ready` and on every edit the editor writes.
+
+## Pages flagged for review
+
+A geometric step that doubts its output (an implausible keystone, a dewarp
+that stretches a sparse page) flags the page instead of reporting plain
+success (#249; codes and semantics in [imagebuffer.md](imagebuffer.md#review-flags)).
+The card grid makes those pages easy to find:
+
+- **Badge** — `widgets.ReviewBadge`, a `flag` glyph in the warning colour on
+  the layout's thumbnail, bottom edge just right of the eye toggle (the hand
+  mark has the bottom centre, the OCR badge the bottom right). Its tooltip
+  reads the reasons in words ("Check this page: keystone sheared; dewarp
+  stretches a sparse page"). Absent on an unflagged or hidden page. Unlike the
+  hand mark this is a call to action, hence the warning colour.
+- **Filter** — a `flag` toggle in the Scans tab corner (grid view only):
+  checked, the grid shows only the scans with a flagged page
+  (`MainWindow.set_review_filter` → `ScanItemWidget.set_review_filter`). A
+  filtered-out card gives up its slot in the `FlowLayout`; each card
+  re-applies the filter whenever its flags change, so a page that gets
+  flagged (or fixed) during a reprocess appears (or leaves) on its own.
+
+The card reads the reasons from its nodes' meta: live events carry the full
+meta, and at boot `load_existing_scans` restores, for REVIEW nodes only, their
+status and `review_reasons` (`_restored_review_meta`) — the other nodes are
+still restored without meta, so a large project does not parse every node's
+JSON at startup. A REVIEW stage also gets the status-coloured border.
 
 ## Calibration buttons
 
@@ -498,7 +619,7 @@ Engine cards:
   lines, lower it to offload fewer. See `aglaia/workers/ocr/apple_docs.py`.
 - **Apple Vision** (`apple_vision`) — the flat `VNRecognizeTextRequest`
   path with the geometric Markdown heuristics.
-- **Surya 2** / **GLM-OCR** / **Unlimited-OCR** — local VLM engines, served
+- **Surya 2** / **GLM-OCR** — local VLM engines, served
   by MLX on Apple Silicon and vLLM on CUDA (needed off-mac and for full-page
   VLM runs). PaddleOCR-VL was dropped in 2026-07.
 - **Cloud OCR (Mistral)** (`mistral_cloud`) — **whole-document** engine. The

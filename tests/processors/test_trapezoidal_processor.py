@@ -178,8 +178,8 @@ def test_page_side_survives_the_correction(min_lines, expect_success):
     forwarded is dropped. `page_side` was, and because it is read one step
     later, three features failed silently rather than loudly: flat_spline's
     binding flip + outer penalty, PageDewarper's spine-zone weighting and
-    spine-curl grid, and the per-side warm-start ring (which collapsed both
-    halves of every spread into one shared "single" history). Measured on the
+    spine-curl grid, and the per-side curl seed (then a warm-start ring, which
+    collapsed both halves of every spread into one shared history). Measured on the
     fixture corpus: the spine-curl term went from winning on 0/12 pages to
     winning on most of them once this was forwarded.
     """

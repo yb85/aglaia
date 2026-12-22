@@ -67,7 +67,7 @@ _AVAILABLE: Optional[bool] = None
 # Default per-line confidence gate. A flat line below the resolved gate is
 # treated as mis-read and offloaded to the complement engine. 0.7 cleanly
 # separates good French/Latin (~1.0) from Greek-as-Latin garble (~0.3–0.5)
-# on the athanase corpus. The live value is a system param resolved per run
+# on book A. The live value is a system param resolved per run
 # via ``resolve_confidence_gate()`` (env ``AGLAIA_OCR_CONFIDENCE_GATE`` →
 # SQLite ``KEY_OCR_CONFIDENCE_GATE`` → this default).
 DEFAULT_CONFIDENCE_GATE = 0.7

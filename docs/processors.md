@@ -95,7 +95,7 @@ Estimates the skew, then rotates. Two estimators, chosen by `method`.
 ### `method: lines` (default, #184)
 
 Built for a camera capture where the book is a small, low-contrast part of a
-cluttered frame (a table, hands, a remote, a sun patch). On `delbrel oc 14`,
+cluttered frame (a table, hands, a remote, a sun patch). On book B,
 five scans needed a hand-set angle before `PageDetector` split them; the Postl
 estimate returned +0.2°/+0.3° on four of them whatever the page did. With
 `lines`, every spread of the seven test scans splits into its two pages
@@ -398,6 +398,8 @@ skipping a recomputation. (#143)
 
 Keystone (pure perspective) rectification: text-line baselines → vanishing point (RANSAC + TLS) → column quadrilateral → Zhang-He metric aspect recovery → single `cv2.warpPerspective`.
 
+The geometric model — estimator, equations, gates, and how it composes with the dewarp — is written down in the private dev notes (`aglaia-dev/private_docs/algorithms.md` §3).
+
 All detection (binarize, connected components, morphology, span assembly, baselines, quad) runs at `processing_dpi` (default 150 — same convention as PageDewarper/PageDetector); the 4 quad corners scale back exactly and only the final warp touches the full-res buffer. Stamps `replay_kind: "perspective"` with the full 3×3 homography for the replay pass.
 
 ![TrapezoidalCorrection: text-line baselines and the fitted column quadrilateral on a page before keystone rectification.](figures/trap_example.jpg)
@@ -412,9 +414,57 @@ options:
   ransac_trials: 200
   margin_mm: 2.0
   zhang_he_min_skew: 0.05     # skip metric upgrade on near-axis-aligned quads
+  zhang_he_principal_point: crop  # crop | frame (#259)
 ```
 
-Falls back to passthrough (`Status.REVIEW`) when too few baselines or the quad fails convexity/area/aspect sanity checks.
+**Zhang–He principal point (#259, `zhang_he_principal_point`, default `crop`).**
+The metric upgrade solves for the camera with its principal point at the
+CROP's centre — on a page cut from a spread, half a page width or more off the
+optical axis (median 0.55 page widths over 1,040 corpus pages). `frame` reads
+the `principal_point` meta instead: PageDetector stamps the camera frame's
+centre into each child, and the resample and rotation steps after it carry it
+(a POINTS key). On a synthetic off-axis rectangle the real point recovers the
+aspect and focal exactly where the crop centre does not
+(`tests/processors/test_dewarp_small_geometric_fixes.py`). On the corpus it
+gains nothing: the quads are near-fronto-parallel (median skew ratio 0.022),
+so the solve is ill-conditioned with either point — accepted on 25 (crop) vs
+21 (frame) of 1,040 pages, per-book spread of the ZH aspect 0.053 vs 0.056,
+against 0.040 for the bbox aspect it falls back to. Kept opt-in.
+
+Falls back to passthrough (`Status.REVIEW`) when too few baselines, when the quad fails the convexity/area/aspect-bound (`max_aspect_ratio`) sanity checks, or when the plausibility gate or the text-coverage rule below refuses it.
+
+### Keystone plausibility gate (`keystone_*`, #247)
+
+The side edges of the column quad are where the text lines *end*, and nothing in the fit checks that those ends are aligned. On a centred or ragged layout — title, part-title and copyright pages, poems, tables of contents — it used to find a phantom keystone or a shear and still report success: a part-title page came out squeezed at the top (sides converging −11.5°, top 0.69 × the bottom), a copyright page sheared by 7.8°. The older checks are blind to it: a centred block's baselines stay level, so `max_added_tilt_deg` sees nothing.
+
+The gate judges the **estimated** quad only (a manual quad is the user's call and is never gated). It **refuses** the quad when any of these holds:
+
+| option | default | refuses when |
+|---|---|---|
+| `keystone_min_full_width` | 3 | fewer lines touch **both** side edges |
+| `keystone_min_side_ratio` / `keystone_max_side_ratio` | 0.85 / 1.18 | a top/bottom or left/right side-length ratio falls outside |
+| `keystone_max_shear_deg` + `keystone_weak_support_full_width` | 2.5 / 5 | \|mean side-edge tilt\| exceeds 2.5° **and** fewer than 5 full-width lines carry the quad (weak support) |
+| `keystone_max_convergence_deg` + `keystone_weak_support_full_width` | 4.0 / 5 | \|left tilt − right tilt\| exceeds 4° on weak support. Many justified lines make a strong convergence a real, strong keystone, which is kept. Corpus: 7 of 7,475 fitted quads exceed 4°; 5 have 3–4 full-width lines, the strongest has 7 |
+
+A refused page passes through unchanged (it is already deskewed; the dewarp handles the rest) with `Status.REVIEW` and `fallback_reason: "implausible keystone: …"`.
+
+**On strong support, shear only flags.** After deskew a camera converges the verticals rather than leaning them together, so a shear is suspect; on weak support it refuses (above). With ≥ 5 full-width lines, though, the shear cases are mostly handheld captures not yet validated by eye, so the quad is **kept** and the page only gets a review reason (`keystone_review: ["shear"]`), and the step's status is REVIEW.
+
+**Review flags (#249).** Both outcomes flag the page: a refusal adds `trap:<check>` for each refusing check, a kept-but-sheared quad adds `trap:shear`, to the page's `review_reasons` (see [imagebuffer.md](imagebuffer.md#review-flags)). The flag never changes the output; the GUI badges the page and `aglaia run` lists it.
+
+`keystone_gate: false` turns the gate off. Whatever the decision, the step meta records it and the measures: `keystone_plausible` (bool), `keystone_refusal` (refusing checks by stable name — `full_width`, `shear`, `convergence`, `side_ratio`, and `text_coverage` from the rule below — empty when kept), `keystone_review` (flag-only checks — `shear` on strong support), `keystone_shear_deg`, `keystone_convergence_deg`, `keystone_tb_ratio`, `keystone_lr_ratio`, plus `n_full_width`. The keys are absent when the gate did not run (gate off, manual quad, or an earlier fallback).
+
+Measured on the Dec 2026 review set: the six good pages (\|shear\| ≤ 1.7°, \|conv\| ≤ 1.2°, ratios 0.92–1.13, ≥ 3 full-width lines) are bit-for-bit unchanged. Refused: a part title (convergence on 4 full-width lines + side ratio), a copyright page (shear 7.8° on 4 full-width lines), a centred contents page, a letter + poem and two index pages (0–2 full-width lines). Flagged but kept: a short handheld crop (shear 3.1° on 5 full-width lines). On the 7,714-page corpus screen about 147 pages (1.9 %) are refused and 37 more flagged for shear.
+
+### Text-coverage rule (`min_text_coverage`, #253)
+
+The estimated quad must hold at least `min_text_coverage` (default 0.7) of the text: each baseline counts the part of its x-extent that lies between the quad's leftmost and rightmost corners. A quad that latched onto one column of a two-column index, or onto a sliver after the edge fit collapsed, leaves half the text beside it; a narrow body column next to short marginalia (dates, line numbers) holds nearly all of it. The test is horizontal only: a running head or a footnote block above or below the quad is not a miss. `0` turns it off; a manual quad is never judged.
+
+It replaces the old `min_column_aspect` test (refuse w/h < 0.5, "column too thin"), which used the column's shape as a proxy for a collapsed fit and so also refused every legitimate narrow column — 123 of the 222 trap fallbacks of the Dec 2026 corpus screen, ~60 consecutive pages of one book. A pipeline that still sets `min_column_aspect` gets the usual unknown-option warning and the key is ignored. The sanity bound `max_aspect_ratio` (w/h within 1/5 … 5) stays.
+
+A refusal goes through the same path as the plausibility gate: the page passes through with `Status.REVIEW`, `text_coverage` is appended to `keystone_refusal` (with `keystone_plausible: false`, even when `keystone_gate` is off), and `fallback_reason` reads `quad misses the text (holds 48% of the line length < 70%)`, after the gate's own `implausible keystone: …` part when both refuse. The measured `text_coverage` is in the step meta whenever an estimated quad reached the check.
+
+Measured on the review set: the narrow-column page D08 is now corrected (cover 1.0; the dewarp's horizontal stretch stays flat — `jx_page` 1.10 → 1.11, thanks to the bounded extrapolation of #252), the index page D06 is still refused (cover 0.48), and G1–G6 and the other D pages are unchanged (cover ≥ 0.95). On the 7,714-page corpus, of the 123 stored "column too thin" fallbacks, 9 are now refused by the plausibility gate anyway, 90 are corrected and 24 are refused by this rule (index columns, quads cut through the text); 9 pages the old rules accepted are newly refused (index halves, copyright pages with a quad through the text).
 
 ### Spine-aware estimation (`spine_aware`, default off)
 
@@ -466,6 +516,9 @@ line bends into a banana shape a single deskew rotation cannot undo.
 PageDewarper fits a 3-D *sheet* model to the detected text baselines and
 re-projects it flat, recovering straight lines. The chain runs deskew first
 (cheap global tilt), then dewarp for the residual curvature.
+The model (camera, sheet, objective, solver, output grid, gates) is written
+down in the private dev notes (`aglaia-dev/private_docs/algorithms.md` §4–5), with its
+known failure modes in §6.
 
 ![PageDewarper: the fitted sheet grid over a curved page, used to flatten the baselines.](figures/dewarp_example.jpg)
 
@@ -521,13 +574,85 @@ pinhole, so these options are forced off on those backends:
   compression at the fold: output x-scale comes solely from ∫√(1+z′²)dx, so an
   under-sloped surface under-allocates arc length exactly there. Both signs of
   each γ are tried (the physical curl direction is not fixed across corpora).
+- **`spine_search: continuous` (#256, default) — γ and s fitted, kept by
+  BIC.** The grid above picked γ by raw objective among seven solves, so any γ
+  that lowered the robust cost by ε won: γ ≠ 0 on 54 % of the corpus, 2,345
+  of 4,146 picks at the smallest grid value, and the decay was fixed at
+  `spine_gamma_scale`·W. Now γ and σ = ln s are two more LM globals
+  (`lm_solver.SpineFree`), solved from the plain cubic's optimum with γ
+  started at ±0.05 (two solves instead of six), and the spine is kept only if
+  it wins by the Bayesian information criterion: its two parameters must buy
+  n·ln(c₀/c₁) > 2·ln n on the n keypoint residuals (data costs; priors
+  excluded). Priors, in BIC units of the page's own cost: `spine_sign_cost`
+  (4) for a γ of 0.05 on the disfavoured side, `spine_s_cost` (1) per unit of
+  ln(s/s₀). A fitted |γ| above `spine_gamma_max` (0.1, the old grid edge) is
+  refused — a sharper / stronger spine grid was prototyped in the review and
+  broke G6 — and so is a decay below 0.04·W. The two solves start from the
+  winning curl seed's start, not from the plain optimum (whose basin the
+  spine term cannot leave): γ alone with s held at s₀, then γ and s together.
+  The stamp keeps the `spine` format (γ, s_x, x₀), so replay and old
+  stamps are unchanged. `spine_search: grid` restores the search above; an
+  empty `spine_gammas` turns both off.
+
+  *Measured (Dec 2026).* A random 250-page sample of the user corpus, stored
+  keystone output, grid → continuous: γ ≠ 0 on 51 % → 14 % of pages, 85 → 19
+  picks at |γ| ≤ 0.02, 19 → 0 at the grid edge 0.1; signs +33/−94 →
+  +11/−25. Geometry harness: synthetic mean unchanged (0.496 mm;
+  curl_strong 0.548 → 0.556, centred 0.666 → 0.653), stamps identical,
+  dewarp p50 ~420 → ~360 ms. Review pages: G2 jx 1.19 → 1.14 (α no longer
+  railed: −0.62 → −0.44, γ −0.10 → none), G6 1.14 → 1.12 (β off the clip:
+  0.50 → 0.18), G3 γ 0.02 → 0.08 with s 0.25·W (jx 1.08, gutter glyph
+  ratio 1.07 → 1.06), G4 margins 0.72° → 0.63°, G1 jx 1.06 → 1.07, D12
+  unchanged.
+
+  *Sign.* With +z pointing away from the camera, γ > 0 deepens the valley at
+  the binding — what a page does — and that is the sign the synthetic pages
+  of the geometry harness (exponential lift off the spine, ground truth known)
+  fit. `spine_sign: 1` favours it. The Dec 2026 review labelled the other sign
+  physical; on its 20-page set the choice changes only D12 (γ > 0 kept with
+  `spine_sign: -1`, margins worse) and nothing on G1–G6.
+- **Curl initialisation (#250) — deterministic multi-start.** The plain cubic
+  is solved from two fixed seeds: flat (curl 0) and *curled toward the spine*
+  (`_CURL_SEEDS`, the corpus medians of the solved (α, β) per binding side);
+  the lowest robust cost wins (a tie keeps flat), and the γ grid then starts
+  from the winning seed — one extra solve per page, not one per γ. Without a
+  resolvable binding side only the flat seed runs. The single-start backends
+  (Powell / MLX / padded JAX) take the curled seed directly. A page's result
+  depends on the page alone: it replaced a worker-local ring of recent
+  same-side fits, whose seed changed with the worker count, the page order and
+  a lone reprocess (#211). Measured on the review's 20-page set plus 84
+  contiguous pages from two books, in-process: 81/84
+  and 17/20 pages give the exact cold-start output, the rest move by < 1 % of
+  the objective (G2 α −0.561 → −0.624, the value of the stored warm run);
+  dewarp time +1 LM solve (in-process p50 359 → 376 ms, ≈ +5 %).
+- **Grid multi-start (#275, `multistart_grid`, default on).** The two seeds
+  leave some pages in a basin whose objective is 15–30× a point the manual
+  sliders reach (D12; a second page of the same book). After them, the sheet
+  is solved with the curl **frozen** at each (α, β) of the candidate
+  gallery's grid (`CurlTuner.CANDIDATE_SLOPES`², {−0.1, 0, 0.1}², pose
+  re-fitted, ≤ 15 LM iterations each — a screen), the cheapest frozen fit is
+  released (one free solve), and it replaces the seeds' fit only if it
+  **halves** the objective and the page it implies stays within 0.5–2× the
+  keystone's rough page on each side with its **aspect** within 1.25× — the
+  output aspect, since the remap height is pinned to the rough page. The
+  factor 2 is what keeps good pages as they are: the objective is flat along
+  the x-scale, so grid starts end at the seeds' cost with another page width
+  (G1: up to 1.9× wider). The spine search then starts from the winning
+  start, as for a seed. Weak pages skip it; a hand-set curl never runs it.
+
+  *Measured (Dec 2026).* D12 objective 1.08e-2 → 3.65e-4 (keypoint
+  straightness rms 0.335 → 0.048 mm), the second stuck page 8.18e-3 →
+  4.63e-4 (0.250 → 0.053 mm), output aspect within 0.3 % / 2 %. G1–G6:
+  bit-identical. Over 400 distinct pages of eight books (every 3rd page of two, every 25th of six), re-solved in-process: only those
+  two change. Solve p50 +~50 ms; geometry harness dewarp p50 340 → ~430 ms (noisy box),
+  synthetic scores and replay stamps identical.
 
 `binding_side: auto` reads the `page_side` meta the PageDetector stamps on
 two-page spreads; single-page scans need it set explicitly or the spine
 features stay off for that page. That meta has to *survive* the intervening
 steps — `TrapezoidalCorrection` returns a fresh `ImageBuffer` and dropped it
 until 2026-08, which silently disabled the spine features **and**
-flat_spline's binding-side flip/penalty **and** the per-side warm-start ring
+flat_spline's binding-side flip/penalty **and** the per-side curl seed
 for every page in the default pipeline. The base class now carries the
 input's declared meta onto a fresh buffer (#139), so no allow-list is needed.
 
@@ -553,7 +678,7 @@ of the same model scores 2.04 px); the γ term itself adds a further ~4% on the
 mean and ~11% on the worst page, for ~3× the fit time (the grid is 6 extra LM
 fits). The twist family never wins on any page.
 
-### Slope-based x decompression (`slope_emphasis`, default 0)
+### Slope-based x decompression (`slope_emphasis`, default 1)
 
 The arc-length grid corrects the **surface-length** term: paper is
 inextensible, so sampling uniformly in x stretches text by √(1+z′²) where the
@@ -592,9 +717,212 @@ the harness can say is that it does not regress: k = 1 over the corpus scores
 above puts the effect under 1% — so a null result there is what the mechanism
 predicts, not evidence either way.
 
+**Is it a stand-in for a short focal? (#255, measured Dec 2026.)** The
+review's hypothesis was that the gutter compression this corrects is a symptom
+of `focal_length: 1.3` being ≈ 2.7× shorter than the camera's. It is not, in
+the post-keystone frame the dewarp sees: with f = 3.7 the gutter glyphs of the
+review page G4 stay as narrow (median glyph width gutter / middle third 0.88 at
+f = 1.3, 0.89 at 3.7, 0.83 at 3.7 with k = 0), and every good page loses
+horizontal uniformity. What the geometry harness (`scripts/geometry_harness.py`,
+ground truth in mm) does show is that k = 1 costs accuracy on synthetic curl:
+mean 0.496 → 0.484 mm at k = 0 (curl_default 0.400 → 0.349, curl_strong 0.548 →
+0.480), with the good pages' glyph ratios unchanged. It also explains the small
+loss bounded extrapolation (#252) showed: the tangent continuation keeps the
+steep gutter slope past the last line, and k = 1 widens it — at k = 0 the
+bounded remap beats the unbounded one (0.484 against 0.488 mm). The default
+stays 1 until the maintainer re-judges it on real captures; the measurements
+favour retiring it.
+
 Set `slope_emphasis: 0` to recover the exact pre-#70 arc-length geometry.
 Projects stamped before this option carry no key and replay at 0 regardless of
 the current default — they render exactly as they were fitted.
+
+### Sparse pages: priors scaled to the evidence (#248)
+
+`min_spans` (3) lets a handful of short lines fit an 8-plus-DOF camera and
+sheet, and nothing in the objective scales with how much text there is: the γ
+grid and `slope_emphasis` add freedom regardless, `cubic_cost` is 0, and only
+pitch is regularised (`shear_cost`) — **yaw and roll are free**. On a short
+index page or a title page the fit runs away: glyphs magnified ~2×, a column
+squeezed to ~60 %, a title arched, all at a remap the OOB gate passes. Yaw, not
+curl alone, drives it: a prototype with curl priors only still squeezed D10.
+
+A page is **weak** when it has fewer than `weak_min_spans` (10) spans, or when
+its mean span width is below `weak_min_cover` (0.45) of the keypoint x-range
+(two short index columns, a centred title block). A weak page gets:
+
+- no γ grid (one solve instead of seven), and `slope_emphasis` 0 for its remap
+  (stamped as such, so replay rebuilds the same grid);
+- `cubic_cost` = `weak_cubic_cost` (2e-3);
+- an L2 prior `weak_pose_cost` (40) on yaw² + roll² — the weight `shear_cost`
+  already puts on pitch;
+- below `flat_below_spans` (6) spans, the curl frozen at 0: pose and page dims
+  are fitted around a flat sheet.
+
+Above `flat_below_spans`, a weak page still runs the deterministic multi-start
+(one plain solve per curl seed, each under these priors) but never the γ grid.
+
+A hand-set curl (`manual_overrides.curl`) is never weak. Set
+`weak_min_spans: 0` and `weak_min_cover: 0` to turn the rule off.
+
+**Backends.** The weak flag and the slope-emphasis switch apply on every
+backend; the priors and the flat fit live in the LM objective, so they apply
+only when the backend is `lm` — which is what `auto` resolves to. On `mlx`,
+`jax` and `powell` a weak page is flagged but fitted as before.
+
+Measured on the review's page set (production trap → dewarp, rule off → on),
+p98/p2 ratio of the remap's local horizontal scale (≈ 1.0–1.3 on a healthy
+page): D09 2.65 → 1.20, D10 1.43 → 1.00, D11 1.63 → 1.00, D01 1.62 → 1.15,
+D02 1.88 → 1.04. G1–G6 are not weak (15–44 spans) and fit bit-for-bit as
+before.
+
+Every fitted page records its evidence in the meta, for review flags:
+`dewarp_n_spans`, `dewarp_weak`, and `dewarp_cost` — the final robust
+reprojection cost per keypoint, priors excluded (evaluated with the LM
+objective whatever the backend). `dewarp_spine_axis` (`{s_x, x0}`, or `None`
+when the binding side is unresolved) says where a spine term would sit, so the
+debug view can preview a hand-set γ on a page whose fit chose the plain cubic
+(#271).
+
+### Manual curl
+
+`manual_overrides.curl = {alpha, beta, gamma}` freezes the sheet and re-fits
+only the pose, principal point and page size around it (`_solve_lm`, LM backend
+only). γ is placed with `_spine_axis`, so it needs a binding side: the
+`binding_side` option, the layout's `page_side`, or the per-page
+`manual_overrides.binding_side` (#272). Without one γ is ignored.
+
+**The spine handle (#278).** The curl may also carry `x0` and `s`, the fold's
+position and decay length in units of the model page width (`model_dims[0]`:
+`x0` 0 = left edge, 1 = right edge; `s` 0.15 = the default
+`spine_gamma_scale`). `_spine_axis` places a hand-set γ there instead of at
+the binding edge with the default width. A placed `x0` needs no binding side;
+`s` alone moves only the width of the binding's spine. They are clamped to
+`x0` ∈ [−0.25, 1.25] (a crop that cut the gutter off puts the fold outside
+it) and `s` ∈ [0.02, 1.0]. The stamp's `spine` already carries `{gamma, s_x,
+x0}` in model units, so replay needs nothing new; a curl without the keys
+fits and stamps exactly as before.
+`processors/curl_tuner.py` is the same solve for the debug view's live preview
+(#273). `CurlTuner` builds the problem once and answers each curl with the
+step's own code: `_set_manual_curl` (the priors, cubic and margin anchors a
+rerun with that curl poses), `_solve_lm`, `_page_geometry` (page dims, zoom,
+sampling grid) and `_replay_stamp`, then a low-resolution remap. A test holds
+its `replay_params` equal to a real run's.
+
+### Traced evidence (#279)
+
+Which text lines the fit uses is automatic, and the fit has no vertical
+evidence at all. On a sparse or busy page the user can add a line: `manual_overrides.lines` is a list of `{kind, pts, frame_wh}`,
+`pts` a polyline in the step's **input** pixels, `frame_wh` the frame it was
+drawn on (a line drawn on a frame of another size is dropped and named in
+`manual_dropped`, like any spatial override). A `kind: "text"` line is
+resampled along its length every `SPAN_PX_PER_STEP` analysis pixels, as the
+detected spans are, and joins the fit as one more span after them (the
+detected spans keep their indices, which the margin anchors refer to). Its
+keypoint residuals are weighted `trace_weight` (8) on the LM backend: the
+user looked, so a traced line counts for more than a detected one. Traced
+lines count toward the `min_spans` guard. Honoured lines are stamped
+`manual: lines`; they change only the fit, so replay is the stamp as ever,
+and a page without them fits exactly as before.
+
+It works with the automatic fit and with a hand-set curl (the pose is then
+re-fitted with the traced line in the evidence; the live tuner is rebuilt on
+it). Measured on D12, the page whose automatic fit sits in a basin 20× too
+costly: one five-click trace along the bent second footnote moves the fit to
+the good basin — keypoint row deviation 0.335 → 0.061 mm, bottom third
+0.531 → 0.070 mm, the traced footnote 0.66 → 0.06 mm — the result the best
+slider point gives, without the slider search. A trace along a short line
+the detector missed, in a region the fit already explains, changes nothing
+measurable, as it should.
+
+A `kind: "vertical"` line (#280) is a straight vertical edge of the page — a
+text margin, a column rule, the paper's edge — and becomes a margin of the
+justified-margin term below, whatever `margin_weight` says
+(`_edge_anchors`). Each detected text line is extended along the straight
+line through its two ends to where it meets the edge; that point is an
+anchor of the edge's margin, weighted `trace_edge_weight` (64). A line is
+anchored when the meeting point lies within the traced length, its nearer
+end within 0.2 of the page width (the edge of THIS column, not the next one),
+and the edge does not cut the line; an edge needs two anchored lines. Unlike
+the detected margins, which steer only the automatic fit, a traced edge
+steers every fit, a hand-set curl's included; and as with them, a page with
+anchors has its pitch prior lowered to `margin_shear_cost`, so pitch and
+shear become reachable — nothing else the user sets reaches them. Detected
+and traced margins are fitted together (one unknown page-x each, a weight
+per anchor).
+
+Measured on D06 (a two-column index page whose right column leans): one
+three-click trace of that column's left margin turns its slope on the output
+from −1.12° to −0.08° (headword residual about the fitted margin 7.6 →
+1.8 px); the left column moves from −0.18° to +0.39°. Tracing the left
+margin too gives −0.04° and −0.28°.
+
+### Justified-margin constraints (#254, `margin_weight`, default off)
+
+Every keypoint of the LM fit has a free page-x, so the objective only says
+"each text line is an iso-y curve": the horizontal foreshortening (yaw, pitch,
+the x-scale along the page) is weakly observable, and pitch is pinned by
+`shear_cost`. A justified margin adds the missing evidence: the line ends on
+it lie on one vertical line of the page — a ruling of the sheet, straight in
+the image.
+
+*Detection* (`_margin_members`). Each line's two ends are read on its fitted
+baseline at the ink extent (`_sample_spans_xband(ends=…)`; the outermost step
+sample sits up to half a step inside). Per side, ends are grouped by x (a gap
+over 2·tol starts a group: two columns, or a hanging indent, give two) and
+refined to those within `margin_tol_char` × char height of a straight line. A
+group is a margin with ≥ `margin_min_lines` lines and ≥ `margin_min_frac` of
+the page's lines, spread over ≥ 25 % of the text height. The justified-support
+test of the keystone gate (#247) then applies: a margin is kept only if ≥
+`margin_min_full` of its lines also end on a margin of the other side. Centred
+or ragged ends never form one, and a ragged-right block contributes nothing.
+
+*Solve* (`lm_solver.MarginAnchors`). Each margin gets one global unknown, its
+page-x, placed after the camera block; each member line end is a robust
+residual between the projection of (x_m, y_i, z(x_m)) and the observed end,
+weighted by `margin_weight`. It touches the globals and one span height only,
+so the arrowhead/Schur structure is unchanged. The margins' page-x are taken
+out of the parameter vector after the solve: the stamp, page dims, remap and
+replay see the usual layout, and old stamps replay bit-identically. Margins
+make pitch observable, so on a page that has them `shear_cost` is replaced by
+`margin_shear_cost` (4).
+
+*Measured (Dec 2026).* Geometry harness, synthetic mean RMS 0.496 → 0.402 mm
+with `margin_weight: 64` (curl_pitch12 1.71 → 0.59, curl_default 0.40 → 0.35,
+bow_cylinder 0.25 → 0.18; corner_lift, non-cylindrical, 0.40 → 0.45; centred
+and ragged unchanged). With pitch fully free (`margin_shear_cost: 0`) 0.390,
+but worse margins on real pages. On the review's real pages, run on their
+stored keystone output, the result is mixed: margin verticality better on G1
+(0.53° → 0.42°) and G6, worse on D12 (0.65° → 0.73°); x-scale uniformity a
+little worse on G1/G6 (jx 1.06 → 1.09, 1.14 → 1.19); G2–G4 have no qualifying
+margin; D07's two-column index gets none either. Hence off by default. The
+review's large gain belongs to the camera-frame fit (#257): after the keystone
+homography the camera the dewarp models is not the real one.
+
+### Review flags (`review_*`, #249)
+
+Only the OOB gate fails a fit, so a sparse-page runaway that stays in bounds
+used to be reported SUCCESS. The step now sets its status to **REVIEW** and
+adds a `dewarp:<check>` reason to the page's `review_reasons` (see
+[imagebuffer.md](imagebuffer.md#review-flags)) when, after a successful fit:
+
+| option | default | reason | fires when |
+|---|---|---|---|
+| `review_curl_rail` | 0.45 | `curl_railed` | \|α\| or \|β\| ≥ 0.45 (the clip is 0.5) on a weak page |
+| `review_weak_stretch` | 1.4 | `stretch_weak` | `dewarp_jx` > 1.4 on a weak page |
+| `review_max_stretch` | 2.5 | `stretch_extreme` | `dewarp_jx` > 2.5 on any page |
+
+`dewarp_jx` (stamped on every fitted page) is the p98 / p2 ratio of the
+remap's local horizontal scale — source px per output px along a row — over
+the central 90 % of the output grid: ≈ 1.0–1.15 for a uniform
+rectification, > 1.4 for a local bulge or a squeezed column. It is noisy off
+weak pages (gutter decompression and the extrapolated margins inflate it),
+hence the high threshold there. The review's `|γ| ≥ 0.099 × weak` signal is
+not implemented: since the weak-page rule a weak page gets no γ grid, so it
+cannot fire. A hand-set curl is never flagged, and `review_flags: false` turns
+the checks off. The output is unchanged either way. The thresholds come from
+the Dec 2026 review (20 pages + a 7,714-page meta screen): starting values, to
+re-measure with `scripts/geometry_harness.py`.
 
 ### Failure ladder
 
@@ -605,9 +933,9 @@ down, cheapest rung first:
 
 | rung | what | cost | why it can fail |
 |---|---|---|---|
-| 1 | LM fit, γ grid searched | ~660 ms | the γ grid can select a wild surface |
+| 1 | LM fit, spine term fitted (or γ grid searched) | ~550 ms | the spine term can select a wild surface |
 | 2 | diverged `page_dims` → rough dims, let the gate judge | free | — |
-| 3 | re-fit with the γ grid off (plain cubic) | ~125 ms | the curl itself can run away |
+| 3 | re-fit with the spine term off (plain cubic) | ~125 ms | the curl itself can run away |
 | 4 | re-fit with the **curl frozen at 0** — pose and page dims around a flat sheet | ~6 ms | cannot: a zero-curl surface has no runaway remap |
 | 5 | grayscale passthrough, `Status.ERROR` | — | — |
 
@@ -615,10 +943,7 @@ Rung 4 gives a page that is perspective- and pose-corrected but **not**
 curl-corrected — worse than a good fit, much better than a grey one. It is
 also the only rung that answers the *other* documented failure: LM parking a
 shape DOF on the ±0.5 curl clamp at a competitive objective but a wild remap.
-It is dormant on healthy pages (0 firings across the 12-page corpus) and its
-result is deliberately **not** recorded in the warm-start ring — a curl of 0 by
-construction is not a measurement, and seeding the next page with it would
-propagate one page's failure.
+It is dormant on healthy pages (0 firings across the 12-page corpus).
 
 **LM with the plain 8-param camera is not uniformly better than Powell**,
 even though it reaches an equal-or-better objective.
@@ -640,6 +965,22 @@ One model: the **cylindrical** sheet `z(x) = (α+β)x³ − (2α+β)x² + αx` �
 generalised cylinder, every horizontal slice sharing one height profile — plus
 the optional spine-curl term above.
 
+**Shape options (#259, LM only).** `cubic_normalised` (default off) fits the
+cubic on u = x / W instead, z = W·[(α+β)u³ − (2α+β)u² + αu] with W the model
+page width (≈ 1.2): its roots and its edge slopes α, β sit at the page edges,
+where the raw cubic put its second root at x = 1, inside the page. Synthetic
+harness 0.496 → 0.490 mm (curl_default 0.400 → 0.345, curl_strong 0.556 →
+0.519, bow 0.250 → 0.260); review pages mixed — G4 margins 0.63° → 0.55°, G6
+jx 1.12 → 1.10, but G2 jx 1.14 → 1.19 (a spine term of the other sign gets
+accepted) and G3 1.13 → 1.17 with the spine term off. Opt-in until the pages
+agree. `soft_clip` (default on) passes α, β through 0.5·tanh(·/0.5) instead of
+a hard ±0.5 clip, whose zero gradient froze a fit that touched the bound (G2's
+α sat at −0.62 before #256); harness and G1–G6 unchanged. Both are stamped
+(`cubic_w`, `soft_clip`) and read by replay and the debug overlay; stamps
+without them replay the raw cubic under the hard clip bit-identically. A
+manual curl is re-fitted on the raw cubic unless it carries `cubic_w` (the
+debug viewer copies it from the stamp it was edited on).
+
 The twist/spline family (`sine_twist`, `bspline_twist`, `flat_spline`:
 Fourier-sine and clamped cubic B-spline profiles modulated by a linear-in-y
 twist gain) was **retired in 2026-08**. They were strictly more expressive on
@@ -659,9 +1000,10 @@ Pipeline:
 1. Pad input by `dewarp_margin` mm with white border.
 2. Downscale to `processing_dpi` (default 150) for span analysis; the remap reads full-res pixels.
 3. Build a text mask (mm-sized MORPH_CLOSE, char-scale adaptive); assemble spans; fall back to line-mask morphology if <3 text spans.
-4. Sample span curves via robust span-level fits (`fit_span_baseline`: IRLS Tukey cubic over each text line's ink profile — descenders/dashes rejected by the loss, keypoints reach line ends). `baseline_source` selects what feeds the model: `bottom` (baselines), `top` (x-height toplines), `average` (midlines), or `both` (default — baseline + topline as separate spans, doubling vertical constraints). Toplines are validated to sit 0.3–2.5 x-heights above the baseline.
+4. Sample span curves via robust span-level fits (`fit_span_baseline`: IRLS Tukey cubic over each text line's ink profile — descenders/dashes rejected by the loss, keypoints reach line ends). `baseline_source` selects what feeds the model: `bottom` (baselines), `top` (x-height toplines), `average` (midlines), or `both` (baseline + topline as separate spans, doubling vertical constraints); the default is `bottom`. Toplines are validated to sit 0.3–2.5 x-heights above the baseline.
 5. Optimize the sheet + per-span/per-point coords. With `use_huber` (default on) the reprojection loss is pseudo-Huber (`huber_delta`, normalized units) on the LM (via IRLS — the Gauss-Newton weight `1/√(1+r²/δ²)` recomputed each Jacobian pass) and MLX/padded-JAX backends — stray spans (footers, captions) can't drag the sheet. `cubic_cost` regularizes the shape params against phantom curl on flat input (α/β L2 for cylindrical; bending energy for the twist models: Σ(k²c_k)² for sine_twist, second differences of the control polygon for bspline_twist — γ unpenalised). The whole geometry path (solvePnP init, optimise, page dims, remap) runs under the configured `focal_length`.
-6. Remap with an **arc-length-uniform x grid** (`sheet_models.arclength_x`, mid-row profile): output width sized from the sheet's arc length, so text near the steep gutter side keeps its true width instead of stretching by √(1+z′²). Output **height** is sized from the page height measured in the image (`rough_dims`, stamped as `model_dims`), not from the fitted `page_dims`: the remap runs at `zoom = rough_h / page_h` (clamped to 0.5–2). The fit trades camera depth against page size, so `page_dims` drifts page to page while the image scale does not — with `zoom = 1.0` two facing pages of one book came out 11 % smaller and 9 % larger than their input, both still stamped at the input DPI (#202). Stamps before #202 carry `zoom: 1.0` and replay at that scale. One function builds that grid — `PageDewarper._sample_grid`, shared by the live remap, by replay (`_replay_sample_map`) and by the debug overlay (`storage/debug_renderers.dewarp_grid_lattice`), so all three describe the same surface. Replay params carry `page_dims` / `focal_length` / `zoom` / `decimate` / `pad_px` / `src_shape` / `slope_emphasis`, plus `camera_np` (8, or 10 when pvec[8:10] is the fitted principal point) and `spine` (the winning `SpineCurl`, or null). Those last two are load-bearing: the sampling grid derives from them, so a consumer that ignores either draws — or remaps — a different sheet. Pre-#60 stamps carry neither and default to the 8-param pinhole with no spine term, exactly the surface they were fitted on.
+6. Remap with an **arc-length-uniform x grid** (`sheet_models.arclength_x`, mid-row profile): output width sized from the sheet's arc length, so text near the steep gutter side keeps its true width instead of stretching by √(1+z′²). Output **height** is sized from the page height measured in the image (`rough_dims`, stamped as `model_dims`), not from the fitted `page_dims`: the remap runs at `zoom = rough_h / page_h` (clamped to 0.5–2). The fit trades camera depth against page size, so `page_dims` drifts page to page while the image scale does not — with `zoom = 1.0` two facing pages of one book came out 11 % smaller and 9 % larger than their input, both still stamped at the input DPI (#202). Stamps before #202 carry `zoom: 1.0` and replay at that scale. One function builds that grid — `PageDewarper._sample_grid`, shared by the live remap, by replay (`_replay_sample_map`) and by the debug overlay (`storage/debug_renderers.dewarp_grid_lattice`), so all three describe the same surface. Replay params carry `page_dims` / `focal_length` / `zoom` / `decimate` / `pad_px` / `src_shape` / `slope_emphasis` / `x_support` / `cubic_w` / `soft_clip`, plus `camera_np` (8, or 10 when pvec[8:10] is the fitted principal point) and `spine` (the winning `SpineCurl`, or null). Those last two are load-bearing: the sampling grid derives from them, so a consumer that ignores either draws — or remaps — a different sheet. Pre-#60 stamps carry neither and default to the 8-param pinhole with no spine term, exactly the surface they were fitted on.
+   **Bounded extrapolation (#252, `bound_extrapolation`, default on).** The sheet is fitted on the span keypoints only, but the remap samples it over the whole crop. Outside the spans' page-x range the cubic (and the spine term) used to extrapolate freely: a side column of short lines — dates, marginalia, which `min_span_width_ratio` drops — came out shifted and squeezed (D08 of the Dec 2026 review, once its keystone is corrected: x-scale non-uniformity jx 1.69 → 1.11 with the bound). The remap now uses the fitted profile only over `x_support` = the spans' fitted x-range ± `support_margin` (fraction of the page width, default 0) and continues it along its **tangent** beyond (`sheet_models.cylindrical_z`: C0 + C1 at the boundary, so no seam; a plane outside; the arc-length grid holds the slope constant there). The fit itself is untouched — its keypoints all lie inside the support — and so is the remap inside it, up to the arc-length offset of the side region. `get_page_dims_model` fits the crop corner on the same bounded surface. In y there is nothing to bound: the sheet is a cylinder ruled along y, so below the last line it is already a plane. `x_support` is stamped into the replay params; replay and the debug overlay rebuild the same surface, and stamps without the key (pre-#252, or the option off) replay the unbounded cubic **bit-identically**. Side effect: a fit whose unbounded remap tripped `max_oob` only in the blank extrapolated margin is now kept instead of walking the failure ladder (G6 keeps its γ = −0.1 spine fit; output as straight).
 7. **Output size** comes from `page_dims`, which lives in `norm2pix` units — scale `0.5 · max(h, w)` of the *padded* input. So the output height is measured against the longer reference side, never against `ref_h`: upstream page-dewarp used `img.shape[0]` there, which is the same number only on a portrait crop. On a landscape one (a chapter opening, a part-title, any short page whose text block is wider than tall) that scaled the whole remap by `ref_h / ref_w` while the node stayed stamped 300 dpi — a 1289×533 page landed at 520×224. Portrait crops are unaffected, so already-stamped projects replay to the size they have today.
 8. Sanity check: if remap goes out of bounds by more than `max_oob` px, abandon dewarp and return grayscale of padded input (`Status.ERROR`). Span-count guard (`min_spans`) passes through with `Status.WARNING` instead of running an under-constrained fit. **`manual_overrides.force` (M9) runs past both.** They are right by default and sometimes wrong — a sparse page whose few spans are perfectly good, a wide fit the gate reads as runaway. Forcing is per page, never a default, and stamped (`manual: force`, plus `oob_forced` when the gate was the thing overridden) so a bad page stays explainable.
 
@@ -672,8 +1014,26 @@ options:
   spine_weight_boost: 4.0       # LM: residual weight at the binding (1 = off)
   spine_weight_zone: 0.25       # LM: width of the up-weighted spine zone
   spine_gammas: 0.02, 0.05, 0.10  # LM: spine-curl γ grid ("" = off)
+  spine_search: continuous      # LM: γ, s fitted + BIC (#256) | grid
+  spine_sign: 1.0               #   favoured sign of γ (0 = no prior)
+  spine_sign_cost: 4.0          #   BIC units for |γ| = 0.05 of the other sign
+  spine_s_cost: 1.0             #   BIC units per unit of ln(s/s0)
+  spine_gamma_max: 0.1          #   refuse a larger fitted |γ|
   spine_gamma_scale: 0.15       # LM: spine-curl decay length, fraction of page width
   binding_side: auto            # LM spine features: auto | left | right
+  multistart_grid: true         # LM: frozen-curl grid starts, kept if 2× better (#275)
+  bound_extrapolation: true     # tangent continuation outside the lines' x-range (#252)
+  margin_weight: 0.0            # LM: justified-margin constraints (#254); 64 = measured
+  margin_tol_char: 0.6          #   line end within this × char height of the margin
+  margin_min_lines: 8           #   lines per margin (and ≥ margin_min_frac of the page's)
+  margin_min_full: 5            #   of them also on a margin of the other side
+  margin_min_frac: 0.3
+  margin_shear_cost: 4.0        #   pitch prior on a page with margins
+  trace_weight: 8.0             # LM: weight of a hand-traced text line (#279)
+  trace_edge_weight: 64.0       # LM: anchor weight of a hand-traced edge (#280)
+  cubic_normalised: false       # LM: cubic on x / page width (#259)
+  soft_clip: true               # LM: tanh bound on α, β instead of a hard clip
+  support_margin: 0.0           # widen that range, fraction of page width
   baseline_source: both         # bottom | top | average | both
   use_huber: true               # robust pseudo-Huber reprojection loss
   huber_delta: 0.005            # pseudo-Huber scale (when use_huber)
@@ -683,9 +1043,15 @@ options:
   remap_decimate: 4
   shear_cost: 40.0
   cubic_cost: 0.0               # shape regularizer (α/β or spline bending); 0 = off
-  focal_length: 1.3             # Overridden by camera calibration if loaded
+  focal_length: 1.3             # crop-normalised focal (docs/calibration.md)
+  focal_from_calibration: false # LM: calibrated focal in crop units instead (#255)
   processing_dpi: 150.0         # Span analysis downscale
   min_spans: 3
+  weak_min_spans: 10            # fewer spans → weak page (priors below)
+  weak_min_cover: 0.45          # mean span width / x-range below → weak page
+  weak_cubic_cost: 0.002        # LM: curl prior on a weak page
+  weak_pose_cost: 40.0          # LM: yaw²+roll² prior on a weak page
+  flat_below_spans: 6           # LM: fewer spans → flat sheet (curl frozen)
   min_span_width_ratio: 0.5     # drop partial-width spans (footers, page numbers)
   kernel_char_mult: 2.0
   thickness_char_mult: 3.0
@@ -700,6 +1066,78 @@ When `debug: true` or `--debug`, writes intermediate visualizations to `<workspa
 - `<stem>_2_optimized.jpg` — initial vs. optimized keypoint projection.
 
 JAX cache lives at `./.jax_cache/` (auto-created). Persisting compilation across runs saves ~5s startup.
+
+## PageRectifier (`aglaia/processors/PageRectifier.py`, experimental, #257)
+
+One step in place of TrapezoidalCorrection → PageDewarper: the keystone and
+the curl are fitted together, as **one pinhole camera looking at one curled
+sheet**. Shipped in the opt-in pipeline `book_curved_joint`; the default
+pipeline does not use it.
+
+*Why.* Everything upstream of it (DPI resample, deskew rotation, page crop) is
+a similarity, so the deskewed page crop is still a true pinhole image: square
+pixels, a known optical axis, a focal that scales with the DPI. The pair
+breaks that: the keystone homography H turns the camera into a 5-DOF one
+(f_x ≠ f_y, skew) the dewarp cannot represent, and the dewarp then has to
+hold pitch by `shear_cost`. Fitted before H, the camera is a real one.
+
+*Model.* PageDewarper's LM objective (cubic sheet, free spine term, margin
+anchors) with three changes:
+
+- the **principal point is held** at the optical axis PageDetector stamps as
+  `principal_point` (carried by every COORDINATE step since); without it, the
+  crop centre. It is the 10-parameter camera with columns 8–9 pinned
+  (`lm_solver.Objective(fixed_pp=True)`);
+- the **focal is free** (`lm_solver.FocalFree`: one extra global, ln f, under
+  an L2 prior). The prior: the calibration through `crop_focal` when there is
+  one (`focal_prior_sd_calibrated`, 0.05), else a camera at
+  `camera_distance_mm` (300) from the page, f_px = D · dpi / 25.4
+  (`focal_prior_sd`, 0.3 in ln f);
+- **justified margins are required** (`margin_weight` 64, `margin_shear_cost`
+  0: pitch free). Margins are what make pitch and the focal observable.
+
+It runs in two stages: the plain cubic + margins with the focal free, from
+both curl seeds; then PageDewarper's own solve (spine term, BIC, failure
+ladder) at that focal, from that pose.
+
+*Fallback: the pair.* The page goes to TrapezoidalCorrection → PageDewarper,
+with the options of `fallback_pipeline`'s `pages_trap` / `pages_dewarp` steps
+(default `book_curved_x2`), when:
+
+| `rectify_fallback` | when | flagged |
+|---|---|---|
+| `no_margins` | no justified margin (centred, ragged, sparse text) | no |
+| `weak` | a sparse page (#248) | no |
+| `manual_quad` | the page carries a manual quad | no |
+| `joint_failed` / `joint_review` | the joint dewarp failed, or raised its own review reason | yes |
+| `focal` | fitted f outside [1/`focal_max_ratio`, `focal_max_ratio`] × prior (1.6) | yes |
+| `margins` | margin line ends off the fitted vertical page lines by more than `margin_max_rms_char` (0.5) char heights, RMS | yes |
+| `pose` | page tilt from the optical axis over `max_tilt_deg` (25°) | yes |
+
+"Flagged" = `review_reasons` gets `rectify:<reason>` and the status is
+REVIEW (#249): the joint model was tried and judged implausible.
+
+*Replay.* A joint page stamps `replay_kind: dewarp` with a PageDewarper stamp
+(the 10-parameter camera, its fitted focal): it replays exactly as a dewarp.
+A pair page stamps `replay_kind: rectify`, `replay_params: {mode: pair, trap,
+dewarp, mid_wh}`, and `replay_transform` returns the composite backward map
+(dewarp map, then H⁻¹) — the fold the engine would make of the two steps, so
+replay still resamples once. The page's coordinate meta (roi, erase, …) is
+carried through that same composite. Meta: `rectify_mode` (`joint` | `pair`),
+`rectify_focal`, `rectify_fallback`. Manual edits are PageDewarper's (curl,
+force, binding side); a manual curl skips stage 1.
+
+*Measured (Dec 2026, `scripts/geometry_harness.py`).* Synthetic scenes, mean
+RMS after best similarity 0.496 → 0.158 mm, worst 4.92 → 2.27 mm; every
+justified scene goes joint (curl_pitch12 1.71 → 0.03, curl_default 0.40 →
+0.04); centred and ragged fall back and are unchanged; curl_strong is worse
+at its max (1.59 → 2.27 mm). Geometry p50 404 ms vs 524 ms for the pair.
+Fixture corpus (12 real pages): mixed — margin verticality worst 1.52° →
+0.71°, median baseline curvature 0.97 → 1.02 px, x-scale worst 1.24 → 1.39;
+one page falls back on `pose`. Hence opt-in. Its limits: an old project
+without `principal_point` mostly falls back (a wrong axis makes the joint
+fit implausible); a page that tries the joint fit and falls back costs both
+solves; the pipeline preview panel does not draw a `rectify` stamp.
 
 ## MarginSetter (`aglaia/processors/MarginSetter.py`)
 

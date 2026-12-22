@@ -5,11 +5,10 @@
 # Source-available under the PolyForm Shield License 1.0.0; any use except
 # building a competing product. See LICENSE or https://polyformproject.org/licenses/shield/1.0.0/
 
-"""Trap auto-discard self-checks. Reject a degenerate keystone (thin column
-quad / a correction that would slant the text) → passthrough, instead of
-emitting a visibly-skewed page. Validated on morales-slim: scan 288_A's quad
-collapses to aspect 0.23 (the obvious slant case) and is now discarded; the
-good pages (aspect ~0.65-0.89) are kept."""
+"""Trap auto-discard self-checks. Reject a degenerate keystone (a quad that
+misses most of the text / a correction that would slant the text) →
+passthrough, instead of emitting a visibly-skewed page. The text-coverage
+rule itself is tested in test_trap_text_coverage.py."""
 
 from __future__ import annotations
 
@@ -52,5 +51,5 @@ def test_empty_is_zero():
 
 def test_autodiscard_options_default_on():
     opt = TrapezoidalOption()
-    assert opt.min_column_aspect > 0      # thin-quad guard active
+    assert opt.min_text_coverage > 0      # quad-misses-the-text guard active
     assert opt.max_added_tilt_deg > 0     # slant guard active

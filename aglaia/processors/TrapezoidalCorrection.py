@@ -9,7 +9,7 @@
 TrapezoidalCorrection — keystone (pure perspective) correction by
 text-line vanishing-point estimation.
 
-See `docs/algorithms.md` for the column-quad / keystone design.
+See `aglaia-dev/private_docs/algorithms.md` for the column-quad / keystone design.
 
 Phase 1+2 scope (this file):
 - `line_source = "smear"` only (extract bboxes from BW via horizontal
@@ -29,7 +29,7 @@ import numpy as np
 
 from aglaia.ImageBuffer import ImageBuffer, ImageType
 from aglaia.processors import text_metrics as _tm
-from aglaia.Status import Status
+from aglaia.Status import Status, flag_for_review
 from aglaia.meta_schema import MetaKind
 from aglaia.processors.abstraction import AbstractImageProcessor, AbstractProcessorOption, ReplayTrait
 from aglaia.processors.geometry import (
@@ -128,17 +128,66 @@ class TrapezoidalOption(AbstractProcessorOption):
     # Reject Zhang-He's recovered aspect if it drifts more than this
     # fraction from the bbox aspect — guard against degenerate solves.
     zhang_he_max_drift: float = 0.15
+    # Principal point of the Zhang–He solve (#259): `crop` = the crop's
+    # centre (the historical assumption, wrong by ~half a page width on a
+    # page cut from a spread); `frame` = the `principal_point` meta
+    # PageDetector carries (crop centre when absent, e.g. stored inputs).
+    # Measured on 1,040 corpus pages: no gain — the quads are near-fronto-
+    # parallel (median skew 0.022), so ZH is ill-conditioned either way and
+    # its aspect spread per book is 0.053 (crop) vs 0.056 (frame) against
+    # 0.040 for the bbox aspect; accepted on 25 vs 21 pages. Kept opt-in.
+    zhang_he_principal_point: str = "crop"
     # Self-check auto-discard: a correct keystone leaves the body baselines
     # at least as horizontal as they were; a degenerate quad (the VP/edge fit
     # went astray) rotates them → a visible slant. Reject the correction when
     # it would ADD more than this many degrees of median tilt to the
     # full-width baselines vs the source. 0 disables the gate.
     max_added_tilt_deg: float = 1.5
-    # Reject an implausibly THIN column quad (w/h below this) — a real body
-    # column on these scans sits ~0.6-0.9; a thinner one means the column-edge
-    # fit collapsed (the worst, most obvious slant case). Tighter than the
-    # max_aspect_ratio floor (1/5 = 0.2). 0 disables.
-    min_column_aspect: float = 0.5
+    # Text-coverage rule (#253): the estimated quad must span at least this
+    # fraction of the total baseline length (each baseline counted by the part
+    # of its x-extent inside the quad's x-range). A quad that latched onto one
+    # column of a two-column index, or onto a sliver after the edge fit
+    # collapsed, leaves most of the text outside; a narrow body column next to
+    # short marginalia (dates, line numbers) holds nearly all of it. It
+    # replaces the old aspect < 0.5 "column too thin" test, which refused
+    # legitimate narrow columns (55 % of the trap fallbacks of the Dec 2026
+    # corpus screen, ~60 consecutive pages of one book). Horizontal only: a
+    # running head or footnote block above/below the quad is not a miss.
+    # Estimated quad only; 0 disables. Refuses as `text_coverage`.
+    min_text_coverage: float = 0.7
+    # Keystone plausibility gate (#247). The quad's side edges are where the
+    # text lines END, and nothing upstream checks that those ends are aligned:
+    # on a centred or ragged layout (title, part-title, copyright pages,
+    # poems, contents) the fit finds a phantom keystone or a shear and the
+    # page comes out squeezed or leaning. The checks above are blind to it —
+    # a centred block's baselines stay level, so `max_added_tilt_deg` sees
+    # nothing. The gate REFUSES the fitted quad (the page passes through
+    # unchanged — it is deskewed, the dewarp handles the rest — with
+    # Status.REVIEW) when:
+    #   - fewer than keystone_min_full_width lines touch both side edges;
+    #   - a top/bottom or left/right side-length ratio leaves
+    #     [keystone_min_side_ratio, keystone_max_side_ratio];
+    #   - |convergence| (left tilt − right tilt) > keystone_max_convergence_deg,
+    #     or |shear| (mean tilt of the two side edges) > keystone_max_shear_deg,
+    #     AND the justified support is weak (fewer than
+    #     keystone_weak_support_full_width full-width lines). Many justified
+    #     lines make a strong convergence a real, strong keystone: kept.
+    #     Corpus: 7 of 7,475 fitted quads exceed 4°; 5 have 3-4 full-width
+    #     lines, the strongest has 7.
+    # On strong support a shear does NOT refuse — after deskew a camera
+    # converges the verticals rather than leaning them together, but those
+    # cases are mostly handheld captures not validated by eye — it only
+    # records a review reason (`keystone_review`). Measured on the Dec 2026 review
+    # set: the good pages sit at |shear| ≤ 1.7°, |conv| ≤ 1.2°, ratios
+    # 0.93-1.13; the false keystones at conv −11.5° / tb 0.69 (part title),
+    # shear 7.8° (copyright page), 0-2 full-width lines (contents, poem).
+    keystone_gate: bool = True
+    keystone_min_full_width: int = 3
+    keystone_max_shear_deg: float = 2.5
+    keystone_max_convergence_deg: float = 4.0
+    keystone_weak_support_full_width: int = 5
+    keystone_min_side_ratio: float = 0.85
+    keystone_max_side_ratio: float = 1.18
 
     # Pure UI-surfacing flag: when True, the GUI shows + pre-ticks the
     # "Normalize character width" checkbox so the user knows the
@@ -174,11 +223,18 @@ class TrapezoidalCorrection(AbstractImageProcessor):
         "H", "column_quad", "column_edge_source", "line_source", "mode_used",
         "n_baselines", "n_full_width", "n_vblocks", "n_vp_inliers",
         "vp_inlier_frac", "recovered_aspect_w_h", "recovered_focal_px",
+        # keystone plausibility gate (#247): decision, why, measured shape
+        "keystone_plausible", "keystone_refusal", "keystone_review",
+        "keystone_shear_deg", "text_coverage",
+        "keystone_convergence_deg", "keystone_tb_ratio", "keystone_lr_ratio",
+        # review flags (#249): the gate's refusal / review checks, as
+        # "trap:<check>" codes on the page's list
+        "review_reasons",
     })
     # page_side: binding side on a spread (absent on a single page → the
     # spine features stay off). line_boxes: only with line_source=meta, and
     # falls back to connectivity when absent.
-    OPTIONAL_META = frozenset({"page_side", "line_boxes"})
+    OPTIONAL_META = frozenset({"page_side", "line_boxes", "principal_point"})
     # The column quad: four corners, no insertion.
     EDITABLE: ClassVar[dict[str, MetaKind]] = {"quad": MetaKind.POLYGON}
 
@@ -277,6 +333,10 @@ class TrapezoidalCorrection(AbstractImageProcessor):
         "zhang_he_max_drift": _f(0.15, 0.0, 1.0, 0.01,
                                  "Reject ZH aspect if it drifts more than this fraction from bbox aspect.",
                                  advanced=True),
+        "zhang_he_principal_point": _e("crop", ["crop", "frame"],
+                                       "Zhang-He principal point: the crop's centre, or "
+                                       "the camera frame's centre carried from PageDetector.",
+                                       advanced=True),
         "max_baseline_tilt_deg": _f(35.0, 5.0, 60.0, 1.0,
                                     "Reject if median baseline tilt exceeds this.",
                                     advanced=True),
@@ -287,11 +347,51 @@ class TrapezoidalCorrection(AbstractImageProcessor):
                                  "more than this much median tilt to the body baselines "
                                  "(a degenerate quad slants the page). 0 = off.",
                                  advanced=True),
-        "min_column_aspect": _f(0.5, 0.0, 1.0, 0.01,
-                                "Auto-discard: reject an implausibly thin column quad "
-                                "(w/h below this) — the column-edge fit collapsed. "
+        "min_text_coverage": _f(0.7, 0.0, 1.0, 0.05,
+                                "Auto-discard: reject a column quad whose x-range holds "
+                                "less than this fraction of the text-line length (it "
+                                "latched onto one column, or the edge fit collapsed). "
                                 "0 = off.",
                                 advanced=True),
+        "keystone_gate": _b(True,
+                            "Plausibility gate: keep the fitted keystone only "
+                            "when enough full-width lines carry it and its "
+                            "shape (shear, convergence, side ratios) is one a "
+                            "camera can produce on a deskewed page. Otherwise "
+                            "pass the page through for review. Catches the "
+                            "false keystone of centred / ragged layouts.",
+                            advanced=True),
+        "keystone_min_full_width": _i(3, 0, 50,
+                                      "Gate: fewest lines that must touch "
+                                      "BOTH side edges of the column quad.",
+                                      advanced=True),
+        "keystone_max_shear_deg": _f(2.5, 0.0, 15.0, 0.1,
+                                     "Gate: largest mean tilt of the two side "
+                                     "edges (a shear; deskew already removed "
+                                     "rotation). Above it the keystone is "
+                                     "refused on weak support, kept but "
+                                     "flagged for review otherwise.",
+                                     advanced=True),
+        "keystone_max_convergence_deg": _f(4.0, 0.0, 20.0, 0.1,
+                                           "Gate: largest tilt difference "
+                                           "between the two side edges, when "
+                                           "the justified support is weak.",
+                                           advanced=True),
+        "keystone_weak_support_full_width": _i(5, 0, 50,
+                                               "Gate: below this many "
+                                               "full-width lines the support "
+                                               "is weak, and a strong "
+                                               "convergence or shear refuses "
+                                               "the keystone.",
+                                               advanced=True),
+        "keystone_min_side_ratio": _f(0.85, 0.0, 1.0, 0.01,
+                                      "Gate: smallest top/bottom and "
+                                      "left/right side-length ratio.",
+                                      advanced=True),
+        "keystone_max_side_ratio": _f(1.18, 1.0, 5.0, 0.01,
+                                      "Gate: largest top/bottom and "
+                                      "left/right side-length ratio.",
+                                      advanced=True),
         "norm_width": _b(False,
                          "Surface the 'Normalize character width' checkbox in the GUI (pre-ticked).",
                          advanced=True),
@@ -593,7 +693,7 @@ class TrapezoidalCorrection(AbstractImageProcessor):
 
         # 3. Column quadrilateral via the decoupled estimator: VP from
         # all baselines (angles, RANSAC + TLS), L/R + top/bot anchors
-        # from the full-width subset only. See docs/algorithms.md
+        # from the full-width subset only. See aglaia-dev/private_docs/algorithms.md
         # §3.6.2.  The old `min_full_width_coverage` hard gate is gone:
         # angle evidence from short lines is no longer discarded, so the
         # only structural failure mode is < 3 full-width survivors
@@ -645,6 +745,11 @@ class TrapezoidalCorrection(AbstractImageProcessor):
                             0.6, (0, 0, 255), 2)
             self.debug_save(vis, "3_column_quad", buf)
 
+        # Share of the text the quad holds (#253) — measured here, where the
+        # quad and the baselines share the analysis frame; a ratio, so it
+        # needs no rescale.
+        text_coverage = _text_coverage(baselines, quad)
+
         # Back to source coordinates — exact for the 4 corner points;
         # everything below (Zhang-He, margins, warp) is full-res.
         if ana_scale < 1.0:
@@ -658,9 +763,92 @@ class TrapezoidalCorrection(AbstractImageProcessor):
         if quad_area < self.opt.min_quad_area_ratio * crop_area:
             return self._fallback(buf, reason=f"column quad too small ({quad_area/crop_area:.2f})")
 
-        return self._rectify(buf, quad, quad_info, W_src=W_src,
-                             H_src=H_src, bw=bw, ana_scale=ana_scale,
-                             baselines=baselines)
+        # Keystone plausibility gate (#247; see the option block) and the
+        # text-coverage rule (#253). Both judge the ESTIMATED quad only — a
+        # manual quad is the user's call. They refuse through one path: the
+        # coverage miss joins the gate's `keystone_refusal` list as
+        # `text_coverage`, so a page refused by both says so, and a later step
+        # (review flags, #249) reads one stable list whatever refused it. The
+        # coverage rule is independent of `keystone_gate`: with the gate off
+        # it still refuses, with the shape keys absent.
+        gate_meta = self._keystone_gate(quad, int(quad_info["n_full_width"]))
+        refusal = list(gate_meta["keystone_refusal"]) if gate_meta else []
+        if (self.opt.min_text_coverage > 0
+                and text_coverage < self.opt.min_text_coverage):
+            refusal.append("text_coverage")
+            if gate_meta is None:
+                gate_meta = {"keystone_review": []}
+        if gate_meta is not None:
+            gate_meta["keystone_refusal"] = refusal
+            gate_meta["keystone_plausible"] = not refusal
+        if refusal:
+            parts = [r for r in refusal if r != "text_coverage"]
+            reasons = (["implausible keystone: " + ", ".join(parts)]
+                       if parts else [])
+            if "text_coverage" in refusal:
+                reasons.append(
+                    f"quad misses the text (holds {text_coverage:.0%} of the "
+                    f"line length < {self.opt.min_text_coverage:.0%})")
+            out = self._fallback(buf, reason="; ".join(reasons),
+                                 n_lines=len(baselines))
+            out.meta["n_full_width"] = int(quad_info["n_full_width"])
+            out.meta["text_coverage"] = round(text_coverage, 4)
+            out.meta.update(gate_meta)
+            # Review flag (#249): a refused keystone is a page to look at —
+            # "keystone skipped" must be visible, not silent.
+            flag_for_review(out.meta, gate_meta["keystone_refusal"],
+                            owner="trap", inherited=buf.meta)
+            return out
+
+        out = self._rectify(buf, quad, quad_info, W_src=W_src,
+                            H_src=H_src, bw=bw, ana_scale=ana_scale,
+                            baselines=baselines)
+        out.meta["text_coverage"] = round(text_coverage, 4)
+        if gate_meta is not None:
+            out.meta.update(gate_meta)
+            # Kept, but with a check that only flags (shear on strong
+            # support): the warp is applied AND the page goes to review.
+            # Only a rectified output — a later self-check fallback inside
+            # `_rectify` already passed the page through.
+            if out.meta.get("trapezoid_success"):
+                flag_for_review(out.meta, gate_meta["keystone_review"],
+                                owner="trap", inherited=buf.meta)
+        return out
+
+    def _keystone_gate(self, quad: np.ndarray,
+                       n_full_width: int) -> Optional[dict]:
+        """Measure the quad's shape and decide whether it is a keystone a
+        camera could have produced on a deskewed page. None when the gate is
+        off. `keystone_refusal` lists the checks that refuse the quad by
+        stable name (`full_width`, `shear`, `convergence`, `side_ratio`) —
+        empty when it is kept — and `keystone_review` those that only flag
+        the page (`shear` on strong support), so a later step can act on them without parsing
+        `fallback_reason`."""
+        if not self.opt.keystone_gate:
+            return None
+        shape = _quad_shape(quad)
+        lo, hi = self.opt.keystone_min_side_ratio, self.opt.keystone_max_side_ratio
+        refusal = []
+        review = []
+        weak = n_full_width < self.opt.keystone_weak_support_full_width
+        if n_full_width < self.opt.keystone_min_full_width:
+            refusal.append("full_width")
+        if abs(shape["shear_deg"]) > self.opt.keystone_max_shear_deg:
+            (refusal if weak else review).append("shear")
+        if (abs(shape["convergence_deg"]) > self.opt.keystone_max_convergence_deg
+                and weak):
+            refusal.append("convergence")
+        if not (lo <= shape["tb_ratio"] <= hi and lo <= shape["lr_ratio"] <= hi):
+            refusal.append("side_ratio")
+        return {
+            "keystone_plausible": not refusal,
+            "keystone_refusal": refusal,
+            "keystone_review": review,
+            "keystone_shear_deg": round(shape["shear_deg"], 3),
+            "keystone_convergence_deg": round(shape["convergence_deg"], 3),
+            "keystone_tb_ratio": round(shape["tb_ratio"], 4),
+            "keystone_lr_ratio": round(shape["lr_ratio"], 4),
+        }
 
     def _rectify(self, buf, quad, quad_info, *, W_src, H_src, bw,
                  ana_scale, baselines):
@@ -680,8 +868,13 @@ class TrapezoidalCorrection(AbstractImageProcessor):
                   + np.linalg.norm(quad[2] - quad[1])) / 2.0
         bbox_aspect = float(w_bbox / max(h_bbox, 1.0))
 
+        pp = None
+        if self.opt.zhang_he_principal_point == "frame":
+            stored = buf.meta.get("principal_point")
+            if stored:
+                pp = (float(stored[0][0]), float(stored[0][1]))
         zh_aspect, recovered_focal = zhang_he_aspect_and_focal(
-            quad, (W_src, H_src), focal_px=None,
+            quad, (W_src, H_src), focal_px=None, principal_point=pp,
         )
         # Skew magnitude: how far the quad departs from axis-aligned.
         skew_px = max(
@@ -716,19 +909,7 @@ class TrapezoidalCorrection(AbstractImageProcessor):
         ], dtype=np.float32)
         H_col = cv2.getPerspectiveTransform(quad.astype(np.float32), dst_col)
 
-        # 5a. Degenerate-quad guard: an implausibly thin column means the
-        # left/right edge fit collapsed — the most obvious bad-keystone case
-        # (a sliver quad rectified to a sliver, the page sheared to fill it).
-        if (self.opt.min_column_aspect > 0
-                and recovered_aspect < self.opt.min_column_aspect):
-            return self._fallback(
-                buf,
-                reason=(f"column too thin (aspect {recovered_aspect:.2f} < "
-                        f"{self.opt.min_column_aspect:.2f})"),
-                n_lines=len(baselines),
-            )
-
-        # 5b. Self-check / auto-discard. A sound keystone keeps the text
+        # 5a. Self-check / auto-discard. A sound keystone keeps the text
         # baselines at least as horizontal as the source; a degenerate quad
         # (VP/edge fit gone astray) rotates them — the visible page slant.
         # Measure ALL baselines, not just the full-width subset: those define
@@ -955,6 +1136,45 @@ def _median_baseline_tilt(lines) -> float:
             continue
         angs.append(abs(math.degrees(math.atan2(dy, dx))))
     return float(np.median(angs)) if angs else 0.0
+
+
+def _quad_shape(quad: np.ndarray) -> dict:
+    """Shape of a TL/TR/BR/BL quad, as the keystone gate reads it.
+
+    Edge tilts are from vertical, positive when the edge runs to the right
+    going down. ``shear_deg`` is their mean (both sides leaning together),
+    ``convergence_deg`` left minus right (positive = narrower at the
+    bottom). ``tb_ratio`` = top / bottom length, ``lr_ratio`` = left / right.
+    All are invariant to a uniform scale, so any frame will do."""
+    q = np.asarray(quad, dtype=np.float64).reshape(4, 2)
+    top = float(np.linalg.norm(q[1] - q[0]))
+    bottom = float(np.linalg.norm(q[2] - q[3]))
+    left = float(np.linalg.norm(q[3] - q[0]))
+    right = float(np.linalg.norm(q[2] - q[1]))
+    tilt_l = math.degrees(math.atan2(q[3, 0] - q[0, 0], q[3, 1] - q[0, 1]))
+    tilt_r = math.degrees(math.atan2(q[2, 0] - q[1, 0], q[2, 1] - q[1, 1]))
+    return {
+        "shear_deg": 0.5 * (tilt_l + tilt_r),
+        "convergence_deg": tilt_l - tilt_r,
+        "tb_ratio": top / max(bottom, 1e-9),
+        "lr_ratio": left / max(right, 1e-9),
+    }
+
+
+def _text_coverage(baselines, quad: np.ndarray) -> float:
+    """Fraction of the total baseline length that lies inside the quad's
+    x-range: each baseline counts the part of its x-extent between the
+    quad's leftmost and rightmost corner. Horizontal only — lines above or
+    below the quad (running head, footnotes) are not a miss; lines beside it
+    (the other column of an index) are. 1.0 when there is no line length."""
+    q = np.asarray(quad, dtype=np.float64).reshape(4, 2)
+    qx0, qx1 = float(q[:, 0].min()), float(q[:, 0].max())
+    total = inside = 0.0
+    for pL, pR in baselines:
+        x0, x1 = sorted((float(pL[0]), float(pR[0])))
+        total += x1 - x0
+        inside += max(0.0, min(x1, qx1) - max(x0, qx0))
+    return inside / total if total > 0 else 1.0
 
 
 def _is_convex(quad: np.ndarray) -> bool:

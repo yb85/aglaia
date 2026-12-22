@@ -18,7 +18,7 @@ Detailed docs for the Aglaïa project. Start at the project root `CLAUDE.md` for
 | [ui-writing.md](./ui-writing.md) | **Writing for the user** — the UI/log register split, measured length budgets, error slots, case & punctuation, the do-not-write list |
 | [development.md](./development.md) | Env setup, module map, multiprocessing constraints, adding processors, conventions |
 | [storage.md](./storage.md) | SQLite schema (migrations 0001–0015): tables, branches, per-page `manual_overrides`, the stored raw Mistral output, query cookbook |
-| [ocr.md](./ocr.md) | OCR engine interface + registry, bundled engines (Apple Vision / Apple Document, Surya, GLM-OCR, Unlimited, Mistral cloud), Mistral batch and its stored raw output, shared DPI / confidence knobs, cloud key storage |
+| [ocr.md](./ocr.md) | OCR engine interface + registry, bundled engines (Apple Vision / Apple Document, Surya, GLM-OCR, Mistral cloud), Mistral batch and its stored raw output, shared DPI / confidence knobs, cloud key storage |
 | [export.md](./export.md) | PDF export (JBIG2 / G4 bitonal, JPEG colour, invisible OCR text layer that fails loudly when it cannot be written), the **OCR textpack** for corpus, Markdown pointer, visibility filtering |
 | [destinations.md](./destinations.md) | Sending an export somewhere — the `destinations` plugin kind, the `Destination` contract, and the ones in the registry (folder, calibre, Kindle, corpus) |
 | [plugin-store.md](./plugin-store.md) | The plugin store — curated registry, versioned `plugin_api`, namespaced secrets, install and update flows, review checklist, threat model |
@@ -32,6 +32,7 @@ Detailed docs for the Aglaïa project. Start at the project root `CLAUDE.md` for
 | [subcommand-cli.md](./subcommand-cli.md) | The plan behind the subcommand CLI, kept for the reasoning (the reference is [cli.md](./cli.md)) |
 
 > **Advanced / CV-research docs** (the math-heavy algorithm + page-dewarp
-> references, with figures) live in **`../private_docs/`** — dev-only material,
+> references, with figures — `algorithms.md`: the trap + dewarp geometric model)
+> live in the private dev repo, **`aglaia-dev/private_docs/`** — dev-only material,
 > not published to the site and not copied into the public `aglaia` repo.
 

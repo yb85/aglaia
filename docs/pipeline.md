@@ -57,6 +57,7 @@ See `docs/processors.md` for full per-processor details.
 | `Binarizer` | `BinarizerOption` | `aglaia/processors/Binarizer.py` |
 | `TrapezoidalCorrection` | `TrapezoidalOption` | `aglaia/processors/TrapezoidalCorrection.py` |
 | `PageDewarper` | `DewarpOption` | `aglaia/processors/PageDewarper.py` |
+| `PageRectifier` | `RectifierOption` | `aglaia/processors/PageRectifier.py` (experimental: replaces trap + dewarp, #257) |
 | `MarginSetter` | `MarginSetterOption` | `aglaia/processors/MarginSetter.py` |
 
 Unknown processor names print a warning and are skipped.
@@ -124,7 +125,7 @@ pipeline:
       dewarp_margin: 15
       shear_cost: 0
       remap_decimate: 16
-      focal_length: 1.2              # Overridden by camera calibration if present
+      focal_length: 1.3              # crop-normalised; calibration only with focal_from_calibration
       debug: false
 ```
 
@@ -136,6 +137,16 @@ raw → clamp dpi → deskew page → detect pages (split) →
 ```
 
 After `PageDetector` produces children, each child is persisted as its own DB node (the parent node is marked a branch point) and re-injected — as a lightweight DB reference, not a pixel copy — at step 4 (`dpi_normalize_output`).
+
+## Experimental: `book_curved_joint` (#257)
+
+`aglaia/config/pipelines/book_curved_joint.yaml` is `book_curved_x2` with
+`pages_trap` + `pages_dewarp` replaced by one step, `pages_rectify:
+PageRectifier`: a joint camera + page-surface fit on pages with justified
+margins, the trap → dewarp pair everywhere else (with the options of
+`book_curved_x2`'s two steps, `fallback_pipeline`). Opt in with
+`-p book_curved_joint`. Model, fallback rules and numbers:
+[processors.md](processors.md#pagerectifier-aglaiaprocessorspagerectifierpy-experimental-257).
 
 ## Replay pass
 
@@ -149,7 +160,7 @@ Replay is driven by each processor's `REPLAY_TRAIT`, not by manual ordering:
 
 | Trait | Processors | Replay behaviour |
 |---|---|---|
-| `COORDINATE` | DPIfixer (resample), SkewFinder, TrapezoidalCorrection, PageDewarper | Coordinate remap `x'=f(x)`, value-preserving. A contiguous run **composes into one warp** (single interpolation) — e.g. the DPI upscale + keystone + dewarp fuse into one `cv2.remap` off the ROI-anchor crop. Set `AGLAIA_REPLAY_NOFUSE=1` to force the sequential per-step path. |
+| `COORDINATE` | DPIfixer (resample), SkewFinder, TrapezoidalCorrection, PageDewarper, PageRectifier | Coordinate remap `x'=f(x)`, value-preserving. A contiguous run **composes into one warp** (single interpolation) — e.g. the DPI upscale + keystone + dewarp fuse into one `cv2.remap` off the ROI-anchor crop. Set `AGLAIA_REPLAY_NOFUSE=1` to force the sequential per-step path. |
 | `PIXEL_VALUE` | Binarizer | Value op `v'=g(v, neighbourhood)`. Pushed **as late as possible** — applied once, on the final geometry, so thresholding sees rectified text and a single quantisation. |
 | `ROI` | PageDetector, MarginSetter | Changes the region (crop / branch / pad). A **fixed barrier**: replay never reorders across it, and a segment's ROI anchor image is the point replay starts from. |
 

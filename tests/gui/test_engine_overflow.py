@@ -73,7 +73,7 @@ def _tab(app, monkeypatch, available, order=None, current=None):
 
 
 def test_only_the_first_three_usable_engines_are_shown(app, monkeypatch):
-    order = ["apple_docs", "mistral_cloud", "glm", "unlimited", "surya",
+    order = ["apple_docs", "mistral_cloud", "glm", "surya",
              "apple_vision"]
     tab = _tab(app, monkeypatch,
                {k: True for k in order}, order, current="apple_docs")
@@ -81,7 +81,7 @@ def test_only_the_first_three_usable_engines_are_shown(app, monkeypatch):
 
 
 def test_on_a_mac_the_first_two_are_apple_then_cloud(app, monkeypatch):
-    order = ["apple_docs", "mistral_cloud", "glm", "unlimited", "surya",
+    order = ["apple_docs", "mistral_cloud", "glm", "surya",
              "apple_vision"]
     tab = _tab(app, monkeypatch, {k: True for k in order}, order,
                current="apple_docs")
@@ -205,3 +205,12 @@ def test_the_real_tab_folds_to_three_or_fewer(app):
              if tab.engine_group.is_card_visible(k)]
     assert 0 < len(shown) <= tab.VISIBLE_ENGINES + 1   # +1: a folded current
     assert tab.engine_group.current_key() in shown
+
+
+def test_a_saved_engine_that_no_longer_exists_keeps_the_default(app):
+    """A config saved before `unlimited` was removed (#261) still opens: the
+    stale name is ignored and the tab keeps its default engine."""
+    tab = OcrTab()
+    default = tab.engine_group.current_key()
+    assert tab.restore_saved_engine("unlimited") is False
+    assert tab.engine_group.current_key() == default

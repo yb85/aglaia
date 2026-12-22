@@ -174,7 +174,8 @@ def _ordered_replay_steps(nodes: list[dict]) -> list[dict]:
 # Coordinate-transform replay_kind strings — used ONLY to locate the work
 # region when anchoring a segment's source (see replay_branch). Application
 # is dispatched by REPLAY_TRAIT, not by these strings.
-_COORD_KINDS = frozenset({"resample", "rotate", "perspective", "dewarp"})
+_COORD_KINDS = frozenset({"resample", "rotate", "perspective", "dewarp",
+                          "rectify"})
 
 
 def _node_cls(processor_name):
@@ -241,6 +242,18 @@ def _run_coordinate_group(buf, mask, steps, fuse=True):
             cur_w, cur_h = im_x.shape[1], im_x.shape[0]
     buf, mask = _flush(buf, mask)
     return buf, mask
+
+
+def trail_review_reasons(nodes) -> list:
+    """The page's review reasons (#249), gathered from its whole node trail:
+    each step writes its own prefix, and a step that does not carry meta must
+    not lose an upstream one. Order of first appearance."""
+    out: list = []
+    for n in nodes:
+        for r in (n.get("meta") or {}).get("review_reasons") or []:
+            if r not in out:
+                out.append(r)
+    return out
 
 
 def replay_branch(conn: sqlite3.Connection, scan_id: int,
@@ -407,6 +420,7 @@ def replay_branch(conn: sqlite3.Connection, scan_id: int,
         i += 1
 
     return buf, {
+        "review_reasons": trail_review_reasons(nodes),
         "replay_applied": applied,
         "replay_erase": len(erase_polys),
         "replay_erase_note": erase_note,

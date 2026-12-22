@@ -142,13 +142,19 @@ def _run_ocr(
         try:
             eng = get_engine(canonical)
         except KeyError as e:
-            raise SystemExit(f"OCR: {e}") from None
+            raise SystemExit(f"OCR: {e.args[0]}") from None
+        # Before the availability check: the spec can be what makes an engine
+        # usable (`openai:base_url=…:model=…` on a box with nothing stored).
+        if params:
+            eng.configure(params)
         if not eng.available:
-            raise SystemExit(f"OCR: engine {canonical!r} not available.")
+            why = getattr(eng, "unavailable_reason", "")
+            raise SystemExit(f"OCR: engine {canonical!r} not available"
+                             + (f" — {why}." if why else "."))
         return canonical, eng
 
     engine_canonical, engine = _pick_engine(engine_name)
-    if params:
+    if params and engine_name == "auto":
         engine.configure(params)
     conn = open_db(db_path)
     try:
@@ -340,7 +346,7 @@ def _submit_batch_ocr(db_path: str, *, engine_name: str, languages: list[str]) -
     try:
         eng = get_engine(canonical)
     except KeyError as e:
-        raise SystemExit(f"OCR: {e}") from None
+        raise SystemExit(f"OCR: {e.args[0]}") from None
     if not isinstance(eng, BatchableOCR):
         raise SystemExit(
             f"OCR: engine {canonical!r} does not support batch "
@@ -504,6 +510,28 @@ def _ocr_layer_available(conn, engine: str) -> bool:
         file=sys.stderr,
     )
     return False
+
+
+def _print_review_pages(db_path: str) -> None:
+    """List the pages a step flagged for review (#249), with their reasons.
+
+    The run's output is complete either way — a flagged page is exported like
+    any other — so this is information, not an error: exit code unchanged."""
+    try:
+        conn = open_db(db_path)
+        try:
+            pages = BranchRepo(conn).review_pages()
+        finally:
+            conn.close()
+    except Exception as e:  # noqa: BLE001 — a summary must not fail the run
+        print(f"WARN: review summary unavailable ({e})", file=sys.stderr)
+        return
+    if not pages:
+        return
+    print(f"Flagged for review: {len(pages)} page(s)")
+    for p in pages:
+        where = f"scan {p['idx']}" + (f" {p['branch_path']}" if p["branch_path"] else "")
+        print(f"  {where}: {', '.join(p['reasons'])}")
 
 
 def _run_exports(
@@ -1258,6 +1286,8 @@ def run(cfg: CliConfig) -> int:
             chain.stop()
         except Exception:
             pass
+
+    _print_review_pages(str(project_file))
 
     # OCR
     ocr_rc = 0

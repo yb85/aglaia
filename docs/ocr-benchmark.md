@@ -4,9 +4,13 @@ A comparison of every OCR engine Aglaïa can drive, across input DPI, on a
 hard bilingual corpus. Goal: **find the lowest DPI that still reads accurately**,
 per engine.
 
+> The `unlimited` rows are history: the engine was removed in #261 (its
+> weights were never published). Serve the model behind an OpenAI-compatible
+> endpoint and use the `openai` engine instead.
+
 ## Corpus
 
-`athanase-ocr-test.agl` — 24 pages (a 12-scan two-page-spread extract, morales
+`book-a-ocr-test.agl` — 24 pages (a 12-scan two-page-spread extract of book A,
 scans 62–73). Content stress-tests OCR: **French prose + ancient polytonic
 Greek**, titles, footnotes, block quotes, and reference apparatus. Each page is
 a processed chosen-layout image, native **300 dpi** (~1700×2408).

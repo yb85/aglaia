@@ -8,7 +8,7 @@
 """Abstract OpenAI-compatible VLM OCR engine.
 
 A base for *end-to-end* document VLMs that emit a whole page as Markdown over an
-OpenAI ``/v1/chat/completions`` endpoint (GLM-OCR, Baidu Unlimited-OCR, …). The
+OpenAI ``/v1/chat/completions`` endpoint (GLM-OCR, …). The
 model runs **locally and auto-managed**: the OCR-agnostic ``LocalVlmServer``
 spins up the right backend for the machine — MLX on Apple Silicon, vLLM on
 CUDA — and this base does the rest (DPI downsample, the chat call, grounding-
@@ -254,6 +254,52 @@ class OpenAiCompatVlmOcr(DirectBlockOCR, OcrEngine):
     ) -> list[OcrResult]:
         if not images_rgb:
             return []
+        base_url, model_name, backend_label = self._serve()
+
+        target_dpi = _target_dpi()
+        if src_dpis is None:
+            src_dpis = [0.0] * len(images_rgb)
+        prompt = self._prompt_with_langs(languages)
+        out: list[OcrResult] = []
+        for img, dpi in zip(images_rgb, src_dpis):
+            scaled = _downsample(img, dpi or 0, target_dpi)
+            h, w = scaled.shape[:2]
+            try:
+                raw = self._chat_completion(base_url, model_name, scaled, prompt)
+                markdown, lines = self.parse_output(raw, w, h)
+            except self._fatal_errors:
+                # Every later page would fail the same way (server down,
+                # key refused): stop the batch with the one clear message.
+                raise
+            except Exception as e:  # noqa: BLE001 — surface, don't crash the run
+                _log(f"[{self.name}] page {w}x{h} failed: {e}", level="error")
+                out.append(self._empty(w, h))
+                continue
+            out.append(
+                {
+                    "engine": self.name,
+                    "languages": [],
+                    "page_w": int(w),
+                    "page_h": int(h),
+                    "lines": lines,
+                    "meta": {
+                        "markdown": markdown,
+                        "ocr_dpi": int(target_dpi or 0),
+                        "backend": backend_label,
+                    },
+                }
+            )
+        return out
+
+    #: Exceptions that end the whole batch instead of one page. Empty for the
+    #: local engines (a bad page is just a bad page); a remote endpoint adds
+    #: its connection / auth errors.
+    _fatal_errors: tuple[type[BaseException], ...] = ()
+
+    def _serve(self) -> tuple[str, str, str]:
+        """``(base_url, model_name, backend_label)`` of the server to call.
+        The local engines start (or reuse) their ``LocalVlmServer``; an engine
+        that talks to a user-supplied endpoint overrides this."""
         be = self._backend()
         if be is None:
             raise RuntimeError(
@@ -276,37 +322,7 @@ class OpenAiCompatVlmOcr(DirectBlockOCR, OcrEngine):
             max_tokens=self._max_tokens,
         )
         model_name = LocalVlmServer.served_model_name(model_path, be)
-
-        target_dpi = _target_dpi()
-        if src_dpis is None:
-            src_dpis = [0.0] * len(images_rgb)
-        prompt = self._prompt_with_langs(languages)
-        out: list[OcrResult] = []
-        for img, dpi in zip(images_rgb, src_dpis):
-            scaled = _downsample(img, dpi or 0, target_dpi)
-            h, w = scaled.shape[:2]
-            try:
-                raw = self._chat_completion(base_url, model_name, scaled, prompt)
-                markdown, lines = self.parse_output(raw, w, h)
-            except Exception as e:  # noqa: BLE001 — surface, don't crash the run
-                _log(f"[{self.name}] page {w}x{h} failed: {e}", level="error")
-                out.append(self._empty(w, h))
-                continue
-            out.append(
-                {
-                    "engine": self.name,
-                    "languages": [],
-                    "page_w": int(w),
-                    "page_h": int(h),
-                    "lines": lines,
-                    "meta": {
-                        "markdown": markdown,
-                        "ocr_dpi": int(target_dpi or 0),
-                        "backend": be.name,
-                    },
-                }
-            )
-        return out
+        return base_url, model_name, be.name
 
     def _prompt_with_langs(self, languages: List[str] | None) -> str:
         """Append the chosen languages to the prompt so the VLM knows which
@@ -325,6 +341,24 @@ class OpenAiCompatVlmOcr(DirectBlockOCR, OcrEngine):
         self, base_url: str, model_name: str, image_rgb: np.ndarray,
         prompt: str | None = None,
     ) -> str:
+        body = self._chat_body(model_name, image_rgb, prompt)
+        req = urllib.request.Request(
+            base_url.rstrip("/") + "/v1/chat/completions",
+            data=json.dumps(body).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        # Plain urllib on purpose — see `aglaia/net.py`: this talks to a
+        # server on localhost, where forcing IPv4 could break a ::1 setup.
+        with urllib.request.urlopen(req, timeout=_HTTP_TIMEOUT_S) as resp:  # noqa: S310
+            payload = json.loads(resp.read().decode("utf-8"))
+        return payload["choices"][0]["message"]["content"] or ""
+
+    def _chat_body(
+        self, model_name: str, image_rgb: np.ndarray, prompt: str | None = None,
+    ) -> dict:
+        """The ``/chat/completions`` request body: one user turn holding the
+        prompt and the page image, plus the generation knobs."""
         body = {
             "model": model_name,
             "messages": [
@@ -346,17 +380,7 @@ class OpenAiCompatVlmOcr(DirectBlockOCR, OcrEngine):
             body["repetition_penalty"] = float(self.repetition_penalty)
             body["repetition_context_size"] = int(self.repetition_context_size)
         body.update(self.extra_body)  # per-engine knobs win
-        req = urllib.request.Request(
-            base_url.rstrip("/") + "/v1/chat/completions",
-            data=json.dumps(body).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        # Plain urllib on purpose — see `aglaia/net.py`: this talks to a
-        # server on localhost, where forcing IPv4 could break a ::1 setup.
-        with urllib.request.urlopen(req, timeout=_HTTP_TIMEOUT_S) as resp:  # noqa: S310
-            payload = json.loads(resp.read().decode("utf-8"))
-        return payload["choices"][0]["message"]["content"] or ""
+        return body
 
     def _empty(self, w: int, h: int) -> OcrResult:
         return {
