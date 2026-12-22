@@ -126,8 +126,8 @@ fine to your eye; the math is wrong.
 **Set it in the app.**
 
 - **While capturing:** click the **DPI** readout in the Capture panel to type
-  a value, or use **Calibrate DPI** — hold a credit-card-sized card flat in
-  frame and the app measures the scale for you.
+  a value, or use **Calibrate DPI** — lay a credit-card-sized card flat on
+  the page and the app measures the scale for you.
 - **After importing:** Pipeline panel → **Fix input DPI**. It lists every
   page; set the DPI on one row, or **tick several checkboxes and set them all
   at once**, then **Set DPI and reprocess**.

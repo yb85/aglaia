@@ -669,8 +669,8 @@ Waiting on %s:%d…
     </message>
     <message>
         <location filename="../gui/CalibrationDialogs.py" line="401"/>
-        <source>Hold an ISO ID-1 credit-card-sized object flat in the frame. The green outline is the auto-detected card.</source>
-        <translation></translation>
+        <source>Lay an ISO ID-1 card (bank or ID card) flat on the page, and take your hand away. A coloured or dark card is easiest to see. The green outline is the auto-detected card.</source>
+        <translation>Lay an ISO ID-1 card (bank or ID card) flat on the page, and take your hand away. A coloured or dark card is easiest to see. The green outline is the auto-detected card.</translation>
     </message>
     <message>
         <location filename="../gui/CalibrationDialogs.py" line="276"/>
@@ -775,8 +775,8 @@ Waiting on %s:%d…
     </message>
     <message>
         <location filename="../gui/CalibrationDialogs.py" line="454"/>
-        <source>Hold an ISO ID-1 card in the scan plane — auto-detected.</source>
-        <translation>Hold an ISO ID-1 card in the scan plane — auto-detected.</translation>
+        <source>Lay an ISO ID-1 card on the page — auto-detected.</source>
+        <translation>Lay an ISO ID-1 card on the page — auto-detected.</translation>
     </message>
     <message>
         <location filename="../gui/CalibrationDialogs.py" line="457"/>
@@ -810,8 +810,23 @@ Waiting on %s:%d…
     </message>
     <message>
         <location filename="../gui/CalibrationDialogs.py" line="573"/>
-        <source>Looking for a card — hold an ID-1 card flat in the frame.</source>
-        <translation>Looking for a card — hold an ID-1 card flat in the frame.</translation>
+        <source>Looking for a card — lay an ID-1 card flat on the page.</source>
+        <translation>Looking for a card — lay an ID-1 card flat on the page.</translation>
+    </message>
+    <message>
+        <location filename="../gui/CalibrationDialogs.py" line="595"/>
+        <source>Card looks tilted or partly hidden — lay it flat on the page and take your hand away.</source>
+        <translation>Card looks tilted or partly hidden — lay it flat on the page and take your hand away.</translation>
+    </message>
+    <message>
+        <location filename="../gui/CalibrationDialogs.py" line="790"/>
+        <source>Measured ≈ &lt;b&gt;{dpi:.0f} dpi&lt;/b&gt;, but the long and short sides disagree by {pct:.1f} % — check the corners. Click &lt;b&gt;Use this DPI&lt;/b&gt; anyway, or &lt;b&gt;Recapture&lt;/b&gt;.</source>
+        <translation>Measured ≈ &lt;b&gt;{dpi:.0f} dpi&lt;/b&gt;, but the long and short sides disagree by {pct:.1f} % — check the corners. Click &lt;b&gt;Use this DPI&lt;/b&gt; anyway, or &lt;b&gt;Recapture&lt;/b&gt;.</translation>
+    </message>
+    <message>
+        <location filename="../gui/CalibrationDialogs.py" line="797"/>
+        <source>Not reliable: the long and short sides disagree by {pct:.1f} %. Lay the card flat on the page, take your hand away, and click &lt;b&gt;Recapture&lt;/b&gt;.</source>
+        <translation>Not reliable: the long and short sides disagree by {pct:.1f} %. Lay the card flat on the page, take your hand away, and click &lt;b&gt;Recapture&lt;/b&gt;.</translation>
     </message>
     <message>
         <location filename="../gui/CalibrationDialogs.py" line="593"/>
