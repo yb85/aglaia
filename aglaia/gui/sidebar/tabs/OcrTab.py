@@ -317,10 +317,11 @@ class OcrTab(QWidget):
 
     # The Apple Document engine is the default pick on a capable Mac.
     _DEFAULT_ENGINE = "apple_docs"
-    # Card order: Apple Document leads, then Mistral cloud, the local VLMs
-    # (glm, unlimited, surya), with the legacy Apple Vision engine last.
-    _ENGINE_ORDER = ("apple_docs", "mistral_cloud", "glm", "unlimited",
-                     "surya", "apple_vision")
+    # Card order: Apple Document leads, then Mistral cloud, the generic
+    # OpenAI-compatible endpoint (the maintained VLM engine, #244), the frozen
+    # local VLMs (glm, unlimited, surya), with the legacy Apple Vision last.
+    _ENGINE_ORDER = ("apple_docs", "mistral_cloud", "openai", "glm",
+                     "unlimited", "surya", "apple_vision")
     # Per-engine card icon (bundled SVGs in assets/icons/). Apple engines →
     # apple mark, Mistral → Mistral mark, generic VLMs → an OCR glyph.
     _ENGINE_ICONS = {
@@ -330,6 +331,7 @@ class OcrTab(QWidget):
         "glm": "ocr",
         "unlimited": "ocr",
         "mistral_cloud": "mistral",
+        "openai": "ocr",
     }
 
     def _populate_engines(self) -> None:
@@ -377,7 +379,11 @@ class OcrTab(QWidget):
             # "missing" (not "not installed") + a hard length cap: long names
             # like "PaddleOCR-VL" otherwise overflow the sidebar card width,
             # pushing the speed/quality badges off the row.
-            title = eng.display if eng.available else self.tr("{name} (missing)").format(name=eng.display)
+            # An engine with declared settings is not "missing" when unset —
+            # its card says "Not set up" and offers Settings… instead.
+            configurable = bool(getattr(eng, "CONFIG_FIELDS", ()))
+            title = (eng.display if eng.available or configurable
+                     else self.tr("{name} (missing)").format(name=eng.display))
             if len(title) > 26:
                 title = title[:25].rstrip() + "…"
             badges = list(self._ENGINE_BADGES.get(name, ()))
@@ -395,6 +401,11 @@ class OcrTab(QWidget):
                 # Document complement picker), not permanently.
                 extras = self._build_cloud_key_widget(eng.available)
                 extras_always = False
+            elif configurable:
+                # Endpoint, model, key, headers: drawn from the engine's
+                # Field declarations by the plugin settings dialog.
+                extras = self._build_engine_settings_widget(eng)
+                extras_always = not eng.available
             elif not eng.available:
                 extras = self._build_install_button(eng.display)
                 extras_always = True
@@ -959,6 +970,38 @@ class OcrTab(QWidget):
                 ).format(env_path=env_path)
             QMessageBox.information(self, self.tr("API key saved"), msg)
 
+    def _build_engine_settings_widget(self, eng) -> QWidget:
+        """Status line + "Settings…" button for an engine that declares
+        `CONFIG_FIELDS` (the OpenAI-compatible endpoint). The dialog is the
+        one destination plugins use; saving rebuilds the cards so the
+        engine's availability follows its new settings."""
+        wrap = QWidget()
+        wrap.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        wrap.setAutoFillBackground(False)
+        wrap.setStyleSheet("background: transparent;")
+        row = QHBoxLayout(wrap)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(6)
+        summary = getattr(eng, "summary_line", lambda: "")() if eng.available else ""
+        status = QLabel(summary or self.tr("Not set up"))
+        status.setWordWrap(True)
+        status.setStyleSheet(
+            f"color: {COLOR_FONT_MUTED if eng.available else COLOR_MEDAL_GOLD};"
+            f" font-size: 11px;")
+        row.addWidget(status, 1)
+        btn = QPushButton(self.tr("Settings…"))
+        btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn.clicked.connect(lambda: self._open_engine_settings(eng.name))
+        row.addWidget(btn)
+        return wrap
+
+    def _open_engine_settings(self, engine_name: str) -> None:
+        from aglaia.gui.PluginsTab import PluginSettingsDialog
+        from aglaia.workers.ocr import get_engine
+        eng = get_engine(engine_name)  # fresh: re-reads what is stored
+        if PluginSettingsDialog(eng, self).exec():
+            self.refresh_engines()
+
     def _build_install_button(self, engine_display: str) -> QWidget:
         """Compact amber 'Install' pill placed inside an engine card
         when its weights aren't downloaded yet. Clicking opens the
@@ -1296,6 +1339,11 @@ class OcrTab(QWidget):
             self.run_btn.setToolTip(
                 self.tr("OCR all branches with missing or stale text")
             )
+        elif name and getattr(ENGINE_REGISTRY.get(name), "CONFIG_FIELDS", ()):
+            self.run_btn.setEnabled(False)
+            self.run_btn.setToolTip(
+                self.tr("{name} isn't set up yet — use Settings… on the "
+                        "card.").format(name=display))
         else:
             self.run_btn.setEnabled(False)
             self.run_btn.setToolTip(
