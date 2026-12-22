@@ -6,7 +6,7 @@ per engine.
 
 ## Corpus
 
-`athanase-ocr-test.agl` — 24 pages (a 12-scan two-page-spread extract, morales
+`book-a-ocr-test.agl` — 24 pages (a 12-scan two-page-spread extract of book A,
 scans 62–73). Content stress-tests OCR: **French prose + ancient polytonic
 Greek**, titles, footnotes, block quotes, and reference apparatus. Each page is
 a processed chosen-layout image, native **300 dpi** (~1700×2408).

@@ -369,7 +369,7 @@ class DewarpOption(AbstractProcessorOption):
     # footnote block (short lines) so the fit's y-support reaches the bottom
     # of the page — at 0.5 footnotes were dropped, leaving them below the
     # support range where the sheet is extrapolated and fans them out
-    # (athanase 132 B). The absolute SPAN_MIN_WIDTH floor still drops tiny
+    # (book A p. 132 B). The absolute SPAN_MIN_WIDTH floor still drops tiny
     # page-number / running-head fragments. 0.0 disables the filter.
     min_span_width_ratio: float = 0.2
     # Which fitted curve(s) feed the sheet model: bottom (baselines),

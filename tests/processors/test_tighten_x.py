@@ -11,7 +11,7 @@ The gap test drops a box sitting a large gap past the dense text cluster — a
 cable, a hand, the edge of a cup. It cannot tell such an intruder from a
 legitimate element that simply stands alone, and it was silently eating text:
 a lone date in a chronology column, and the two longest lines of a short
-ragged block (both observed on `delbrel-oc9`, #86).
+ragged block (both observed on a 276-page reference book, #86).
 
 The discriminator is the SIDE. An intruder comes from outside the book, never
 from the gutter, so on a two-page spread the spine side is bounded by the

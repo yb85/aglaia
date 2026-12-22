@@ -471,7 +471,7 @@ class AbstractImageProcessor(ABC):
     def _debug_dir(self) -> Optional[Path]:
         """Lazily create `<prefix>_debug_<name>_<timestamp>/` on first
         call. `<prefix>` is the project-slug-prefixed path injected by
-        the chain factory (e.g. `~/Desktop/myproj`), so the
+        the chain factory (e.g. `~/scans/myproj`), so the
         resulting folder sits as a sibling of the `.scanproj.sqlite`
         file rather than inside a project folder.
         Returns None if debug disabled or no prefix injected."""

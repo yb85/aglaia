@@ -495,7 +495,7 @@ class DebugViewerWidget(QWidget):
     #: rise** — the arch of a bound page, the thing the eye actually reads —
     #: while `tilt` alone slides its crest left or right. They decouple.
     #:
-    #: Ranges cover the whole `delbrel-oc9` corpus (276 fitted pages):
+    #: Ranges cover all 276 fitted pages of a reference book:
     #: |arch| ≤ 0.325, |tilt| ≤ 0.250, |γ| ≤ 0.100.
     _RANGES = {
         "skew_deg": (-15.0, 15.0, 0.05),

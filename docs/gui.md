@@ -181,8 +181,8 @@ arch = (α − β)/2        tilt = (α + β)/2
 `z(0.5) = (α − β)/8 = arch/4`, so **arch alone sets the mid-page rise** — the
 arch of a bound page, the thing the eye reads — and **tilt alone slides its
 crest** left or right. The arch slider shows that rise as a percentage of the
-page width beside its raw value. Ranges cover the whole `delbrel-oc9` corpus
-(276 fitted pages: |arch| ≤ 0.325, |tilt| ≤ 0.250, |γ| ≤ 0.100) at a 0.001
+page width beside its raw value. Ranges cover all 276 fitted pages of a reference
+book (|arch| ≤ 0.325, |tilt| ≤ 0.250, |γ| ≤ 0.100) at a 0.001
 step, about one step per slider pixel.
 
 **The grid previews live.** Dragging a curl slider redraws the sheet in
