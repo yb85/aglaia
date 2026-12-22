@@ -594,7 +594,7 @@ Engine cards:
   lines, lower it to offload fewer. See `aglaia/workers/ocr/apple_docs.py`.
 - **Apple Vision** (`apple_vision`) — the flat `VNRecognizeTextRequest`
   path with the geometric Markdown heuristics.
-- **Surya 2** / **GLM-OCR** / **Unlimited-OCR** — local VLM engines, served
+- **Surya 2** / **GLM-OCR** — local VLM engines, served
   by MLX on Apple Silicon and vLLM on CUDA (needed off-mac and for full-page
   VLM runs). PaddleOCR-VL was dropped in 2026-07.
 - **Cloud OCR (Mistral)** (`mistral_cloud`) — **whole-document** engine. The

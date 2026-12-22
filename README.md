@@ -126,7 +126,7 @@ It's free. [Donations are appreciated](https://ko-fi.com/yb_85) to help cover de
 * **doxapy** — binarization (Wolf / Sauvola)
 * **pikepdf · pypdfium2** — PDF I/O
 * **Apple Vision · Apple Document** (pyobjc, macOS) — OCR and layout, with EAST/DBnet fallbacks
-* **Surya 2 · GLM-OCR · Unlimited-OCR · Mistral Document AI** — cross-platform OCR engines (local VLMs via MLX or vLLM; Mistral in the cloud, synchronous or batch)
+* **Surya 2 · GLM-OCR · Mistral Document AI** — cross-platform OCR engines (local VLMs via MLX or vLLM; Mistral in the cloud, synchronous or batch)
 * **Vosk** — offline voice control (cross-platform)
 * **SQLite** — one `.agl` file per project: images, every pipeline step, OCR results, per-page corrections
 
@@ -167,11 +167,11 @@ uv sync                             # headless: CLI pipeline, no Qt
 ```
 
 Optional extras: `--extra macos` (Apple Silicon:
-MLX-served local VLM OCR — GLM-OCR / Unlimited-OCR / Surya), `--extra cuda`
+MLX-served local VLM OCR — GLM-OCR / Surya), `--extra cuda`
 (NVIDIA: vLLM-served local VLM OCR), `--extra voice` (Vosk), `--extra server`
 (FastAPI + uvicorn HTTP job server).
 
-**Local VLM OCR** (`--ocr glm` / `--ocr unlimited` / `--ocr surya`) serves
+**Local VLM OCR** (`--ocr glm` / `--ocr surya`) serves
 through a bundled-by-platform backend: `--extra macos` ships the MLX backend
 (Apple Silicon), `--extra cuda` ships vLLM (Linux, GPU or CPU). So on a Mac the
 GUI install (`--extra gui --extra macos`) already includes local VLM OCR; on a

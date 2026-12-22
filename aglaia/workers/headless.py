@@ -142,13 +142,19 @@ def _run_ocr(
         try:
             eng = get_engine(canonical)
         except KeyError as e:
-            raise SystemExit(f"OCR: {e}") from None
+            raise SystemExit(f"OCR: {e.args[0]}") from None
+        # Before the availability check: the spec can be what makes an engine
+        # usable (`openai:base_url=…:model=…` on a box with nothing stored).
+        if params:
+            eng.configure(params)
         if not eng.available:
-            raise SystemExit(f"OCR: engine {canonical!r} not available.")
+            why = getattr(eng, "unavailable_reason", "")
+            raise SystemExit(f"OCR: engine {canonical!r} not available"
+                             + (f" — {why}." if why else "."))
         return canonical, eng
 
     engine_canonical, engine = _pick_engine(engine_name)
-    if params:
+    if params and engine_name == "auto":
         engine.configure(params)
     conn = open_db(db_path)
     try:
@@ -340,7 +346,7 @@ def _submit_batch_ocr(db_path: str, *, engine_name: str, languages: list[str]) -
     try:
         eng = get_engine(canonical)
     except KeyError as e:
-        raise SystemExit(f"OCR: {e}") from None
+        raise SystemExit(f"OCR: {e.args[0]}") from None
     if not isinstance(eng, BatchableOCR):
         raise SystemExit(
             f"OCR: engine {canonical!r} does not support batch "

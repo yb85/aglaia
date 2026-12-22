@@ -395,3 +395,119 @@ def build_context(slug: str, *, version: str = "0.0.0",
         secrets=PluginSecrets(slug, config) if wants_secrets else None,
         log=log or (lambda msg: print(f"[plugin:{slug}] {msg}", flush=True)),
     )
+
+
+# ── declared settings ─────────────────────────────────────────────────
+#
+# `Field` and `FieldSettings` live here, not in `plugin_api`, so a BUILT-IN
+# component (the OpenAI-endpoint OCR engine) can declare settings the same
+# way a destination does without importing `plugin_api` — which itself
+# imports the OCR package, so that import would be circular. `plugin_api`
+# re-exports both; plugins keep importing them from there.
+
+@dataclass(frozen=True)
+class Field:
+    """One setting a destination needs, described so the GUI can render it
+    without knowing what the destination is.
+
+    Same idea as the OCR tab reading engine capability flags instead of
+    hard-coding engine names: the host draws a form from data, so a plugin
+    nobody anticipated still gets a proper settings panel.
+
+    `kind` is one of ``"str"``, ``"int"``, ``"bool"``, ``"choice"``,
+    ``"secret"``, ``"headers"``. A ``secret`` field is rendered masked and
+    stored in `ctx.secrets`; every other kind is stored in `ctx.config`.
+
+    ``headers`` is a **list the user grows**: a name, a value, an *Add*
+    button, and one removable tag per header already stored. The names live
+    in `ctx.config` (they are not secret, and the user must see which headers
+    are set); each value lives in `ctx.secrets` under ``<key>.<name>``, and is
+    never shown again. Read them with `Destination.headers(key)`.
+
+    It exists because a service that sits behind an authenticating proxy
+    needs headers nobody anticipated — Cloudflare Access wants
+    ``CF-Access-Client-Id`` and ``CF-Access-Client-Secret``, the next one will
+    want something else. A field per proxy would be a new plugin release per
+    proxy.
+    """
+
+    key: str
+    label: str
+    kind: str = "str"
+    default: Any = ""
+    help: str = ""
+    required: bool = False
+    choices: tuple[str, ...] = ()
+    #: For "str": a hint the GUI can show greyed inside an empty box.
+    placeholder: str = ""
+
+
+class FieldSettings:
+    """Reads the settings a class declares in `CONFIG_FIELDS` /
+    `SECRET_FIELDS` through its `ctx`. Shared by `Destination` and any
+    host component that wants the generic settings form
+    (`gui/PluginsTab.PluginSettingsDialog`), which needs only these methods,
+    the two field tuples, `name` / `display` / `description`, `ctx` and
+    `check()`."""
+
+    CONFIG_FIELDS: tuple[Field, ...] = ()
+    SECRET_FIELDS: tuple[Field, ...] = ()
+    ctx: Optional[PluginContext] = None
+
+    # ── settings, read through the context ────────────────────────────
+    def conf(self, key: str, default: Any = None) -> Any:
+        """This destination's setting, falling back to the field's declared
+        default before the caller's — so a plugin reads `self.conf("port")`
+        and gets 587, not None, on a fresh install."""
+        if self.ctx is not None:
+            got = self.ctx.config.get(key, None)
+            if got is not None and got != "":
+                return got
+        for f in self.CONFIG_FIELDS:
+            if f.key == key:
+                return f.default if default is None else default
+        return default
+
+    def secret(self, key: str) -> str:
+        if self.ctx is None or self.ctx.secrets is None:
+            return ""
+        return self.ctx.secrets.get(key) or ""
+
+    def header_names(self, key: str = "extra_headers") -> list[str]:
+        """Names stored in a ``headers`` field, in the order they were added.
+        Names only — safe to log, safe to show."""
+        raw = self.conf(key, "") or ""
+        if isinstance(raw, (list, tuple)):
+            return [str(n) for n in raw]
+        try:
+            got = json.loads(str(raw)) if str(raw).strip() else []
+        except Exception:
+            return []
+        return [str(n) for n in got] if isinstance(got, list) else []
+
+    def headers(self, key: str = "extra_headers") -> dict[str, str]:
+        """``{name: value}`` for a ``headers`` field, values read from the
+        keychain. A name whose value is missing is skipped rather than sent
+        empty: an empty credential header reads to a proxy as a wrong one."""
+        out: dict[str, str] = {}
+        for name in self.header_names(key):
+            value = self.secret(f"{key}.{name}")
+            if value:
+                out[name] = value
+        return out
+
+    def missing_settings(self) -> list[str]:
+        """Labels of required fields that are still empty. The host shows
+        these instead of letting a send fail on the far end for a reason the
+        user could have been told locally."""
+        out: list[str] = []
+        for f in self.CONFIG_FIELDS:
+            if f.required and not str(self.conf(f.key) or "").strip():
+                out.append(f.label)
+        for f in self.SECRET_FIELDS:
+            if f.kind == "headers":
+                if f.required and not self.headers(f.key):
+                    out.append(f.label)
+            elif f.required and not self.secret(f.key):
+                out.append(f.label)
+        return out
