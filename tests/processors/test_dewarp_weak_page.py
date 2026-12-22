@@ -73,12 +73,6 @@ def test_a_very_sparse_page_stays_flat():
     assert m["dewarp_cost"] is not None and m["dewarp_cost"] >= 0.0
 
 
-def test_a_flat_weak_fit_does_not_seed_the_warm_start():
-    d = _lm()
-    d.process(_sparse(4))
-    assert not any(d._warm_curl.values())
-
-
 def test_a_weak_page_is_fitted_under_the_priors():
     """6-9 spans: curl is still fitted, but without the γ grid and with yaw
     and roll pulled toward fronto-parallel."""
@@ -100,7 +94,10 @@ def test_a_weak_page_is_fitted_under_the_priors():
         d._solve_lm(ctx)
     finally:
         lm_solver.minimize = real
-    assert calls == [(2e-3, 40.0, None, False)]      # one solve, no γ grid
+    # One plain solve per deterministic curl seed (#250), each under the
+    # priors; no γ grid (no spine candidate), curl not frozen.
+    seeds = d._curl_seeds(ctx.params, ctx.binding_side)
+    assert calls == [(2e-3, 40.0, None, False)] * len(seeds)
     assert ctx.spine is None and not ctx.flat
     assert ctx.slope_emphasis == 0.0
 

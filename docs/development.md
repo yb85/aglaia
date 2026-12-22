@@ -140,10 +140,10 @@ change is *better*. Four habits, each of which caught a real bug here:
 Numbers quoted in commits and `docs/processors.md` come from this harness, so
 they are reproducible — and re-runnable when you doubt them.
 
-**How much delta to believe.** Runs are not bit-deterministic: the warm-start
-ring seeds each page's curl from recent same-side fits, so the order pages
-happen to complete (worker scheduling) can shift a page slightly. Observed
-drift on repeat runs of an identical configuration is ~0.002 px. Treat
+**How much delta to believe.** The dewarp itself is deterministic per page
+since #250 (fixed curl seeds, no state carried between pages), so worker
+count and completion order no longer move a result. Before that, a
+worker-local warm-start ring made repeat runs drift by ~0.002 px. Treat
 sub-1% differences as noise and re-run before believing one; the gaps that
 decided anything here (0.92 vs 1.65 px) are far outside it.
 

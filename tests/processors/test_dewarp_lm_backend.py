@@ -232,23 +232,6 @@ def test_the_flat_rung_produces_a_usable_page_not_grayscale():
     assert max(out.meta["oob"].values()) <= d.max_oob
 
 
-def test_a_flat_fallback_does_not_poison_the_warm_start():
-    """A flat fit's curl is 0 by construction, not by measurement. Recording
-    it would drag the next same-side page's seed toward zero on the strength
-    of a failure — the ring exists to carry a book's real curl forward."""
-    d = _lm(spine_gammas="")
-    d._flat_fit = True
-    try:
-        d.process(_buf("left"))
-    finally:
-        d._flat_fit = False
-    assert not any(d._warm_curl.values()), "flat fallback was remembered"
-
-    # …while an ordinary fit still is, or the warm start would do nothing.
-    d.process(_buf("left"))
-    assert any(d._warm_curl.values()), "a normal fit must seed the ring"
-
-
 def test_no_spine_grid_means_nothing_to_back_off_to():
     d = _lm(spine_gammas="")
     assert d._retry_without_spine(_buf(), None) is None

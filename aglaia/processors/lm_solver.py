@@ -31,7 +31,7 @@ Measured on iOS (M4, release, aglaia test_data fixtures): 7.4 ms/page vs
 objective on every fixture page.
 
 Same variables, clip semantics and rvec (axis-angle) parameterisation as the
-Powell path, so warm start and replay params are untouched. The Rodrigues
+Powell path, so the curl seeds and replay params are untouched. The Rodrigues
 derivative is the Gallego-Yezzi closed form; the α/β clip is handled like
 autodiff-of-clamp (zero derivative when railed).
 

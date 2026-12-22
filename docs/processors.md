@@ -521,13 +521,27 @@ pinhole, so these options are forced off on those backends:
   compression at the fold: output x-scale comes solely from ∫√(1+z′²)dx, so an
   under-sloped surface under-allocates arc length exactly there. Both signs of
   each γ are tried (the physical curl direction is not fixed across corpora).
+- **Curl initialisation (#250) — deterministic multi-start.** The plain cubic
+  is solved from two fixed seeds: flat (curl 0) and *curled toward the spine*
+  (`_CURL_SEEDS`, the corpus medians of the solved (α, β) per binding side);
+  the lowest robust cost wins (a tie keeps flat), and the γ grid then starts
+  from the winning seed — one extra solve per page, not one per γ. Without a
+  resolvable binding side only the flat seed runs. The single-start backends
+  (Powell / MLX / padded JAX) take the curled seed directly. A page's result
+  depends on the page alone: it replaced a worker-local ring of recent
+  same-side fits, whose seed changed with the worker count, the page order and
+  a lone reprocess (#211). Measured on the review's 20-page set plus 84
+  contiguous pages from two books, in-process: 81/84
+  and 17/20 pages give the exact cold-start output, the rest move by < 1 % of
+  the objective (G2 α −0.561 → −0.624, the value of the stored warm run);
+  dewarp time +1 LM solve (in-process p50 359 → 376 ms, ≈ +5 %).
 
 `binding_side: auto` reads the `page_side` meta the PageDetector stamps on
 two-page spreads; single-page scans need it set explicitly or the spine
 features stay off for that page. That meta has to *survive* the intervening
 steps — `TrapezoidalCorrection` returns a fresh `ImageBuffer` and dropped it
 until 2026-08, which silently disabled the spine features **and**
-flat_spline's binding-side flip/penalty **and** the per-side warm-start ring
+flat_spline's binding-side flip/penalty **and** the per-side curl seed
 for every page in the default pipeline. The base class now carries the
 input's declared meta onto a fresh buffer (#139), so no allow-list is needed.
 
@@ -616,8 +630,10 @@ its mean span width is below `weak_min_cover` (0.45) of the keypoint x-range
 - an L2 prior `weak_pose_cost` (40) on yaw² + roll² — the weight `shear_cost`
   already puts on pitch;
 - below `flat_below_spans` (6) spans, the curl frozen at 0: pose and page dims
-  are fitted around a flat sheet. That curl is not a measurement, so it is not
-  recorded in the warm-start ring.
+  are fitted around a flat sheet.
+
+Above `flat_below_spans`, a weak page still runs the deterministic multi-start
+(one plain solve per curl seed, each under these priors) but never the γ grid.
 
 A hand-set curl (`manual_overrides.curl`) is never weak. Set
 `weak_min_spans: 0` and `weak_min_cover: 0` to turn the rule off.
@@ -657,10 +673,7 @@ Rung 4 gives a page that is perspective- and pose-corrected but **not**
 curl-corrected — worse than a good fit, much better than a grey one. It is
 also the only rung that answers the *other* documented failure: LM parking a
 shape DOF on the ±0.5 curl clamp at a competitive objective but a wild remap.
-It is dormant on healthy pages (0 firings across the 12-page corpus) and its
-result is deliberately **not** recorded in the warm-start ring — a curl of 0 by
-construction is not a measurement, and seeding the next page with it would
-propagate one page's failure.
+It is dormant on healthy pages (0 firings across the 12-page corpus).
 
 **LM with the plain 8-param camera is not uniformly better than Powell**,
 even though it reaches an equal-or-better objective.

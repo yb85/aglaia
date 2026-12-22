@@ -944,23 +944,6 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                   flush=True)
             self.baseline_source = "bottom"
 
-        # Worker-local warm-start cache: a short ring of recent solved curls
-        # per page side ("left"/"right"/"single"), each (cubic_slopes[2],
-        # spline_extras|None). The cold seed sets cubic_slopes=[0,0]; on some
-        # pages the optimiser early-exits at that flat point (a bad local
-        # optimum → no dewarp). Curl varies slowly across a book, so seeding
-        # from recent same-side fits lifts the optimiser into the right basin.
-        # Seeding from the SINGLE last fit, though, lets a one-off over-curl
-        # compound page-to-page into a runaway; so the seed is the ROBUST
-        # MEDIAN of the last few (componentwise + median magnitude — a single
-        # outlier moves neither) and is finally magnitude-CAPPED, since a seed
-        # that is too curved leads the optimiser into a basin it can't climb
-        # out of. The cap bounds only the seed, not the fit. Worker-local (no
-        # cross-process state); updated as each solve returns, so it survives
-        # batching (which groups pages by shape, not reading order). See
-        # `_seed_warm_curl` / `_remember_warm_curl`.
-        self._warm_curl: dict[str, list] = {}
-
         # LM camera/objective knobs (issue #60) — LM only, so they are
         # neutralised on the other backends below.
         self.slope_emphasis = max(
@@ -1386,12 +1369,6 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             self.debug_save(res_2, "2_optimized", img_buf)
 
         ctx.params_initial = params_initial
-        if not self._flat_fit and not ctx.flat:
-            # A flat fallback's curl is 0 by construction, not by measurement —
-            # remembering it would drag the next same-side page's seed toward
-            # zero on the strength of a failure. Same for a weak page fitted
-            # flat (#248): its curl was never estimated.
-            self._remember_warm_curl(params, img_buf)
         return self._finish_dewarp(img_buf, params, ctx)
 
     # ── BatchableTrait: split the SOLVE out so the chain can batch it on the
@@ -1449,58 +1426,41 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         ctx = img_buf.meta.pop("_dewarp_ctx")
         snap = img_buf.meta.pop("_dewarp_carry", None)
         result = np.asarray(result)
-        self._remember_warm_curl(result, img_buf)
         return self.carry_meta(snap, self._finish_dewarp(img_buf, result, ctx))
 
-    # Warm-start cache tunables.
-    _WARM_HIST = 8          # per-side ring length of recent solved curls
-    _WARM_MEDIAN_N = 3      # seed = robust median of the last N fits
-    _WARM_CURL_MAX = 0.5    # hard cap on the SEED |cubic_slopes| (not the fit):
-                            # a too-curved seed leads the optimiser into a basin
-                            # it struggles to climb out of → runaway over-curl.
+    # Deterministic curl seeds (#250), keyed by the binding side (the page
+    # edge carrying the gutter). The cold seed cubic_slopes = [0, 0] is a flat
+    # local optimum some pages early-exit at (morales-slim 163b, Powell era:
+    # branch A fitted curl ≈ 0.18, branch B stayed flat), so a second start
+    # "curled toward the spine" lifts the optimiser into the curled basin.
+    # This replaces a worker-local ring of recent same-side fits (June 2026),
+    # whose seed depended on which worker had solved which pages before and in
+    # what order: re-running one page alone (#211 reprocess), with another
+    # worker count or in another order could change its curl (D12: γ 0.05 in
+    # the run, none alone). The values are the corpus medians of the solved
+    # (α, β) per page side (7,516 pages, Dec 2026 review), i.e. what that
+    # ring's median converged to on a typical book — fixed, so the output of a
+    # page depends on the page alone.
+    _CURL_SEEDS = {
+        "right": (0.04, 0.16),    # left page of a spread, gutter on its right
+        "left": (-0.25, 0.08),    # right page, gutter on its left
+    }
 
-    @staticmethod
-    def _warm_key(img_buf: ImageBuffer) -> str:
-        return str(img_buf.meta.get("page_side") or "single").lower()
-
-    def _seed_warm_curl(self, params, img_buf: ImageBuffer):
-        """Seed the curl DOFs from a ROBUST median of recent same-side fits.
-
-        Transfers ONLY the global shape — the cubic slopes (params[6:8]) —
-        leaving pose (rvec/tvec) and the per-span keypoints page-specific. Robustness (vs seeding the single
-        last fit, which lets over-curl compound into a runaway): the seed is
-        the componentwise median of the last N fits scaled to the MEDIAN of
-        their magnitudes (a lone outlier moves neither), then hard-capped in
-        magnitude. No-op until a same-side page has solved on this worker."""
-        hist = self._warm_curl.get(self._warm_key(img_buf))
-        if not hist:
-            return
-        cubics = np.asarray(hist[-self._WARM_MEDIAN_N:],
-                            dtype=np.float64)          # (k, 2)
-        med = np.median(cubics, axis=0)
-        med_mag = float(np.median(np.linalg.norm(cubics, axis=1)))
-        nv = float(np.linalg.norm(med))
-        if nv > 1e-9:
-            med = med * (med_mag / nv)              # robust direction + scale
-        mag = float(np.linalg.norm(med))
-        if mag > self._WARM_CURL_MAX:               # hard runaway cap
-            med = med * (self._WARM_CURL_MAX / mag)
-        if np.all(np.isfinite(med)):
-            params[6:8] = med.astype(np.float32)
-
-    def _remember_warm_curl(self, params, img_buf: ImageBuffer):
-        """Append the solved curl to this page side's ring (drops non-finite
-        fits so they can't poison the median)."""
-        params = np.asarray(params)
-        if params.size < 8:
-            return
-        cubic = params[6:8].astype(np.float32)
-        if not np.all(np.isfinite(cubic)):
-            return
-        hist = self._warm_curl.setdefault(self._warm_key(img_buf), [])
-        hist.append(cubic.copy())
-        if len(hist) > self._WARM_HIST:
-            del hist[0]
+    def _curl_seeds(self, params, binding_side) -> list:
+        """The initial states of the solve, in a fixed order: the flat seed
+        (`params` as built, curl 0), then — when the binding side is known —
+        the same pose and keypoints with the curl seeded toward the spine.
+        Only the global shape (params[6:8]) differs; pose and per-span
+        keypoints stay page-specific. The LM path solves from each and keeps
+        the lowest robust cost (a tie keeps the earlier, i.e. flat); the
+        single-start backends take the last one."""
+        seeds = [params]
+        curl = self._CURL_SEEDS.get(binding_side)
+        if curl is not None:
+            curled = params.copy()
+            curled[6:8] = np.asarray(curl, dtype=params.dtype)
+            seeds.append(curled)
+        return seeds
 
     def _build_dewarp_problem(self, img_buf: ImageBuffer):
         """Build the dewarp optimisation problem: padding, page mask, text
@@ -1727,11 +1687,13 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             if n_cam > 8:
                 params = np.concatenate(
                     [params[:8], np.zeros(2, dtype=params.dtype), params[8:]])
-            # Warm-start the curl from the last same-side fit (escapes the
-            # flat-[0,0] local optimum that leaves some pages undewarped).
-            # Done here so BOTH the inline process() and the batched
-            # make-request path (which read ctx.params) get the seed.
-            self._seed_warm_curl(params, img_buf)
+            # Curl seed (#250). LM keeps the flat seed here and multi-starts
+            # from `_curl_seeds` in `_solve_lm`; the single-start backends
+            # (Powell / MLX / padded JAX, inline AND batched — both read
+            # ctx.params) take the spine-curled seed directly, which escapes
+            # the flat-[0,0] local optimum that leaves some pages undewarped.
+            if self.backend != "lm":
+                params = self._curl_seeds(params, binding_side)[-1]
             dstpoints = np.vstack((corners[0].reshape((1, 1, 2)),) + tuple(span_points)).astype(np.float32)
 
             # Spine-zone residual weights (#60): the binding-side tail is a
@@ -1806,8 +1768,8 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                 huber_delta=self.huber_delta,
                 weights=ctx.weights, spine=spine, n_cam=ctx.n_cam)
 
-        def _fit(spine):
-            return lm_solver.minimize(_objective(spine), ctx.params)
+        def _fit(spine, x0):
+            return lm_solver.minimize(_objective(spine), x0)
 
         if ctx.manual_curl is not None:
             # The user set the sheet. Freeze it and re-optimise ONLY the pose
@@ -1866,10 +1828,18 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                   flush=True)
             return fit.x.astype(np.float32)
 
+        # Deterministic multi-start (#250): the plain cubic from each seed,
+        # lowest robust cost wins; the γ grid then starts from the winning
+        # seed, so the extra start costs one solve, not one per γ.
         best_spine = None
-        best = _fit(None)
-        # No γ grid on a weak page: with a few short lines any γ that lowers
-        # the robust cost by ε wins, and lands on the grid edge (D09, D10).
+        best, x_seed = None, ctx.params
+        for seed in self._curl_seeds(ctx.params, ctx.binding_side):
+            fit = _fit(None, seed)
+            if best is None or fit.fun < best.fun:
+                best, x_seed = fit, seed
+        # No γ grid on a weak page (#248): with a few short lines any γ
+        # that lowers the robust cost by ε wins, and lands on the grid
+        # edge (D09, D10).
         if not weak and self.spine_gammas and ctx.binding_side is not None:
             w_m = float(ctx.model_dims[0])
             x0 = w_m if ctx.binding_side == "right" else 0.0
@@ -1880,7 +1850,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             for gamma in self.spine_gammas:
                 for sign in (1.0, -1.0):
                     cand = lm_solver.SpineCurl(sign * gamma, s_x, x0)
-                    fit = _fit(cand)
+                    fit = _fit(cand, x_seed)
                     if fit.fun < best.fun:
                         best, best_spine = fit, cand
         ctx.spine = best_spine
