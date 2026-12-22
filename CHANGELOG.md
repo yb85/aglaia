@@ -6,6 +6,12 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Geometry harness: glyph ruler** (#320). Reports how evenly the letters of
+  an output page are scaled, across (`gx`, mm) and down (`gv`, %), on
+  synthetic, fixture and real pages. Footnotes and headings do not bias it.
+
 ### Removed
 
 - **The `unlimited` OCR engine** (#261), Baidu Unlimited-OCR in an

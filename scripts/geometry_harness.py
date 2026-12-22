@@ -50,6 +50,13 @@ Real-page metrics (fixture and real modes), per page:
               cells covered by text lines (≈ 1.0–1.3 on a healthy page; the
               whole-page version of the review inflated on extrapolated
               margins and gutter decompression);
+  * `gx`, `gv` the glyph ruler (`aglaia/processors/glyph_ruler.py`): the
+              horizontal error in mm that uneven letter widths imply, and the
+              letter-size change from top to bottom in %. The only real-page
+              numbers that see the horizontal scale of the TEXT itself, not
+              of the fitted map. Font-size changes do not count; None on a
+              page with too few separate letters. Also reported on synthetic
+              pages, next to the truth;
   * `flags`   the review signals of #249: T1 implausible quad, D1 clamped
               curl on a weak page, D2 stretch on a weak page, D3 extreme
               stretch. "Weak" is approximated as a trap with < 10 baselines
@@ -602,6 +609,7 @@ def run_synthetic(scenes: list[Scene], steps: list[dict], *, save_dir: Path | No
         res.update(trap_mode=trap_mode,
                    dewarp_ok=bool(dew.get("success")),
                    ms={r.processor: round(r.ms, 1) for r in recs if r.processor in GEOMETRY})
+        res.update(glyph_scores(buf.buffer, buf.dpi or rend.dpi))
         out[sc.name] = res
         if save_dir is not None:
             save_dir.mkdir(parents=True, exist_ok=True)
@@ -627,6 +635,13 @@ def text_lines(img: np.ndarray):
     keep = [i for i in range(1, n)
             if stats[i, 2] >= g.shape[1] * 0.3 and stats[i, 3] <= g.shape[0] * 0.05]
     return labels, stats, keep
+
+
+def glyph_scores(img: np.ndarray, dpi: float) -> dict:
+    """`gx` (mm) and `gv` (%) of an output page — see the module docstring."""
+    from aglaia.processors import glyph_ruler
+    f = glyph_ruler.measure(img, dpi)
+    return {"gx": f.x_error_mm() if f else None, "gv": f.v_change_pct() if f else None}
 
 
 def baseline_curvature(labels: np.ndarray, stats: np.ndarray, keep: list[int]) -> float:
@@ -801,7 +816,7 @@ def project_pages(conn):
 def score_page(conn, pg: dict) -> dict:
     """Stored-output metrics of one page (see the module docstring)."""
     dew, trap = pg["dewarp"], pg["trap"]
-    img, _dpi = _decode(conn, dew["image_id"])
+    img, dpi = _decode(conn, dew["image_id"])
     labels, stats, keep = text_lines(img)
     curv = baseline_curvature(labels, stats, keep)
     jx: dict = {}
@@ -818,7 +833,7 @@ def score_page(conn, pg: dict) -> dict:
             jx = {"error": repr(e)}
     return {"page": f"{pg['idx']}{pg['branch']}", "curv": curv,
             "vert": margin_verticality(stats, keep), "jx": jx.get("jx"),
-            "jx_page": jx.get("jx_page"),
+            "jx_page": jx.get("jx_page"), **glyph_scores(img, dpi),
             "flags": review_flags(trap["meta"], dew["meta"], jx.get("jx_page")),
             # the joint step's time is all "dewarp" (one node, both roles)
             "trap_ms": None if trap is dew else trap["ms"], "dewarp_ms": dew["ms"],
@@ -972,6 +987,8 @@ def summarize_pages(pages: list[dict]) -> dict:
     c = np.array([_nan(p["curv"]) for p in pages])
     v = np.array([_nan(p["vert"]) for p in pages])
     j = np.array([_nan(p["jx"]) for p in pages])
+    gx = np.array([_nan(p.get("gx")) for p in pages])
+    gv = np.abs([_nan(p.get("gv")) for p in pages])
     flagged = [p["page"] for p in pages if p["flags"]]
     return {"pages": len(pages), "ok": sum(p["dewarp_ok"] for p in pages),
             "curv_mean": float(np.nanmean(c)) if len(c) else None,
@@ -980,6 +997,10 @@ def summarize_pages(pages: list[dict]) -> dict:
             "vert_worst": float(np.nanmax(v)) if np.isfinite(v).any() else None,
             "jx_median": float(np.nanmedian(j)) if np.isfinite(j).any() else None,
             "jx_worst": float(np.nanmax(j)) if np.isfinite(j).any() else None,
+            "gx_median": float(np.nanmedian(gx)) if np.isfinite(gx).any() else None,
+            "gx_worst": float(np.nanmax(gx)) if np.isfinite(gx).any() else None,
+            "gv_median": float(np.nanmedian(gv)) if np.isfinite(gv).any() else None,
+            "gv_worst": float(np.nanmax(gv)) if np.isfinite(gv).any() else None,
             "flagged": len(flagged),
             "trap_p50_ms": _p50([p["trap_ms"] for p in pages]),
             "dewarp_p50_ms": _p50([p["dewarp_ms"] for p in pages])}
@@ -1012,7 +1033,7 @@ def print_report(rep: dict) -> None:
     if syn:
         print("\nSYNTHETIC — error after best similarity, mm (text block; gutter = its third at the binding)")
         print(f"{'scene':<18}{'rms':>7}{'max':>7}{'rms_x':>7}{'rms_y':>7}"
-              f"{'g.rms_x':>8}{'g.max':>7}{'cover':>7}  trap / dewarp")
+              f"{'g.rms_x':>8}{'g.max':>7}{'cover':>7}{'gx':>7}{'gv%':>7}  trap / dewarp")
         for name, r in syn.items():
             if "all" not in r:
                 print(f"{name:<18}  {r.get('error')}")
@@ -1020,7 +1041,7 @@ def print_report(rep: dict) -> None:
             a, g = r["all"], r.get("gutter", {})
             print(f"{name:<18}{_f(a['rms'])}{_f(a['max'])}{_f(a['rms_x'])}{_f(a['rms_y'])}"
                   f"{_f(g.get('rms_x'), '8.3f')}{_f(g.get('max'))}{_f(r['coverage'], '7.2f')}"
-                  f"  {r['trap_mode']} / {'ok' if r['dewarp_ok'] else 'FAILED'}")
+                  f"{_f(r.get('gx'))}{_f(r.get('gv'), '7.2f')}  {r['trap_mode']} / {'ok' if r['dewarp_ok'] else 'FAILED'}")
         s = rep["summary"]["synthetic"]
         print(f"{'MEAN / WORST':<18}{_f(s['rms_mean'])}{_f(s['max_worst'])}"
               f"    gutter rms mean {_f(s['gutter_rms_mean'], '5.3f')}")
@@ -1040,6 +1061,8 @@ def print_report(rep: dict) -> None:
               "   (legacy ab_pipeline metric)")
         print(f"  margin tilt deg   median {_f(s['vert_median'])}  worst {_f(s['vert_worst'])}")
         print(f"  jx in support     median {_f(s['jx_median'])}  worst {_f(s['jx_worst'])}")
+        print(f"  glyph x error mm  median {_f(s['gx_median'])}  worst {_f(s['gx_worst'])}")
+        print(f"  glyph |size| v %  median {_f(s['gv_median'])}  worst {_f(s['gv_worst'])}")
         print(f"  review flags      {s['flagged']} page(s)")
         print(f"  perf p50          trap {s['trap_p50_ms']:.0f} ms + dewarp {s['dewarp_p50_ms']:.0f} ms")
         flagged = [p for p in block["pages"] if p["flags"]]
@@ -1068,11 +1091,13 @@ def compare(old: dict, new: dict) -> None:
             ga, gb = a.get("gutter", {}).get("rms"), b.get("gutter", {}).get("rms")
             print(f"  {name:<18} rms {a['all']['rms']:.3f} → {b['all']['rms']:.3f}   "
                   f"max {a['all']['max']:.3f} → {b['all']['max']:.3f}   "
-                  f"gutter {_f(ga, '5.3f')} → {_f(gb, '5.3f')}")
+                  f"gutter {_f(ga, '5.3f')} → {_f(gb, '5.3f')}   "
+                  f"gx {_f(a.get('gx'), '5.3f')} → {_f(b.get('gx'), '5.3f')}")
     for key in ("fixture",):
         if (old.get(key) or {}).get("pages") and (new.get(key) or {}).get("pages"):
             a, b = summarize_pages(old[key]["pages"]), summarize_pages(new[key]["pages"])
-            for k in ("curv_mean", "curv_worst", "vert_worst", "jx_worst", "flagged",
+            for k in ("curv_mean", "curv_worst", "vert_worst", "jx_worst", "gx_median",
+                      "gx_worst", "gv_median", "flagged",
                       "trap_p50_ms", "dewarp_p50_ms"):
                 print(f"  {key}.{k:<14} {_f(a[k], '8.3f')} → {_f(b[k], '8.3f')}")
     for path in ("stamps",):
