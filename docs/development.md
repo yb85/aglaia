@@ -93,7 +93,7 @@ See `docs/processors.md` — "Writing a new processor". One step:
 
 `tests/test_processing_chain.py` is the integration smoke test: it builds a 1-element Integrated chain with `SkewFinder`, feeds a synthetic skewed line, and waits for the corresponding `image_event`.
 
-**CI runs only for a release** (#314). `ci.yml` (macOS + Windows suite) does not run on push or pull request, to save Actions minutes: `publish.yml` and `release.yml` call it on a version tag (`v*.*.*`), and their build jobs wait for it, so a red suite publishes nothing. The local checks — `uv run pytest`, `uvx ruff check`, `mypy` — are the gate before a push. To test a branch on the runners, start CI by hand: `gh workflow run ci.yml --ref <branch>`.
+**CI runs only for a release** (#314). `ci.yml` (macOS + Windows suite) does not run on push or pull request, to save Actions minutes: `publish.yml` calls it on a version tag (`v*.*.*`) and waits for it, so a red suite does not reach PyPI. In `release.yml` each platform's build runs the suite itself before it packages anything. The local checks — `uv run pytest`, `uvx ruff check`, `mypy` — are the gate before a push. To test a branch on the runners, start CI by hand: `gh workflow run ci.yml --ref <branch>`.
 
 ## A/B a pipeline change (measure the output, not the objective)
 

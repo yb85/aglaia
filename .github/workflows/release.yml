@@ -32,25 +32,32 @@ name: release
 on:
   push:
     tags: ['v*.*.*']
-  # By hand, for a tag whose macOS job failed: builds that one file again.
-  #   gh workflow run release.yml -f tag=v1.2.3
+  # By hand, for an existing tag: builds the files of the chosen platforms.
+  #   gh workflow run release.yml -f tag=v1.2.3 -f platforms=windows-linux
   workflow_dispatch:
     inputs:
       tag:
         description: Existing version tag (vX.Y.Z)
         required: true
+      platforms:
+        description: Files to build
+        type: choice
+        options: [macos, windows-linux, all]
+        default: macos
 
 permissions:
   contents: write   # create the GitHub Release + upload assets
 
+# No shared test job: each build runs the whole suite on its own system before
+# it packages anything. A common gate made Windows and Linux wait for a macOS
+# runner, which GitHub can take days to give.
+#
+# The release starts as a PRE-RELEASE, so the website's `releases/latest` links
+# keep the previous, complete version. When every file is there:
+#   gh release edit vX.Y.Z --prerelease=false --latest
 jobs:
-  ci:
-    if: github.event_name == 'push'   # by hand: `build` runs the suite itself
-    uses: ./.github/workflows/ci.yml   # the test gate (#314): no release on a red suite
-
   build:
-    needs: ci
-    if: ${{ !cancelled() && (needs.ci.result == 'success' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ github.event_name == 'push' || inputs.platforms != 'windows-linux' }}
     runs-on: macos-26   # Apple Silicon (arm64) — tier-1 target
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
@@ -172,6 +179,16 @@ jobs:
         # versioned asset (which the Cask / formula pin by sha256).
         run: cp dist/Aglaia-*.dmg dist/Aglaia-macos-arm64.dmg
 
+      - name: Create the release page (pre-release) if there is none
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 ||
+            gh release create "$TAG" --verify-tag --prerelease --generate-notes \
+              --title "Aglaïa ${TAG#v}" ||
+            gh release view "$TAG" >/dev/null   # another job was faster
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -184,21 +201,24 @@ jobs:
             dist/SHA256SUMS.txt
 
   build-windows:
-    needs: ci
+    if: ${{ github.event_name == 'push' || inputs.platforms != 'macos' }}
     runs-on: windows-latest
     # Authenticode signing is OPTIONAL: set WINDOWS_CERT_PFX_BASE64 +
     # WINDOWS_CERT_PASSWORD to ship a signed exe (SmartScreen-friendly).
     # Without them an unsigned ZIP still ships.
     env:
+      TAG: ${{ inputs.tag || github.ref_name }}
       WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
       WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
 
       - name: Derive version from tag
         id: ver
         shell: bash
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+        run: echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
       - name: Install uv
         uses: astral-sh/setup-uv@v5
@@ -280,9 +300,20 @@ jobs:
             "$h  $($_.Name)"
           } | Out-File -Encoding ascii SHA256SUMS-windows.txt
 
+      - name: Create the release page (pre-release) if there is none
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 ||
+            gh release create "$TAG" --verify-tag --prerelease --generate-notes \
+              --title "Aglaïa ${TAG#v}" ||
+            gh release view "$TAG" >/dev/null   # another job was faster
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ env.TAG }}
           name: "Aglaïa ${{ steps.ver.outputs.version }}"
           generate_release_notes: true
           files: |
@@ -291,16 +322,20 @@ jobs:
             dist/SHA256SUMS-windows.txt
 
   build-linux:
-    needs: ci
+    if: ${{ github.event_name == 'push' || inputs.platforms != 'macos' }}
     # ubuntu-22.04 (glibc 2.35) for AppImage portability — building on a newer
     # glibc would exclude older distros from running the result.
     runs-on: ubuntu-22.04
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
 
       - name: Derive version from tag
         id: ver
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+        run: echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
       - name: Install uv
         uses: astral-sh/setup-uv@v5
@@ -353,9 +388,20 @@ jobs:
       - name: Checksum
         run: cd dist && sha256sum Aglaia-x86_64.AppImage | tee SHA256SUMS-linux.txt
 
+      - name: Create the release page (pre-release) if there is none
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 ||
+            gh release create "$TAG" --verify-tag --prerelease --generate-notes \
+              --title "Aglaïa ${TAG#v}" ||
+            gh release view "$TAG" >/dev/null   # another job was faster
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ env.TAG }}
           name: "Aglaïa ${{ steps.ver.outputs.version }}"
           generate_release_notes: true
           files: |
