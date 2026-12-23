@@ -275,7 +275,7 @@ jobs:
         env:
           AGLAIA_VERSION: ${{ steps.ver.outputs.version }}
         run: |
-          choco install innosetup --no-progress -y
+          # The runner image has Inno Setup.
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" packaging\aglaia.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
 
