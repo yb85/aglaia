@@ -21,7 +21,7 @@ on:
 
 jobs:
   test:
-    runs-on: macos-15   # Apple Silicon. macos-14 was retired by GitHub (2026-11).
+    runs-on: macos-26   # Apple Silicon
     steps:
       - uses: actions/checkout@v4
 
