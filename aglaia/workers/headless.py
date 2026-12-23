@@ -783,6 +783,11 @@ class _LogDrainer(threading.Thread):
     #: not evidence. Its own docstring asks callers to debounce.
     _IDLE_CONFIRMATIONS = 4
     _IDLE_POLL_S = 0.25
+    #: Seconds of unbroken idleness after which scans that never reported a
+    #: branch are given up: their page failed, so no event will come. Longer
+    #: than `quiesce_s` because stopping too early loses pages, while this
+    #: wait is only ever paid by a run that already has a failed page.
+    _STALL_S = 30.0
 
     def wait_for_completion(self, timeout_s: float, quiesce_s: float = 8.0,
                             chain=None) -> int:
@@ -791,7 +796,9 @@ class _LogDrainer(threading.Thread):
         Two phases, because a scan's branch count is dynamic (PageDetector
         emits 1–N layouts) so the total isn't known up front:
           1. every expected scan has emitted at least one branch (all scans
-             have started finishing), then
+             have started finishing) — or the chain has been idle for
+             ``_STALL_S``: a page that failed emits no branch, and waiting for
+             it would block until the timeout. Then
           2. the chain reports no work in flight, confirmed over several
              consecutive polls.
 
@@ -808,17 +815,28 @@ class _LogDrainer(threading.Thread):
         timer applies, so a caller that cannot supply a chain degrades to the
         previous behaviour instead of blocking to the timeout."""
         deadline = time.monotonic() + timeout_s
+        probe = getattr(chain, "is_idle", None)
+        last_busy = time.monotonic()
+        stalled = False
         while self.done_count() < self._total_expected and time.monotonic() < deadline:
+            try:
+                idle = callable(probe) and bool(probe())
+            except Exception:
+                idle = False            # cannot tell: keep waiting
+            if not idle:
+                last_busy = time.monotonic()
+            elif time.monotonic() - last_busy >= self._STALL_S:
+                stalled = True
+                break
             time.sleep(0.2)
         n = self.done_count()
         if n < self._total_expected:
-            print(
-                f"WARN: only {n}/{self._total_expected} scans finished within timeout.",
-                file=sys.stderr,
-            )
+            why = ("; no work is left, the others failed (see the errors above)."
+                   if stalled else " within timeout.")
+            print(f"WARN: only {n}/{self._total_expected} scans finished{why}",
+                  file=sys.stderr)
             return n
 
-        probe = getattr(chain, "is_idle", None)
         if not callable(probe):
             # Phase 2, legacy: wait for branch activity to go silent.
             while time.monotonic() < deadline:

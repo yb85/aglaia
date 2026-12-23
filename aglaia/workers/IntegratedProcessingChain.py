@@ -1568,6 +1568,16 @@ class IntegratedProcessingChain:
                     pass
                 _os._exit(0)
             except Exception as e:
+                # The item is dropped. Its markers must go with it, or the
+                # chain reads "busy" until this worker takes another item,
+                # which never comes after the last page.
+                if inflight is not None:
+                    _name = multiprocessing.current_process().name
+                    for _key in (_name, f"{_name}::busy"):
+                        try:
+                            inflight.pop(_key, None)
+                        except Exception:
+                            pass
                 if log_queue is not None:
                     log_queue.put(("error",
                         f"Integrated Worker Loop Error: {e}\n{traceback.format_exc()}"))

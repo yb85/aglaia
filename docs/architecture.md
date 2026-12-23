@@ -180,6 +180,11 @@ flowchart TD
   dropped on an error, a raw buffer) leaves it above 0, never below, and the
   floor applies. New code that queues work must count it (`_count_put`,
   `_count`), and mark the ref `counted` for it to be marked done.
+
+  A page that **fails** emits no `branch_ready`, so phase 1 also ends when the
+  chain has been idle for 30 s without a break (`_STALL_S`): the run then warns
+  "only n/m scans finished" and goes on to OCR and export. An error that
+  reaches the worker loop drops the item together with its `_inflight` keys.
 - `SIGTERM` is hooked to raise `KeyboardInterrupt` for clean shutdown. In a
   worker it raises `SystemExit` (`worker_lifecycle.exit_cleanly_on_sigterm`):
   killed on the spot mid-`put`, a worker would keep the log queue's
