@@ -3536,6 +3536,10 @@ La désactivation d’étapes par page est autre chose et n’est PAS effacée :
         <source>OK — {n_stages} stage(s), {n_leaves} final leaves.</source>
         <translation>OK — {n_stages} étape(s), {n_leaves} feuilles finales.</translation>
     </message>
+    <message>
+        <source>Final output not shown: {err}</source>
+        <translation>Résultat final non affiché : {err}</translation>
+    </message>
 </context>
 <context>
     <name>PipelineProgressBar</name>

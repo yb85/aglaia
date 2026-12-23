@@ -66,6 +66,9 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Pipeline editor: the preview shows the final output again** (#326). The
+  `replay` frame was missing for every pipeline. It now comes from the engine
+  of a real run, and a failure is written in the status line.
 - **Title pages no longer drop to the bottom.** With one page size and automatic
   vertical alignment, the PDF export placed a page holding only a title at the
   foot, as if it were a chapter opening. Such a page is now centred at the

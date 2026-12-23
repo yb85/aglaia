@@ -20,17 +20,18 @@ It never special-cases a processor by name, so a plugin joins replay just by
 implementing the contract on its class (see aglaia.processors.replay_transform
 and AbstractImageProcessor).
 
-Public entry point:
-    `replay_branch(conn, scan_id, branch_path) -> (np.ndarray, dict)`
-
-Returns the replayed image + a meta blob describing what was applied.
+Public entry points, both returning the replayed image + a meta blob
+describing what was applied:
+    `replay_branch(conn, scan_id, branch_path)` — a stored page;
+    `replay_trail(nodes, load_image)` — the engine itself, on a node trail
+    from anywhere (the pipeline editor's preview has no database).
 """
 from __future__ import annotations
 
 import json
 import os
 import sqlite3
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 import cv2
 import numpy as np
@@ -261,6 +262,10 @@ def trail_review_reasons(nodes) -> list:
     return out
 
 
+class NothingToReplay(ValueError):
+    """The trail holds no replay-participating step (a flat pipeline)."""
+
+
 def replay_branch(conn: sqlite3.Connection, scan_id: int,
                   branch_path: Optional[str] = None,
                   *, dpi: float = 300.0) -> tuple[np.ndarray, dict]:
@@ -313,6 +318,27 @@ def replay_branch(conn: sqlite3.Connection, scan_id: int,
         })
         cur_id = row["parent_id"]
     nodes.reverse()
+
+    def load_image(image_id) -> np.ndarray:
+        row = conn.execute("SELECT blob FROM images WHERE id=?",
+                           (image_id,)).fetchone()
+        if row is None:
+            raise ValueError(f"No image blob for id={image_id}")
+        return _decode_image(bytes(row["blob"]))
+
+    return replay_trail(nodes, load_image, dpi=dpi,
+                        debug_tag=f"scan{scan_id:02d}_br{branch_path or '-'}")
+
+
+def replay_trail(nodes: list[dict], load_image: Callable[[Any], np.ndarray],
+                 *, dpi: float = 300.0, debug_tag: str = ""
+                 ) -> tuple[np.ndarray, dict]:
+    """Replay one page's node trail, root → leaf.
+
+    Each node: `id`, `step_idx`, `step_name`, `processor_name`, `image_id`
+    (None when the step kept no image) and `meta`. `load_image(image_id)`
+    returns the pixels of the one node the replay starts from; the array is
+    not modified."""
     if not nodes:
         raise ValueError("Empty node trail")
 
@@ -345,11 +371,7 @@ def replay_branch(conn: sqlite3.Connection, scan_id: int,
     candidate_nodes = nodes[source_idx + 1:]
 
     source_node = nodes[source_idx]
-    source_image_id = source_node["image_id"]
-    img_row = conn.execute("SELECT blob FROM images WHERE id=?", (source_image_id,)).fetchone()
-    if img_row is None:
-        raise ValueError(f"No image blob for id={source_image_id}")
-    buf = _decode_image(bytes(img_row["blob"]))
+    buf = load_image(source_node["image_id"])
 
     # Build initial ROI mask: from the source node's `roi` meta if
     # present (set by PageDetector), else the full image. The mask
@@ -382,7 +404,7 @@ def replay_branch(conn: sqlite3.Connection, scan_id: int,
 
     steps = _ordered_replay_steps(candidate_nodes)
     if not steps:
-        raise ValueError("No replay-participating nodes")
+        raise NothingToReplay("No replay-participating nodes")
     fuse = not os.environ.get("AGLAIA_REPLAY_NOFUSE")
     debug_dir = os.environ.get("AGLAIA_REPLAY_DEBUG")
     applied = []
@@ -417,9 +439,7 @@ def replay_branch(conn: sqlite3.Connection, scan_id: int,
         if cls is None:
             i += 1
             continue
-        ctx = ReplayContext(
-            dpi=dpi, debug_dir=debug_dir,
-            debug_tag=f"scan{scan_id:02d}_br{branch_path or '-'}")
+        ctx = ReplayContext(dpi=dpi, debug_dir=debug_dir, debug_tag=debug_tag)
         buf, mask = cls.apply_replay(buf, mask, n["meta"]["replay_params"], ctx)
         _record(n)
         i += 1
