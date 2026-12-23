@@ -4361,7 +4361,7 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
     </message>
     <message>
         <location filename="../processors/MarginSetter.py" line="148"/>
-        <location filename="../processors/PageDetector.py" line="716"/>
+        <location filename="../processors/PageDetector.py" line="851"/>
         <location filename="../processors/TrapezoidalCorrection.py" line="252"/>
         <source>Margin (mm)</source>
         <translation type="unfinished"></translation>
@@ -4387,28 +4387,28 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../processors/PageDetector.py" line="694"/>
+        <location filename="../processors/PageDetector.py" line="829"/>
         <source>Find pages</source>
         <extracomment>A gap narrower than this × the median page width takes no blank page.</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../processors/PageDetector.py" line="695"/>
+        <location filename="../processors/PageDetector.py" line="830"/>
         <source>Finds each page in the photo and cuts it out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../processors/PageDetector.py" line="714"/>
+        <location filename="../processors/PageDetector.py" line="849"/>
         <source>Pages per photo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../processors/PageDetector.py" line="715"/>
+        <location filename="../processors/PageDetector.py" line="850"/>
         <source>Empty page</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../processors/PageDetector.py" line="717"/>
+        <location filename="../processors/PageDetector.py" line="852"/>
         <source>Detection model</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4600,85 +4600,90 @@ Many bugs are already fixed upstream — filing one from an old build can waste 
 <context>
     <name>ScanItemWidget</name>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="422"/>
+        <location filename="../gui/ScanItemWidget.py" line="452"/>
         <source>Discard scan</source>
         <extracomment>Re-run this one scan from its raw capture.</extracomment>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="435"/>
-        <location filename="../gui/ScanItemWidget.py" line="1451"/>
+        <location filename="../gui/ScanItemWidget.py" line="465"/>
+        <location filename="../gui/ScanItemWidget.py" line="1480"/>
         <source>Scan {idx}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="457"/>
+        <location filename="../gui/ScanItemWidget.py" line="487"/>
         <source>Re-run this scan</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="1028"/>
+        <location filename="../gui/ScanItemWidget.py" line="918"/>
+        <source>Empty page</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/ScanItemWidget.py" line="1057"/>
         <source>Show page</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="1028"/>
+        <location filename="../gui/ScanItemWidget.py" line="1057"/>
         <source>Hide page</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="1040"/>
+        <location filename="../gui/ScanItemWidget.py" line="1069"/>
         <source>OCR up to date</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="1042"/>
+        <location filename="../gui/ScanItemWidget.py" line="1071"/>
         <source>OCR is stale — selected page changed since OCR ran. Re-run OCR.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="1135"/>
+        <location filename="../gui/ScanItemWidget.py" line="1164"/>
         <source>Pending
 Image…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="1274"/>
+        <location filename="../gui/ScanItemWidget.py" line="1303"/>
         <source>Step disabled for this page — click to re-enable</source>
         <translation>Step disabled for this page — click to re-enable</translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="1276"/>
+        <location filename="../gui/ScanItemWidget.py" line="1305"/>
         <source>Click to disable this step for this page</source>
         <translation>Click to disable this step for this page</translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="1291"/>
+        <location filename="../gui/ScanItemWidget.py" line="1320"/>
         <source>This step can&apos;t be disabled per page</source>
         <translation>This step can&apos;t be disabled per page</translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="1473"/>
+        <location filename="../gui/ScanItemWidget.py" line="1502"/>
         <source> (Input)</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="1478"/>
+        <location filename="../gui/ScanItemWidget.py" line="1507"/>
         <source> [{idx}/{total}]</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="1482"/>
+        <location filename="../gui/ScanItemWidget.py" line="1511"/>
         <source> ({step})</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="1494"/>
+        <location filename="../gui/ScanItemWidget.py" line="1523"/>
         <source>{dpi} dpi</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="1506"/>
+        <location filename="../gui/ScanItemWidget.py" line="1535"/>
         <source>No page detected in this scan</source>
         <translation type="unfinished"></translation>
     </message>
