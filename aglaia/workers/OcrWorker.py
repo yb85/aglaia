@@ -360,25 +360,29 @@ class OcrWorker(QThread):
         self.log_line.emit(
             "info", f"Mistral batch: assembling + uploading {len(run_ids)} "
             f"page(s)…")
+        repo = MistralBatchRepo(conn)
+        sent: set[int] = set()          # runs whose job exists at Mistral
+
+        def _record(job: dict) -> None:
+            repo.add_submitted(job)
+            sent.update(job["run_ids"])
+
         try:
             jobs = mistral_batch.submit(api_key, img_rows, run_ids,
-                                        self._db_path)
+                                        self._db_path, on_job=_record)
         except Exception as e:
             err = f"{type(e).__name__}: {e}"
             self.log_line.emit("error", f"Batch submit failed: {err}")
             for run_id in run_ids:
-                ocr_repo.fail(run_id, "batch submit failed: " + err)
+                if run_id not in sent:
+                    ocr_repo.fail(run_id, "batch submit failed: " + err)
+            if sent:
+                self.log_line.emit(
+                    "warn", f"{len(sent)} of {len(run_ids)} page(s) were "
+                    f"already sent; 'Check result' will bring them in.")
             self.batch_submitted.emit(0, err)
             return
 
-        repo = MistralBatchRepo(conn)
-        for j in jobs:
-            repo.add(j["job_id"], input_file_id=j.get("input_file_id"),
-                     chunk=j.get("chunk", 0),
-                     chunks_total=j.get("chunks_total", 1),
-                     page_count=j.get("page_count"), status="QUEUED",
-                     run_ids=j.get("run_ids"))
-        conn.commit()
         self.log_line.emit(
             "info", f"Mistral batch: submitted {len(jobs)} job(s). Track them "
             f"on the OCR card or the Jobs tab; pull results with 'Check "

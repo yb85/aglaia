@@ -133,10 +133,12 @@ def test_paragraphs_come_out_in_reading_order(tmp_path):
 
 
 def test_a_skipped_row_does_not_shift_the_text_onto_the_next_page(tmp_path):
-    """The bitonal builder skips a non-BW row. The layer used to be indexed by
+    """A colour row that cannot be decoded is skipped. The layer used to be indexed by
     PDF page against a list indexed by row, so every page after the gap got
     the NEXT page's text — worse than no text."""
     db = _project(tmp_path, [("BW", PAGE_1), ("GRAY", PAGE_2), ("BW", PAGE_3)])
+    db.execute("UPDATE images SET blob = ? WHERE type = 'GRAY'", (b"broken",))
+    db.commit()
     out = tmp_path / "o.pdf"
     assert create_pdf_from_db(db, out, compression="g4",
                               add_ocr_layer=True, engine="mistral_cloud")
@@ -145,6 +147,16 @@ def test_a_skipped_row_does_not_shift_the_text_onto_the_next_page(tmp_path):
     assert PAGE_1[0] in texts[0]
     assert PAGE_3[0] in texts[1]
     assert PAGE_2[0] not in texts[1]
+
+
+@pytest.mark.parametrize("compression", ["g4", "jbig2", "auto"])
+def test_a_grey_page_is_exported_with_its_text(tmp_path, compression):
+    db = _project(tmp_path, [("BW", PAGE_1), ("GRAY", PAGE_2), ("BW", PAGE_3)])
+    out = tmp_path / "o.pdf"
+    assert create_pdf_from_db(db, out, compression=compression,
+                              add_ocr_layer=True, engine="mistral_cloud")
+    texts = [" ".join(t.split()) for t in _page_texts(out)]
+    assert [p[0] in t for p, t in zip((PAGE_1, PAGE_2, PAGE_3), texts)] == [True] * 3
 
 
 def test_a_blank_page_is_not_a_failure(tmp_path):

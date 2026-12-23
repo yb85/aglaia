@@ -543,75 +543,89 @@ def inject_ocr_layer(pdf_path: Path, ocr_per_page: list,
     return stats
 
 
+def _resolve_bw_engine(engine: str) -> str:
+    """"jbig2" when its encoder is installed, else "g4"."""
+    if engine != "jbig2":
+        return engine
+    # Probe the actual encoder symbol, not just `import aglaia_jbig2`:
+    # the repo ships an `aglaia_jbig2/` crate dir, so a bare import
+    # succeeds as a *namespace package* (when the wheel isn't built)
+    # while `encode_page_lossless` is missing — which silently broke
+    # JBIG2 export (build raised mid-loop → no file). Importing the
+    # function forces a real availability check → clean G4 fallback.
+    try:
+        from aglaia_jbig2 import encode_page_lossless  # noqa: F401
+    except Exception:
+        import sys
+        print("[pdf_export] aglaia_jbig2 encoder unavailable; "
+              "falling back to G4", file=sys.stderr)
+        return "g4"
+    return engine
+
+
+def _bitonal_xobject(pdf: "pikepdf.Pdf", row, engine: str
+                     ) -> tuple["pikepdf.Object", int, int]:
+    """`(image XObject, width, height)` of a BW row, 1 bit per pixel."""
+    im = _row_to_pil(row)
+    w, h = im.width, im.height
+    if engine == "jbig2":
+        return _make_image_xobject(
+            pdf, width=w, height=h, stream=_jbig2_compress(im),
+            pdf_filter=Name.JBIG2Decode), w, h
+    return _make_image_xobject(
+        pdf, width=w, height=h, stream=_g4_compress(im),
+        pdf_filter=Name.CCITTFaxDecode,
+        decode_parms={
+            "K": -1,
+            "Columns": w,
+            "Rows": h,
+            # PIL writes TIFF G4 with Photometric=0 (white=0,
+            # black=1) — set BlackIs1 to match, otherwise PDF
+            # readers swap fg/bg and the page looks inverted.
+            "BlackIs1": True,
+        }), w, h
+
+
 def build_bitonal_pdf(rows: Sequence, output_path: Path, *, engine: str = "jbig2",
                       pages: list | None = None,
                       layout: "Layout | None" = None) -> bool:
-    """Build a PDF whose every page is one bitonal image XObject.
+    """Build a PDF with every page in the smallest form its type allows.
 
-    `engine`: "jbig2" (lossless via aglaia_jbig2; falls back to G4 if the
-    module is missing) or "g4" (CCITTFaxDecode K=-1).
+    BW rows become 1-bit images; a colour or grey row among them (a cover, a
+    plate) is embedded as a JPEG, as `build_native_pdf` does. The choice is
+    made per page: one colour page must neither be dropped nor turn a whole
+    book into JPEGs.
+
+    `engine`, for the BW rows: "jbig2" (lossless via aglaia_jbig2; falls back
+    to G4 if the module is missing) or "g4" (CCITTFaxDecode K=-1).
 
     `layout`: match page size (#225), as in `build_native_pdf`.
 
-    Returns True on success. Rows must already be filtered to BW images
-    (mixed inputs are skipped silently per row to avoid breaking the
-    export when one source isn't bitonal).
+    Returns True on success. A colour row that cannot be decoded is skipped;
+    `pages` receives the index of each row that became a page.
     """
     if pikepdf is None:
         raise RuntimeError(f"pikepdf required for bitonal PDF export: {_PIKEPDF_ERR}")
-    if engine == "jbig2":
-        # Probe the actual encoder symbol, not just `import aglaia_jbig2`:
-        # the repo ships an `aglaia_jbig2/` crate dir, so a bare import
-        # succeeds as a *namespace package* (when the wheel isn't built)
-        # while `encode_page_lossless` is missing — which silently broke
-        # JBIG2 export (build raised mid-loop → no file). Importing the
-        # function forces a real availability check → clean G4 fallback.
-        try:
-            from aglaia_jbig2 import encode_page_lossless  # noqa: F401
-        except Exception:
-            import sys
-            print("[pdf_export] aglaia_jbig2 encoder unavailable; "
-                  "falling back to G4", file=sys.stderr)
-            engine = "g4"
-
+    engine = _resolve_bw_engine(engine)
     pdf = pikepdf.Pdf.new()
     items: list[tuple[int, object, float, float]] = []
+    procset = [Name.PDF, Name.ImageB]
     for idx, row in enumerate(rows):
-        if row["type"] != "BW":
-            continue
-        im = _row_to_pil(row)
-        w, h = im.width, im.height
+        if row["type"] == "BW":
+            img_obj, w, h = _bitonal_xobject(pdf, row, engine)
+        else:
+            try:
+                jpeg_bytes, w, h, cs = _row_to_jpeg(row)
+            except Exception:
+                continue
+            img_obj = _make_jpeg_xobject(pdf, width=w, height=h,
+                                         jpeg_bytes=jpeg_bytes, color_space=cs)
+            procset = [Name.PDF, Name.ImageC, Name.ImageI, Name.ImageB]
         dpi = _page_dpi(row)
-        page_w_pt = 72.0 * w / dpi
-        page_h_pt = 72.0 * h / dpi
-
-        if engine == "jbig2":
-            stream = _jbig2_compress(im)
-            img_obj = _make_image_xobject(
-                pdf, width=w, height=h, stream=stream,
-                pdf_filter=Name.JBIG2Decode,
-            )
-        else:  # g4
-            stream = _g4_compress(im)
-            img_obj = _make_image_xobject(
-                pdf, width=w, height=h, stream=stream,
-                pdf_filter=Name.CCITTFaxDecode,
-                decode_parms={
-                    "K": -1,
-                    "Columns": w,
-                    "Rows": h,
-                    # PIL writes TIFF G4 with Photometric=0 (white=0,
-                    # black=1) — set BlackIs1 to match, otherwise PDF
-                    # readers swap fg/bg and the page looks inverted.
-                    "BlackIs1": True,
-                },
-            )
-
-        items.append((idx, img_obj, page_w_pt, page_h_pt))
-
+        items.append((idx, img_obj, 72.0 * w / dpi, 72.0 * h / dpi))
     if not items:
         return False
-    _add_pages(pdf, items, layout, [Name.PDF, Name.ImageB], pages)
+    _add_pages(pdf, items, layout, procset, pages)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     pdf.save(str(output_path))
     return True

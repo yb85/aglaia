@@ -20,7 +20,7 @@ import json
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from .engine import OcrResult, engine_log
 from .mistral_cloud import MODEL, MistralCloudEngine
@@ -74,10 +74,14 @@ def _chunk_pdfs(eng: MistralCloudEngine, img_rows: list[dict]
 
 # ── submit ───────────────────────────────────────────────────────────────
 def submit(api_key: str, img_rows: list[dict], run_ids: list[int],
-           project_path: str) -> list[dict]:
+           project_path: str, *,
+           on_job: Callable[[dict], None] | None = None) -> list[dict]:
     """Upload + create one batch job per chunk. Returns a list of dicts:
-    ``{job_id, input_file_id, chunk, chunks_total, page_count, run_ids}`` —
-    persist these (MistralBatchRepo.add) so results can be pulled later."""
+    ``{job_id, input_file_id, chunk, chunks_total, page_count, run_ids}``.
+
+    `on_job` gets each dict as soon as its job exists: persist it there
+    (`MistralBatchRepo.add_submitted`). A job is billed once created, and a
+    later chunk can take minutes to upload or fail."""
     if len(run_ids) != len(img_rows):
         raise ValueError("run_ids must align 1:1 with img_rows")
     eng = MistralCloudEngine()
@@ -118,6 +122,8 @@ def submit(api_key: str, img_rows: list[dict], run_ids: list[int],
             "chunks_total": total, "page_count": n,
             "run_ids": run_ids[offset:offset + n],
         })
+        if on_job is not None:
+            on_job(out[-1])
         engine_log(f"[mistral_batch] submitted job {job.id} "
                    f"(chunk {ci + 1}/{total}, {n} page(s))", "info")
         offset += n
