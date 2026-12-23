@@ -6,6 +6,16 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **The app says when a newer version is available**, in one line on the startup
+  screen and in the status bar. It opens the download page, or gives the command
+  for a Homebrew, uv, pipx or pip install; nothing is installed by itself. The
+  check runs once a day and sends the app version, the system and its version,
+  and the processor type; the website also records the country. It can be turned
+  off in Settings → About, and a source checkout never checks. "Report a bug"
+  uses the same check (#370).
+
 ### Removed
 
 - **JAX, and the old page-dewarp solvers** (JAX, MLX, Powell) with the `backend`

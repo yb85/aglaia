@@ -942,6 +942,45 @@ mechanism:
 | while the dialog is up | the dialog is rejected, the loop reopens on the file |
 | with a project window open | `aglaia_restart="reopen"`, so the chain stops first |
 
+## Notice of a newer version
+
+One line, "Aglaïa X is available", on the startup screen and at the right of the
+status bar (`aglaia/gui/UpdateNotice.py`). There is no popup and no automatic
+installation. The × hides it until the next version.
+
+The check is in `aglaia/update_check.py`, without Qt. `launch_gui` starts it two
+seconds after launch, in a daemon thread, so that neither the window nor the exit
+waits for the server; the widgets only read what is stored, and a signal tells
+them when it changed. Only the GUI may import the module: `run`, `ocr` and
+`server` never check. "Report a bug" uses the same check, and also counts a
+version whose notice was hidden.
+
+- **Once a day**, across restarts. A failed check counts, so an offline computer
+  does not try at each start, and it does not erase a version already known.
+- **What is sent**: the User-Agent `Aglaia/1.0.1 (macOS 15.2; arm64)`, that is
+  the app version, the system and its version (the kernel's on Linux), and the
+  processor type. The website also records the country.
+- **What is accepted**: a plain `1.2.3` version. A pre-release is never
+  announced; a pre-release build hears about the final version. The page that
+  opens is a constant, never an address from the answer.
+- **Off**: Settings → About → "Look for a new version once a day". No request is
+  made then, not even by "Report a bug".
+
+What a click does depends on `install_kind()`:
+
+| Install | How it is recognised | Click |
+|---|---|---|
+| DMG, Windows installer, AppImage | packaged app | opens the download page |
+| Homebrew cask | the link to this `.app` that Homebrew keeps in `Caskroom/aglaia` | copies `brew upgrade --cask aglaia` |
+| Homebrew formula | runs from `Cellar/aglaia-cli` | copies `brew upgrade aglaia-cli` |
+| `uv tool`, pipx | `uv-receipt.toml`, `pipx_metadata.json` | copies their upgrade command |
+| pip | none of the others | copies `pip install --upgrade aglaia` |
+| source checkout, or pip from git or a folder | `pyproject.toml`, `direct_url.json` | no check and no notice |
+
+The cask and the DMG hold the same `.app`. With Homebrew in a folder other than
+`/opt/homebrew`, `/usr/local` or `$HOMEBREW_PREFIX`, the link is not found and
+the notice opens the download page.
+
 ## Menu bar
 
 `MainWindow._build_menu_bar` populates `self.menuBar()`. Qt places it natively
