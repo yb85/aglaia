@@ -6,6 +6,47 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **The app says when a newer version is available**, in one line on the startup
+  screen and in the status bar. It opens the download page, or gives the command
+  for a Homebrew, uv, pipx or pip install; nothing is installed by itself. The
+  check runs once a day and sends the app version, the system and its version,
+  and the processor type; the website also records the country. It can be turned
+  off in Settings → About, and a source checkout never checks. "Report a bug"
+  uses the same check (#370).
+- **JBIG2 in the Windows and Linux apps.** They compile the in-tree encoder like
+  the macOS one, so black-and-white PDFs are smaller than with CCITT G4. The
+  release check stops if the encoder is missing (#360). `Cargo.lock` is now in the
+  repository, so that each build uses the same Rust libraries.
+
+### Changed
+
+- **Pipeline editor in three columns**: steps, parameters, preview. The parameters
+  have the full height, and the editor shows the few main ones first, with plain
+  names. "All parameters" shows the others (#376).
+- **The step cards of the project window can be edited.** A click opens a card on
+  its main parameters, and "Set" changes the pipeline of this project only. Two
+  steps of the same type now have two cards, each with its own timing (#376).
+- The GitHub workflows use the current versions of their actions (Node.js 24),
+  and the release page no longer repeats its notes once per platform (#364).
+- The macOS app is built on a Mac with one command, `scripts/release_macos.sh`. A
+  version tag no longer starts a macOS build at GitHub (#365).
+- **OpenCV 5.** The apps and a source install use OpenCV 5.1, which `pip install
+  aglaia` already gave. On 81 real pages the quality and the speed are the same as
+  with 4.11 (#361).
+- **OpenCV is installed once.** `page-dewarp` and `mlx-vlm` also asked for
+  `opencv-python`, which writes into the same `cv2/` folder as
+  `opencv-python-headless`; a source install and the apps now hold only the
+  headless one. The Linux app is 14 MB smaller
+  (650 to 636 MB unpacked). In an existing checkout, run
+  `uv sync` with your extras and `--reinstall-package opencv-python-headless`
+  once: removing the other package deletes the shared folder (#361).
+- The app build collects the local OCR libraries on macOS only, where they are
+  installed (#358).
+- The PyPI package waits for the test suite on Linux and Windows, not on a macOS
+  runner that may never start.
+
 ### Removed
 
 - **JAX, and the old page-dewarp solvers** (JAX, MLX, Powell) with the `backend`
@@ -21,6 +62,17 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A page number alone at the foot or head of a page is no longer cut off.** The
   text detector does not see some isolated digits, mostly 1 to 9. The page crop
   now looks for them in the image itself, whatever the detector.
+- **An upgrade brings the new shipped pipelines.** The copies in the user's folder
+  stayed at the version of the first install, so an upgraded app ran old
+  pipelines. A copy without a change now follows the app, on existing installs
+  too. A changed copy is kept, and Aglaïa says when a newer version exists.
+  "Restore defaults" in the pipeline editor reads the app's own file, not the
+  user's copy (#368).
+- **"Update" in the pipeline editor** writes the file that is open. For a name with
+  `_` it made a second file with `-`, and the original did not change. "Save as"
+  asks before it replaces a file (#375).
+- **The Linux app** appears once in the applications menu, under Graphics, and
+  carries its description for software centres (#357).
 - **Voice control in the Linux app** no longer needs PortAudio installed on the
   computer: the app uses its own copy.
 

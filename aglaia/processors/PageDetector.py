@@ -845,7 +845,12 @@ class PageDetector(AbstractImageProcessor):
     def render_debug(cls, img, parent, meta, siblings=None):
         from aglaia.storage import debug_renderers as _dr
         return _dr._page_renderer(img, parent, meta, siblings=siblings)
-    _ESSENTIAL_PARAMS = ("backend", "max_pages", "margin_mm")
+    MAIN_OPTIONS = {
+        "max_pages": QT_TRANSLATE_NOOP("ProcessingBlock", "Pages per photo"),
+        "blank_page": QT_TRANSLATE_NOOP("ProcessingBlock", "Empty page"),
+        "margin_mm": QT_TRANSLATE_NOOP("ProcessingBlock", "Margin (mm)"),
+        "backend": QT_TRANSLATE_NOOP("ProcessingBlock", "Detection model"),
+    }
     OPTIONS = {
         "margin_mm": _f(2.0, 0.0, 50.0, 0.5,
                         "Padding around each detected text bbox before cropping."),

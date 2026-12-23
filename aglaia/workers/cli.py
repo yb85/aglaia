@@ -151,6 +151,10 @@ def run_list_commands(cfg: "CliConfig") -> bool:
         return False
     if cfg.list_pipelines:
         from aglaia.app_data import pipelines_dir
+        from aglaia.app_data.pipeline_copies import newer_shipped
+        notes = {"newer": "  (changed by you; the app has a newer version)",
+                 "maybe": "  (changed by you; the app may have a newer version)"}
+        kept = False
         print("Pipelines:")
         for p in sorted(pipelines_dir().glob("*.yaml")):
             name = p.stem
@@ -159,7 +163,12 @@ def run_list_commands(cfg: "CliConfig") -> bool:
                 name = (_yaml.safe_load(p.read_text(encoding="utf-8")) or {}).get("name") or p.stem
             except Exception:
                 pass
-            print(f"  {p.stem:24} {name}")
+            newer = newer_shipped(p)
+            kept = kept or newer is not None
+            print(f"  {p.stem:24} {name}{notes.get(newer, '')}")
+        if kept:
+            print("To use the app's version, rename or delete your file in "
+                  f"{pipelines_dir()}")
     if cfg.list_ocr:
         print("OCR engines:")
         try:

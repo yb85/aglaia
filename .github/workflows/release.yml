@@ -1,10 +1,12 @@
 name: release
 
-# Tag-driven release. Push a tag like `v1.2.3` and this builds, signs, and
-# publishes per-platform artifacts to one GitHub Release:
-#   * macOS   → Gatekeeper-clean DMG (signed + notarized)
+# Tag-driven release. Push a tag like `v1.2.3` and this builds and publishes to
+# one GitHub Release:
 #   * Windows → Inno Setup installer (.agl association) + portable ZIP
 #   * Linux   → AppImage (x86_64)
+# The macOS DMG is built on a Mac with scripts/release_macos.sh (#365): GitHub
+# has too few macOS runners. The `build` job below stays, by hand only, for when
+# no Mac is available (to look at again in February 2027).
 #
 # There is no CUDA build target: the page dewarp runs on the CPU (#59, #362).
 #
@@ -37,22 +39,21 @@ on:
       platforms:
         description: Files to build
         type: choice
-        options: [macos, windows, linux, windows-linux, all]
-        default: macos
+        options: [windows-linux, windows, linux, macos, all]
+        default: windows-linux
 
 permissions:
   contents: write   # create the GitHub Release + upload assets
 
 # No shared test job: each build runs the whole suite on its own system before
-# it packages anything. A common gate made Windows and Linux wait for a macOS
-# runner, which GitHub can take days to give.
+# it packages anything.
 #
 # The release starts as a PRE-RELEASE, so the website's `releases/latest` links
-# keep the previous, complete version. When every file is there:
-#   gh release edit vX.Y.Z --prerelease=false --latest
+# keep the previous, complete version. `scripts/release_macos.sh --check vX.Y.Z`
+# says if every file is there, and how to make it the public release.
 jobs:
-  build:
-    if: ${{ github.event_name == 'push' || inputs.platforms == 'macos' || inputs.platforms == 'all' }}
+  build:   # macOS, by hand only. Same steps as scripts/release_macos.sh
+    if: ${{ inputs.platforms == 'macos' || inputs.platforms == 'all' }}
     runs-on: macos-26   # Apple Silicon (arm64) — tier-1 target
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
@@ -63,7 +64,17 @@ jobs:
       UV_NO_SYNC: '1'                      # `uv run` must not swap those wheels back
       AGLAIA_NOTARY_PROFILE: aglaia-notary
     steps:
-      - uses: actions/checkout@v4
+      - name: Stop if the release already has its DMG
+        # Homebrew pins the DMG by checksum: a second one breaks the install.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$TAG" --json assets --jq '.assets[].name' | grep '\.dmg$'; then
+            echo "::error::$TAG already has a DMG. Delete it from the release page first."; exit 1
+          fi
+
+      - uses: actions/checkout@v7
         with:
           ref: refs/tags/${{ env.TAG }}
 
@@ -72,7 +83,7 @@ jobs:
         run: echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v10.4.2   # full version: v10 has no major tag
         with:
           enable-cache: true
 
@@ -185,11 +196,10 @@ jobs:
             gh release view "$TAG" >/dev/null   # another job was faster
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ env.TAG }}
           name: "Aglaïa ${{ steps.ver.outputs.version }}"
-          generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
             dist/Aglaia-*.dmg
@@ -206,7 +216,7 @@ jobs:
       WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
       WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: refs/tags/${{ env.TAG }}
 
@@ -216,7 +226,7 @@ jobs:
         run: echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
 
@@ -225,11 +235,11 @@ jobs:
         # local VLM OCR engines (glm / Surya) ride the `macos` (MLX)
         # and `cuda` (vLLM) backends, so they're not built here — Windows OCR
         # uses cloud (Mistral) + the EAST/heuristic layout fallback (apple_vision
-        # is macOS-only). `jbig2` (Rust/maturin) is omitted too; PDF output falls
-        # back to G4 compression.
+        # is macOS-only). `jbig2` compiles the in-tree `aglaia_jbig2` crate: uv
+        # fetches maturin, cargo + rustc come with the runner image (all three).
         run: >-
           uv sync --extra gui --extra server --extra voice --extra dev --extra package
-          --extra cloud
+          --extra cloud --extra jbig2
 
       - name: Tests (release gate)
         timeout-minutes: 20      # see ci.yml / #146
@@ -265,7 +275,7 @@ jobs:
         env:
           AGLAIA_VERSION: ${{ steps.ver.outputs.version }}
         run: |
-          choco install innosetup --no-progress -y
+          # The runner image has Inno Setup.
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" packaging\aglaia.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
 
@@ -306,11 +316,10 @@ jobs:
             gh release view "$TAG" >/dev/null   # another job was faster
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ env.TAG }}
           name: "Aglaïa ${{ steps.ver.outputs.version }}"
-          generate_release_notes: true
           files: |
             dist/Aglaia-windows-x64-setup.exe
             dist/Aglaia-windows-x64.zip
@@ -324,7 +333,7 @@ jobs:
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: refs/tags/${{ env.TAG }}
 
@@ -333,24 +342,25 @@ jobs:
         run: echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
 
       # libportaudio2: `sounddevice` ships no library for Linux, PyInstaller
       # copies the system's one into the app (voice control).
+      # appstream: appimagetool validates the app's metadata with it.
       - name: System libs (AppImage tooling + Qt xcb runtime + audio)
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libportaudio2 libfuse2 libxcb-cursor0 libxkbcommon-x11-0 libegl1 libgl1 \
+            appstream libportaudio2 libfuse2 libxcb-cursor0 libxkbcommon-x11-0 libegl1 libgl1 \
             libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
             libxcb-render-util0 libxcb-shape0 libxcb-xinerama0
 
       - name: Sync deps (no macos/cuda — Apple + Linux-GPU extras are off-target)
         run: >-
           uv sync --extra gui --extra server --extra voice --extra dev --extra package
-          --extra cloud
+          --extra cloud --extra jbig2
 
       - name: Tests (release gate)
         env:
@@ -398,11 +408,10 @@ jobs:
             gh release view "$TAG" >/dev/null   # another job was faster
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ env.TAG }}
           name: "Aglaïa ${{ steps.ver.outputs.version }}"
-          generate_release_notes: true
           files: |
             dist/Aglaia-x86_64.AppImage
             dist/SHA256SUMS-linux.txt

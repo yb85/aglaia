@@ -31,7 +31,7 @@ from aglaia.workers.Calibrator import (
     Calibrator, CaptureUndistorter, load_calibration, save_calibration,
 )
 
-from aglaia.workers.Initializer import load_pipeline_def, pipeline_step_descriptions
+from aglaia.workers.Initializer import load_pipeline_def
 from aglaia.storage.db import db_session
 from aglaia.storage.persister import Persister, make_thumb
 from aglaia.storage.repo import (
@@ -243,6 +243,20 @@ def _restored_review_meta(row) -> Optional[dict]:
             "review_reasons": list(meta.get("review_reasons") or [])}
 
 
+def _pipeline_rows(pdef: Optional[dict]) -> tuple[list[str], list[dict]]:
+    """The steps the chain runs: their instance names, as the chain makes them,
+    and their entries of the pipeline file. The final pass (Replay) is the last
+    one, unless `replay: false` or AGLAIA_NO_REPLAY turns it off."""
+    steps = list((pdef or {}).get("pipeline") or [])
+    names = [f"{i:02d}_{slugify(s.get('name', s.get('processor')), separator='_')}"
+             for i, s in enumerate(steps, 1)]
+    if (steps and pdef.get("replay", True)
+            and not os.environ.get("AGLAIA_NO_REPLAY")):
+        names.append(f"{len(steps) + 1:02d}_replay")
+        steps.append({"processor": "Replay"})
+    return names, steps
+
+
 class MainWindow(QMainWindow):
     # Broadcast: per-layout selected stage / visibility changed in DB.
     # All three scan views subscribe and resync their UI. Single source
@@ -272,38 +286,9 @@ class MainWindow(QMainWindow):
         from aglaia.assets import DEFAULT_PIPELINE, config_path
         pipeline_path = args.pipeline if args.pipeline else config_path("pipelines", f"{DEFAULT_PIPELINE}.yaml")
         pdef = load_pipeline_def(pipeline_path)
-        self.pipeline_steps = []
-        # Sidebar timing view keys off the bare processor class name
-        # — that's what the chain's `timing` log_queue events carry.
-        # Keeping the slugified `pipeline_steps` separately so the
-        # progress bar (which counts produced nodes by step index)
-        # stays untouched.
-        self.pipeline_proc_names: list[str] = []
-        if pdef:
-            for i, step in enumerate(pdef.get("pipeline", []), 1):
-                sname = step.get("name", step.get("processor"))
-                inst = f"{i:02d}_{slugify(sname, separator='_')}"
-                self.pipeline_steps.append(inst)
-                self.pipeline_proc_names.append(
-                    step.get("processor") or sname
-                )
-        # Replay runs as final step. Skipped when:
-        #   * top-level `replay: false` in the pipeline yaml
-        #   * `AGLAIA_NO_REPLAY=1` env var (debug)
-        # The step is counted in the denominator so the progress bar's
-        # 0/N matches the actual node count.
-        import os as _os_replay
-        replay_on = bool(pdef.get("replay", True)) if pdef else True
-        if (self.pipeline_steps and replay_on
-                and not _os_replay.environ.get("AGLAIA_NO_REPLAY")):
-            self.pipeline_steps.append(f"{len(self.pipeline_steps) + 1:02d}_replay")
-            self.pipeline_proc_names.append("Replay")
+        self.pipeline_steps, self.pipeline_cards = _pipeline_rows(pdef)
 
         self.pipeline_length = len(self.pipeline_steps)
-        # Per-step parameter descriptions for the pipeline view (essential
-        # one-liner under the row, full on click). Keyed by processor name.
-        self.pipeline_descriptions = pipeline_step_descriptions(pdef)
-
         self.setWindowTitle(self.tr("Aglaïa · {name}").format(name=Path(db_path).stem))
         self.showMaximized()
         # Clamp window to screen geometry; growing child minimum sizes can
@@ -722,8 +707,8 @@ class MainWindow(QMainWindow):
         # Seed the idle step list with the loaded pipeline's steps so
         # the tab has something to show before any sample lands.
         try:
-            self._pipeline_tab.set_steps(self.pipeline_proc_names,
-                                          self.pipeline_descriptions)
+            self._pipeline_tab.set_steps(self.pipeline_steps,
+                                          self.pipeline_cards)
         except Exception:
             pass
         self.monitor_thread.snap_imported_signal.connect(
@@ -1565,6 +1550,8 @@ class MainWindow(QMainWindow):
 
         # ── Pipeline-tab wiring ────────────────────────────────────
         self._pipeline_tab.btn_edit.clicked.connect(self.open_pipeline_editor)
+        self._pipeline_tab.timing_view.options_set.connect(self._on_step_options_set)
+        self._pipeline_tab.timing_view.edit_all.connect(self._edit_step_in_full)
         self._pipeline_tab.btn_force.clicked.connect(self._on_force_rerun_clicked)
         self._pipeline_tab.btn_fix_dpi.clicked.connect(self.open_fix_dpi_tab)
 
@@ -3460,6 +3447,38 @@ class MainWindow(QMainWindow):
         self.tabs.setCurrentIndex(idx)
         self._pipeline_editor_tab = tab
 
+    def _edit_step_in_full(self, instance: str) -> None:
+        """Open the pipeline editor on the step of this card."""
+        self.open_pipeline_editor()
+        tab = getattr(self, "_pipeline_editor_tab", None)
+        if tab is not None and instance in self.pipeline_steps:
+            tab.select_step(self.pipeline_steps.index(instance))
+
+    def _on_step_options_set(self, instance: str, changes: dict,
+                             reprocess: bool) -> None:
+        """"Set" on a step card: change this step in the project's pipeline.
+        The saved pipeline file, which other projects use, stays as it is."""
+        if getattr(self, "_pipeline_editor_tab", None) is not None:
+            # The editor holds its own copy, and would write over this change.
+            self.tabs.setCurrentWidget(self._pipeline_editor_tab)
+            self.toast(self.tr("Close the pipeline editor first."))
+            return
+        idle = self._pipeline_idle_callback
+        if idle is not None and not idle():
+            # A new pipeline replaces the chain, and the pages still in it.
+            self.toast(self.tr("Pages are still in progress. Try again when they are ready."))
+            return
+        from aglaia.gui.PipelineEditorWidget import dump_yaml, parse_yaml
+        try:
+            doc = parse_yaml(Path(self.pipeline_yaml_path).read_text(encoding="utf-8"))
+            step = doc["pipeline"][self.pipeline_steps.index(instance)]
+            step["options"] = {**(step.get("options") or {}), **changes}
+        except (OSError, ValueError, KeyError, IndexError, TypeError) as e:
+            QMessageBox.warning(self, self.tr("Pipeline"),
+                                self.tr("Could not load pipeline: {err}").format(err=e))
+            return
+        self._on_pipeline_tab_apply(dump_yaml(doc), reprocess)
+
     def _on_pipeline_tab_apply(self, new_yaml: str, reprocess: bool) -> None:
         if self._apply_pipeline_callback is None:
             QMessageBox.information(self, self.tr("Pipeline editor"),
@@ -3529,28 +3548,14 @@ class MainWindow(QMainWindow):
         except Exception:
             pdef = None
         if pdef:
-            steps = []
-            proc_names: list[str] = []
-            for i, step in enumerate(pdef.get("pipeline", []), 1):
-                sname = step.get("name", step.get("processor"))
-                steps.append(f"{i:02d}_{slugify(sname, separator='_')}")
-                proc_names.append(step.get("processor") or sname)
-            import os as _os_replay
-            replay_on = bool(pdef.get("replay", True))
-            if (steps and replay_on
-                    and not _os_replay.environ.get("AGLAIA_NO_REPLAY")):
-                steps.append(f"{len(steps) + 1:02d}_replay")
-                proc_names.append("Replay")
-            self.pipeline_steps = steps
-            self.pipeline_proc_names = proc_names
-            self.pipeline_length = len(steps)
-            self.pipeline_descriptions = pipeline_step_descriptions(pdef)
+            self.pipeline_steps, self.pipeline_cards = _pipeline_rows(pdef)
+            self.pipeline_length = len(self.pipeline_steps)
             # Reseed the sidebar's step list + drop stale samples so
             # the rows match the new pipeline.
             try:
                 self._pipeline_tab.clear_timing()
-                self._pipeline_tab.set_steps(self.pipeline_proc_names,
-                                              self.pipeline_descriptions)
+                self._pipeline_tab.set_steps(self.pipeline_steps,
+                                          self.pipeline_cards)
             except Exception:
                 pass
         # An edited pipeline changes the rail every card navigates. Push it

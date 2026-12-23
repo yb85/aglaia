@@ -313,10 +313,11 @@ class Switch(QAbstractButton):
 
     def resizeEvent(self, ev):
         # Re-sync offset on size change so the thumb sits at the right edge.
+        # An animation that runs already aims at the edge of the old size.
         super().resizeEvent(ev)
-        if not self._anim.state() == QPropertyAnimation.State.Running:
-            self._offset = (self.width() - self.height() + 2) if self.isChecked() else 2.0
-            self.update()
+        self._anim.stop()
+        self._offset = (self.width() - self.height() + 2) if self.isChecked() else 2.0
+        self.update()
 
 
 class Card(QFrame):

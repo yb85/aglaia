@@ -5,19 +5,21 @@
 # Source-available under the PolyForm Shield License 1.0.0; any use except
 # building a competing product. See LICENSE or https://polyformproject.org/licenses/shield/1.0.0/
 
-"""Pipeline step list with optional live timing.
+"""Pipeline step list with optional live timing, and in-place editing.
 
-One row per step. Left side: index + name (middle-ellipsis at half
-width when the row gets narrow). Right side: p5 · median · p95 in
+One card per step. A click opens it on the step's main options with a "Set"
+button: `options_set` asks the window to change this project's pipeline.
+
+Left side: index + name (middle-ellipsis at half width when the row gets narrow). Right side: p5 · median · p95 in
 milliseconds, separated by a centered dot, painted in a colour keyed
 off the step's share of the total pipeline time. Until the first
 timing sample arrives the timing column stays empty — the step list
 itself is fully usable as a static index.
 
 Public API:
-  * ``set_steps(names)`` — seed rows in pipeline order (idempotent
-    against name reordering: rows for missing steps drop, rows for
-    new steps appear at the end).
+  * ``set_steps(names, steps)`` — one card per step, in pipeline order.
+    ``names`` are the chain's instance names (``04_pages_2ppf``), ``steps``
+    the entries of the pipeline file.
   * ``record(name, elapsed_ms, success=True)`` — slot for
     ``ProcessMonitor.timing_signal``. Successful samples grow the
     rolling ``deque(maxlen=300)`` per step.
@@ -27,22 +29,31 @@ Public API:
 
 from __future__ import annotations
 
+import re
 import statistics
 from collections import deque
+from functools import partial
 from typing import Iterable, Optional
 
-from PySide6.QtCore import Qt, QTimer, Slot
+from PySide6.QtCore import Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import (
+    QCheckBox,
     QFrame,
     QHBoxLayout,
     QLabel,
+    QPushButton,
     QSizePolicy,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
-from aglaia.gui.step_names import block_name
+from aglaia.gui.option_fields import main_fields, main_values, option_editor
+from aglaia.gui.step_names import (
+    block_description, step_title, stored_step_title,
+)
+from aglaia.gui.theme import icon
 from aglaia.gui.colors import (
     COLOR_BG_OVERLAY_SOFT,
     COLOR_BG_SURFACE,
@@ -53,6 +64,7 @@ from aglaia.gui.colors import (
     COLOR_FONT_TIMING_NAME,
     COLOR_OUTLINE,
     COLOR_OUTLINE_SUBTLE,
+    COLOR_PRIMARY,
     COLOR_SECONDARY,
     COLOR_TIMING_FAST,
     COLOR_TIMING_MID,
@@ -98,8 +110,11 @@ def _colour_for_share(share: float) -> str:
 
 
 class _StepRow(QFrame):
-    """One row: ``NN  step_name`` on the left, ``p5 · median · p95``
-    on the right, both on the same baseline."""
+    """One card: ``NN  step name`` on the left, ``p5 · median · p95`` on the
+    right, the main options below, as text or (open) as fields."""
+
+    options_set = Signal(str, dict, bool)   # instance name, changes, redo pages
+    edit_all = Signal(str)                  # instance name
 
     def __init__(self, index: int, name: str,
                  parent: Optional[QWidget] = None) -> None:
@@ -112,11 +127,12 @@ class _StepRow(QFrame):
             f"  border-radius: 6px;"
             f"}}"
         )
-        self._name = name                # the processor, as timed
-        self._title = block_name(name)   # what the row shows
-        self._desc_essential = ""
-        self._desc_full = ""
-        self._expanded = False
+        self._name = name                       # the instance, as timed
+        # What the row shows, until `set_step`: "03_pages_2ppf" → "Find pages".
+        self._title = re.sub(r"^\d+ ", "", stored_step_title(name))
+        self._step: dict = {}
+        self._changes: dict = {}
+        self._form: Optional[QWidget] = None
 
         v = QVBoxLayout(self)
         v.setContentsMargins(10, 6, 10, 6)
@@ -134,7 +150,6 @@ class _StepRow(QFrame):
         h.addWidget(self._num)
 
         self._name_lbl = QLabel(self._title)
-        self._name_lbl.setToolTip(name)
         self._name_lbl.setStyleSheet(
             f"color: {COLOR_FONT_TIMING_NAME}; font-weight: 600;"
         )
@@ -152,11 +167,18 @@ class _StepRow(QFrame):
         self._timing_lbl.setTextFormat(Qt.TextFormat.RichText)
         h.addWidget(self._timing_lbl)
 
-        # Parameter blurb under the name/timing row: the "essential"
-        # one-liner; clicking the row expands to the "full" listing.
+        # Opens the card; a click anywhere on the closed card does it too.
+        self._toggle = QToolButton()
+        self._toggle.setAutoRaise(True)
+        self._toggle.setStyleSheet(
+            "QToolButton { border: none; background: transparent; padding: 0; }")
+        self._toggle.clicked.connect(lambda: self.set_open(self._form is None))
+        self._toggle.setVisible(False)
+        h.addWidget(self._toggle)
+
         self._desc_lbl = QLabel("")
         self._desc_lbl.setStyleSheet(
-            f"color: {COLOR_FONT_DIM}; font-size: 10px;")
+            f"color: {COLOR_FONT_DIM}; font-size: 11px;")
         self._desc_lbl.setWordWrap(True)
         # Ignored horizontal policy: don't let the (single-line) sizeHint
         # widen the row — take the row's width and wrap to it, never
@@ -167,28 +189,128 @@ class _StepRow(QFrame):
         self._desc_lbl.setVisible(False)
         v.addWidget(self._desc_lbl)
 
-    def set_description(self, essential: str, full: str) -> None:
-        self._desc_essential = essential or ""
-        self._desc_full = full or ""
-        self._render_desc()
+    def set_step(self, step: dict) -> None:
+        """Show this entry of the pipeline file. Edits not yet set are lost."""
+        self._step = step
+        self._title = step_title(step)
+        self._name_lbl.setText(self._title)
+        self._name_lbl.setToolTip("\n".join(
+            x for x in (block_description(step.get("processor")),
+                        str(step.get("processor") or "")) if x))
+        self._desc_lbl.setText(" · ".join(
+            f"{label} {value}" for label, value in main_values(step)))
+        editable = bool(main_fields(step))
+        self._toggle.setVisible(editable)
+        self.setCursor(Qt.CursorShape.PointingHandCursor if editable
+                       else Qt.CursorShape.ArrowCursor)
+        was_open = self._form is not None
+        self.set_open(False)
+        self.set_open(was_open and editable)
 
-    def _render_desc(self) -> None:
-        if not (self._desc_essential or self._desc_full):
-            self._desc_lbl.setVisible(False)
-            return
-        text = self._desc_full if self._expanded else self._desc_essential
-        self._desc_lbl.setText(text or self._desc_essential or self._desc_full)
-        self._desc_lbl.setVisible(bool(text))
-        self.setCursor(Qt.CursorShape.PointingHandCursor
-                       if self._desc_full else Qt.CursorShape.ArrowCursor)
-        self.setToolTip("" if self._expanded else self.tr("Click for all parameters"))
+    def set_open(self, on: bool) -> None:
+        if self._form is not None:
+            self._form.hide()
+            self._form.deleteLater()
+            self._form = None
+        self._changes = {}
+        if on:
+            self._form = self._build_form()
+            self.layout().addWidget(self._form)
+        self._desc_lbl.setVisible(not on and bool(self._desc_lbl.text()))
+        self._toggle.setIcon(icon("chevron-up" if on else "chevron-down",
+                                  color=COLOR_FONT_MUTED, size=14))
+        self._toggle.setToolTip(self.tr("Close") if on
+                                else self.tr("Change the main parameters"))
+
+    def _build_form(self) -> QWidget:
+        form = QWidget()
+        form.setObjectName("StepForm")
+        form.setStyleSheet("QWidget#StepForm, QWidget#StepForm > QWidget#StepCell"
+                           " { background: transparent; }")
+        form.setCursor(Qt.CursorShape.ArrowCursor)
+        v = QVBoxLayout(form)
+        v.setContentsMargins(0, 6, 0, 2)
+        v.setSpacing(6)
+        options = self._step.get("options") or {}
+        self._cells: list[tuple] = []
+        for key, label, spec in main_fields(self._step):
+            cell = QWidget()
+            cell.setObjectName("StepCell")
+            h = QHBoxLayout(cell)
+            h.setContentsMargins(0, 0, 0, 0)
+            h.setSpacing(8)
+            lbl = QLabel(label)
+            lbl.setWordWrap(True)
+            lbl.setStyleSheet("font-size: 12px;")
+            editor = option_editor(spec, options.get(key),
+                                   partial(self._on_edited, key))
+            cell.setToolTip(spec.help or "")
+            lbl.setBuddy(editor)
+            editor.setAccessibleName(label)
+            h.addWidget(lbl, 1)
+            h.addWidget(editor, 0 if spec.kind == "bool" else 1)
+            v.addWidget(cell)
+            self._cells.append((cell, spec))
+
+        self._redo = QCheckBox(self.tr("Redo the existing pages"))
+        self._redo.setToolTip(self.tr(
+            "Off: only the next pages use the new values. On: all pages of "
+            "this project are processed again."))
+        v.addWidget(self._redo)
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        more = QPushButton(self.tr("All parameters…"))
+        more.setObjectName("LinkButton")
+        more.setFlat(True)
+        more.setCursor(Qt.CursorShape.PointingHandCursor)
+        more.setStyleSheet(
+            f"QPushButton {{ color: {COLOR_PRIMARY}; background: transparent;"
+            "  border: none; padding: 4px 0; text-align: left; }")
+        more.clicked.connect(lambda: self.edit_all.emit(self._name))
+        row.addWidget(more)
+        row.addStretch(1)
+        self._set_btn = QPushButton(self.tr("Set"))
+        self._set_btn.setToolTip(self.tr(
+            "Change the pipeline of this project only. The saved pipeline "
+            "file does not change."))
+        self._set_btn.clicked.connect(self._on_set)
+        row.addWidget(self._set_btn)
+        v.addLayout(row)
+        self._sync_form()
+        return form
+
+    def _on_edited(self, key: str, value) -> None:
+        self._changes[key] = value
+        self._sync_form()
+
+    def _sync_form(self) -> None:
+        """Show the fields that apply to the values as edited."""
+        specs = {k: s for k, _l, s in main_fields(self._step)}
+        options = {**(self._step.get("options") or {}), **self._changes}
+        for cell, spec in self._cells:
+            cell.setVisible(spec.visible(options, specs))
+        self._set_btn.setEnabled(bool(self._real_changes()))
+
+    def _real_changes(self) -> dict:
+        """The edits that differ from the pipeline, of visible fields only."""
+        specs = {k: s for k, _l, s in main_fields(self._step)}
+        old = self._step.get("options") or {}
+        new = {**old, **self._changes}
+        return {k: v for k, v in self._changes.items()
+                if v != old.get(k, specs[k].default)
+                and specs[k].visible(new, specs)}
+
+    def _on_set(self) -> None:
+        changes = self._real_changes()
+        if changes:
+            self.options_set.emit(self._name, changes, self._redo.isChecked())
 
     def mousePressEvent(self, ev) -> None:  # noqa: N802 — Qt API
-        # Toggle essential ↔ full on click, when there's a full listing.
-        if (ev.button() == Qt.MouseButton.LeftButton and self._desc_full
-                and self._desc_full != self._desc_essential):
-            self._expanded = not self._expanded
-            self._render_desc()
+        inside_form = (self._form is not None
+                       and ev.position().y() >= self._form.y())
+        if (ev.button() == Qt.MouseButton.LeftButton and not inside_form
+                and self._toggle.isVisibleTo(self)):
+            self.set_open(self._form is None)
         super().mousePressEvent(ev)
 
     def set_index(self, index: int) -> None:
@@ -254,25 +376,29 @@ class PipelineTimingView(QWidget):
     """Vertical list of step rows. Rows are static cards; the timing
     column on each row updates live as samples arrive."""
 
+    options_set = Signal(str, dict, bool)   # instance name, changes, redo pages
+    edit_all = Signal(str)                  # instance name
+
     _REPAINT_INTERVAL_MS = 150
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._layout = QVBoxLayout(self)
+        self._layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         self._layout.setContentsMargins(0, 0, 0, 0)
         self._layout.setSpacing(4)
 
         self._samples: dict[str, deque[float]] = {}
         self._rows: dict[str, _StepRow] = {}
         self._order: list[str] = []
-        self._descriptions: dict[str, tuple[str, str]] = {}
 
         # Aggregate "TOTAL" row pinned above the step list. Shows p5 /
         # median / p95 over the sum-of-per-step pNs — approximate (a
         # true per-run sum would need run-id grouping the chain
         # doesn't currently emit) but useful for spotting whether the
         # whole pipeline regressed.
-        self._total_row = _StepRow(0, self.tr("Total pipeline"), self)
+        self._total_row = _StepRow(0, "", self)
+        self._total_row.set_step({"name": self.tr("Total pipeline")})
         self._total_row.setStyleSheet(
             f"QFrame#PipelineStepRow {{"
             f"  background: {COLOR_BG_SURFACE};"
@@ -300,13 +426,11 @@ class PipelineTimingView(QWidget):
 
     # ── public API ──────────────────────────────────────────────────
 
-    def set_steps(self, names: Iterable[str],
-                  descriptions: Optional[dict] = None) -> None:
-        """Build rows in the supplied order. Existing samples for any
-        names that survive the new ordering are preserved. ``descriptions``
-        maps ``name → (essential, full)`` for the per-row parameter blurb."""
-        names = list(names)
-        self._descriptions = dict(descriptions or {})
+    def set_steps(self, names: Iterable[str], steps: Iterable[dict]) -> None:
+        """One card per step. Samples and open cards of the names that stay
+        are kept."""
+        by_name = dict(zip(names, steps))
+        names = list(by_name)
         # Drop rows for steps that left the pipeline.
         surviving = set(names)
         for n in list(self._rows):
@@ -320,7 +444,7 @@ class PipelineTimingView(QWidget):
         for n in names:
             row = self._rows.get(n)
             if row is None:
-                row = _StepRow(0, n, self)
+                row = self._new_row(0, n)
                 self._rows[n] = row
             self._layout.removeWidget(row)
         # Re-attach in order, hiding the empty placeholder if any.
@@ -328,10 +452,15 @@ class PipelineTimingView(QWidget):
         for i, n in enumerate(names, 1):
             row = self._rows[n]
             row.set_index(i)
-            ess, full = self._descriptions.get(n, ("", ""))
-            row.set_description(ess, full)
+            row.set_step(by_name[n])
             self._layout.addWidget(row)
         self._dirty = True
+
+    def _new_row(self, index: int, name: str) -> _StepRow:
+        row = _StepRow(index, name, self)
+        row.options_set.connect(self.options_set)
+        row.edit_all.connect(self.edit_all)
+        return row
 
     @Slot(str, float, bool)
     def record(self, name: str, elapsed_ms: float,
@@ -347,7 +476,7 @@ class PipelineTimingView(QWidget):
         # didn't pre-seed (e.g. dynamic stage names from the chain
         # that aren't in the static YAML order).
         if name not in self._rows:
-            row = _StepRow(len(self._order) + 1, name, self)
+            row = self._new_row(len(self._order) + 1, name)
             self._rows[name] = row
             self._order.append(name)
             self._empty.setVisible(False)

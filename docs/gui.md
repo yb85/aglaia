@@ -116,6 +116,26 @@ indexes shift when devices come and go. An explicit `--transform` on the
 command line wins for that session; setting the transform back to identity
 forgets the entry. (`aglaia/gui/camera_memory.py`)
 
+## Pipeline cards and pipeline editor
+
+The **Pipeline** sidebar tab shows one card per step (`PipelineTimingView`), with
+its timing and its main options (`MAIN_OPTIONS`, see
+[processors.md](processors.md)). A click opens the card on editable fields:
+
+- **Set** changes the pipeline of this project only. It writes the session's
+  pipeline and a new row in `pipeline_versions`; the saved pipeline file, which
+  other projects use, does not change. It is refused while pages are in progress,
+  because a new pipeline replaces the chain, and while the editor is open, because
+  the editor holds its own copy.
+- **Redo the existing pages** is off by default: only the next pages use the new
+  values.
+- **All parameters…** opens the editor on that step.
+
+The editor (`PipelineEditorWidget`) has three columns the user can resize: steps,
+parameters, preview (inside a project only). It shows the main options first; the
+**All parameters** switch adds the others. Cards and editor build their fields with
+the same `option_editor` (`aglaia/gui/option_fields.py`).
+
 ## Debug view / per-page editor (`DebugViewerTab`)
 
 Click a stage thumb and a closable tab walks that page's chain, root → leaf.
@@ -865,7 +885,8 @@ step whose name comes from a shipped pipeline (`pages_deskew`) shows the
 block's name.
 
 The New-project page (`ModePicker.py`) lists the modes of
-`aglaia/app_data/modes.py`; a mode with `more=True` is behind "More…". New
+`aglaia/app_data/modes.py`; a mode with `more=True` is behind "More…". A card
+says when the user's changed copy has a newer shipped version (#368). New
 texts: run `scripts/i18n_extract.sh`, translate, then
 `scripts/i18n_compile.sh`.
 
@@ -941,6 +962,45 @@ mechanism:
 | before the dialog | the existing `processEvents()` drain picks it up |
 | while the dialog is up | the dialog is rejected, the loop reopens on the file |
 | with a project window open | `aglaia_restart="reopen"`, so the chain stops first |
+
+## Notice of a newer version
+
+One line, "Aglaïa X is available", on the startup screen and at the right of the
+status bar (`aglaia/gui/UpdateNotice.py`). There is no popup and no automatic
+installation. The × hides it until the next version.
+
+The check is in `aglaia/update_check.py`, without Qt. `launch_gui` starts it two
+seconds after launch, in a daemon thread, so that neither the window nor the exit
+waits for the server; the widgets only read what is stored, and a signal tells
+them when it changed. Only the GUI may import the module: `run`, `ocr` and
+`server` never check. "Report a bug" uses the same check, and also counts a
+version whose notice was hidden.
+
+- **Once a day**, across restarts. A failed check counts, so an offline computer
+  does not try at each start, and it does not erase a version already known.
+- **What is sent**: the User-Agent `Aglaia/1.0.1 (macOS 15.2; arm64)`, that is
+  the app version, the system and its version (the kernel's on Linux), and the
+  processor type. The website also records the country.
+- **What is accepted**: a plain `1.2.3` version. A pre-release is never
+  announced; a pre-release build hears about the final version. The page that
+  opens is a constant, never an address from the answer.
+- **Off**: Settings → About → "Look for a new version once a day". No request is
+  made then, not even by "Report a bug".
+
+What a click does depends on `install_kind()`:
+
+| Install | How it is recognised | Click |
+|---|---|---|
+| DMG, Windows installer, AppImage | packaged app | opens the download page |
+| Homebrew cask | the link to this `.app` that Homebrew keeps in `Caskroom/aglaia` | copies `brew upgrade --cask aglaia` |
+| Homebrew formula | runs from `Cellar/aglaia-cli` | copies `brew upgrade aglaia-cli` |
+| `uv tool`, pipx | `uv-receipt.toml`, `pipx_metadata.json` | copies their upgrade command |
+| pip | none of the others | copies `pip install --upgrade aglaia` |
+| source checkout, or pip from git or a folder | `pyproject.toml`, `direct_url.json` | no check and no notice |
+
+The cask and the DMG hold the same `.app`. With Homebrew in a folder other than
+`/opt/homebrew`, `/usr/local` or `$HOMEBREW_PREFIX`, the link is not found and
+the notice opens the download page.
 
 ## Menu bar
 
