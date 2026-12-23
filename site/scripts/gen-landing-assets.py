@@ -299,7 +299,12 @@ with full_project(AUG) as conn:
 
 with full_project(BAL) as conn:
     s = scan_by_stem(conn, "balthasar-theologique-iii_100")
-    b, a = before_after(conn, s)
+    # The hero slider: the same card, twice the pixels (it is shown larger).
+    b, a = before_after(conn, s, w=1520)
+    save(b, "hero-before.jpg", q=72)
+    save(a, "hero-after.jpg", q=72)
+    # "Medium mode" shows the other spread, so no picture appears twice.
+    b, a = before_after(conn, other_scan(conn, s))
     save(b, "lit-before.jpg")
     save(a, "lit-after.jpg")
     save(fith(final_img(conn, s, "A"), 820), "band-slide-5.jpg", q=68)

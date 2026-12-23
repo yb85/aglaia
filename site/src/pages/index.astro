@@ -114,75 +114,30 @@ const powers = [
             </a>
           </div>
           <p class="cta__note reveal">Every build runs the page-dewarp fit on the CPU — the LM solver needs no GPU. Prefer a package manager? <a href="#install">CLI install</a>.</p>
-          <p class="fineprint reveal">The <b>macOS · Windows · Linux desktop app</b> is free &amp; <a href={GITHUB}>source-available</a>. The iOS app is free too, but closed-source.</p>
+          <p class="fineprint reveal">The <b>macOS · Windows · Linux desktop app</b> is free &amp; <a href={GITHUB}>source-available</a>.</p>
           <!-- our single biggest advantage: genuinely, fully free -->
           <p class="freebadge reveal">
             <span class="freebadge__big">FREE</span>
             <span class="freebadge__sub">No paywall<br />no in-app purchase<br />no subscription</span>
           </p>
-          <!-- iOS below the desktop download: the app people can install TODAY comes first, the one they can look forward to second. -->
-          <p class="cta__alt reveal">Coming soon on your iPhone</p>
-          <div class="cta cta--ios reveal">
-            <a class="appstore" href={APPSTORE_LIVE ? APPSTORE : undefined}
-               aria-disabled={APPSTORE_LIVE ? undefined : 'true'}
-               aria-label={APPSTORE_LIVE
-                 ? 'Download Aglaïa on the App Store'
-                 : 'Aglaïa for iPhone — coming soon to the App Store'}>
-              <svg class="appstore__logo" viewBox="0 0 384 512" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M318.7 268c-.3-40.5 18.1-71 55.3-93.4-20.8-29.8-52.2-46.2-93.7-49.4-39.3-3.1-82.2 23-98 23-16.7 0-54.7-21.9-84.6-21.9C39.3 127.2 0 165.1 0 240.4c0 22.2 4.1 45.1 12.2 68.7 10.9 31.6 50.2 108.9 91.2 107.6 21.4-.5 36.6-15.2 64.5-15.2 27 0 41.1 15.2 64.9 15.2 41.4-.6 77-70.9 87.4-102.6-55.6-26.2-52.7-76.8-52.5-79.1zM255.1 79.5c30.4-36.1 27.6-68.9 26.7-80.7-26.8 1.5-57.8 18.2-75.5 38.8-19.5 22-30.9 49.2-28.4 78.6 28.9 2.2 55.3-12.6 77.2-36.7z"/></svg>
-            <span class="appstore__txt"><small>Download on the</small><b>App Store</b></span>
-              <span class="appstore__soon">Coming soon</span>
-            </a>
-          </div>
-          <!-- iOS showcase: a horizontal gallery centred on an interactive
-               before/after slider (real scan 8B), flanked by the Projects
-               and Markdown screens. Drag the centre to see the pipeline. -->
-          <div class="phones reveal">
-            <div class="phones__track" data-phones>
-              <figure class="phone phone--side">
-                <div class="phone__frame">
-                  <span class="phone__island" aria-hidden="true"></span>
-                  <div class="phone__screen">
-                    <img class="phone__shot" src="/landing/ios-capture.webp" width="440" height="953"
-                         alt="The Aglaïa point-and-shoot capture screen on iPhone" loading="lazy" decoding="async" />
-                  </div>
-                </div>
-                <figcaption>Point &amp; shoot capture<br /><small>Use a remote, your voice, or let Aglaïa do it for you</small></figcaption>
-              </figure>
-              <figure class="phone phone--hero">
-                <div class="phone__frame">
-                  <span class="phone__island" aria-hidden="true"></span>
-                  <div class="phone__screen">
-                    <img class="phone__topbar" src="/landing/ios-inspect-top.webp" width="540" height="158"
-                         alt="" aria-hidden="true" loading="lazy" decoding="async" />
-                    <div class="ba ba--phone" style="--pos:52%">
-                      <img class="ba__img" src="/landing/ios-8b-before.webp" width="512" height="821"
-                           alt="A page photographed under uneven light — grey and skewed." loading="lazy" decoding="async" />
-                      <div class="ba__after">
-                        <img class="ba__img" src="/landing/ios-8b-after.webp" width="512" height="821"
-                             alt="The same page after Aglaïa — flat, clean, deskewed." loading="lazy" decoding="async" />
-                      </div>
-                      <span class="ba__divider" aria-hidden="true"></span>
-                      <span class="ba__tag ba__tag--l">before</span>
-                      <span class="ba__tag ba__tag--r">after</span>
-                      <input class="ba__range" type="range" min="0" max="100" value="52" aria-label="Drag to reveal the processed page" />
-                    </div>
-                  </div>
-                </div>
-                <figcaption><b>Fully automatic processing</b><br /><small>Drag slider to compare</small></figcaption>
-              </figure>
-              <figure class="phone phone--side">
-                <div class="phone__frame">
-                  <span class="phone__island" aria-hidden="true"></span>
-                  <div class="phone__screen">
-                    <img class="phone__shot" src="/landing/ios-markdown.webp" width="440" height="953"
-                         alt="Searchable Markdown export on iPhone" loading="lazy" decoding="async" />
-                  </div>
-                </div>
-                <figcaption>Searchable Markdown &amp; PDF<br /><small>Apple OCR or Mistral OCR (API key)</small></figcaption>
-              </figure>
+          <!-- What the app does, in one gesture. The iPhone app gets its own
+               section further down until people can install it. -->
+          <figure class="ba-item hero__ba reveal">
+            <div class="ba" style="--pos:50%">
+              <img class="ba__img" src="/landing/hero-before.webp" width="1520" height="1169" decoding="async"
+                   alt="A book held open by hand and photographed under uneven light: grey, curved and tilted." />
+              <div class="ba__after">
+                <img class="ba__img" src="/landing/hero-after.webp" width="1520" height="1169" decoding="async"
+                     alt="The same spread after Aglaïa: two flat, straight, black-on-white pages." />
+              </div>
+              <span class="ba__divider" aria-hidden="true"></span>
+              <span class="ba__tag ba__tag--l">before</span>
+              <span class="ba__tag ba__tag--r">after</span>
+              <input class="ba__range" type="range" min="0" max="100" value="50" aria-label="Drag to reveal the processed page" />
             </div>
-          </div>
-          <!-- tip sits right under the gallery captions: free app, word of mouth -->
+            <figcaption><b>Fully automatic processing</b><br /><small>Drag slider to compare</small></figcaption>
+          </figure>
+          <!-- tip sits right under the slider: free app, word of mouth -->
           <a class="tip reveal" href={KOFI} target="_blank" rel="noopener">
             <span class="tip__heart" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.29 1.51 4.04 3 5.5l7 7Z"/></svg>
@@ -494,6 +449,72 @@ aglaia run ~/scans/*.jpg            # headless batch</code></pre>
             </tbody>
           </table>
           <p class="versus__foot">* The desktop app (macOS · Windows · Linux) is source-available: personal modifications and contributions welcome; competitive redistribution (SaaS, repackaging) prohibited.</p>
+        </div>
+      </section>
+
+      <!-- iOS: after everything people can use today -->
+      <section class="ios">
+        <h2 class="reveal">Coming soon on your <span>iPhone</span></h2>
+        <p class="ios__note reveal">Free too, but closed-source.</p>
+        <div class="cta cta--ios reveal">
+          <a class="appstore" href={APPSTORE_LIVE ? APPSTORE : undefined}
+             aria-disabled={APPSTORE_LIVE ? undefined : 'true'}
+             aria-label={APPSTORE_LIVE
+               ? 'Download Aglaïa on the App Store'
+               : 'Aglaïa for iPhone — coming soon to the App Store'}>
+            <svg class="appstore__logo" viewBox="0 0 384 512" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M318.7 268c-.3-40.5 18.1-71 55.3-93.4-20.8-29.8-52.2-46.2-93.7-49.4-39.3-3.1-82.2 23-98 23-16.7 0-54.7-21.9-84.6-21.9C39.3 127.2 0 165.1 0 240.4c0 22.2 4.1 45.1 12.2 68.7 10.9 31.6 50.2 108.9 91.2 107.6 21.4-.5 36.6-15.2 64.5-15.2 27 0 41.1 15.2 64.9 15.2 41.4-.6 77-70.9 87.4-102.6-55.6-26.2-52.7-76.8-52.5-79.1zM255.1 79.5c30.4-36.1 27.6-68.9 26.7-80.7-26.8 1.5-57.8 18.2-75.5 38.8-19.5 22-30.9 49.2-28.4 78.6 28.9 2.2 55.3-12.6 77.2-36.7z"/></svg>
+          <span class="appstore__txt"><small>Download on the</small><b>App Store</b></span>
+            <span class="appstore__soon">Coming soon</span>
+          </a>
+        </div>
+        <!-- iOS showcase: a horizontal gallery centred on an interactive
+             before/after slider (real scan 8B), flanked by the Projects
+             and Markdown screens. Drag the centre to see the pipeline. -->
+        <div class="phones reveal">
+          <div class="phones__track" data-phones>
+            <figure class="phone phone--side">
+              <div class="phone__frame">
+                <span class="phone__island" aria-hidden="true"></span>
+                <div class="phone__screen">
+                  <img class="phone__shot" src="/landing/ios-capture.webp" width="440" height="953"
+                       alt="The Aglaïa point-and-shoot capture screen on iPhone" loading="lazy" decoding="async" />
+                </div>
+              </div>
+              <figcaption>Point &amp; shoot capture<br /><small>Use a remote, your voice, or let Aglaïa do it for you</small></figcaption>
+            </figure>
+            <figure class="phone phone--hero">
+              <div class="phone__frame">
+                <span class="phone__island" aria-hidden="true"></span>
+                <div class="phone__screen">
+                  <img class="phone__topbar" src="/landing/ios-inspect-top.webp" width="540" height="158"
+                       alt="" aria-hidden="true" loading="lazy" decoding="async" />
+                  <div class="ba ba--phone" style="--pos:52%">
+                    <img class="ba__img" src="/landing/ios-8b-before.webp" width="512" height="821"
+                         alt="A page photographed under uneven light — grey and skewed." loading="lazy" decoding="async" />
+                    <div class="ba__after">
+                      <img class="ba__img" src="/landing/ios-8b-after.webp" width="512" height="821"
+                           alt="The same page after Aglaïa — flat, clean, deskewed." loading="lazy" decoding="async" />
+                    </div>
+                    <span class="ba__divider" aria-hidden="true"></span>
+                    <span class="ba__tag ba__tag--l">before</span>
+                    <span class="ba__tag ba__tag--r">after</span>
+                    <input class="ba__range" type="range" min="0" max="100" value="52" aria-label="Drag to reveal the processed page" />
+                  </div>
+                </div>
+              </div>
+              <figcaption><b>Fully automatic processing</b><br /><small>Drag slider to compare</small></figcaption>
+            </figure>
+            <figure class="phone phone--side">
+              <div class="phone__frame">
+                <span class="phone__island" aria-hidden="true"></span>
+                <div class="phone__screen">
+                  <img class="phone__shot" src="/landing/ios-markdown.webp" width="440" height="953"
+                       alt="Searchable Markdown export on iPhone" loading="lazy" decoding="async" />
+                </div>
+              </div>
+              <figcaption>Searchable Markdown &amp; PDF<br /><small>Apple OCR or Mistral OCR (API key)</small></figcaption>
+            </figure>
+          </div>
         </div>
       </section>
 
@@ -976,7 +997,12 @@ aglaia run ~/scans/*.jpg            # headless batch</code></pre>
       .freebadge__sub { display: block; margin-top: 8px; font-size: .95rem;
         font-weight: 600; color: #93e6c0; letter-spacing: .01em; }
       /* secondary line steering desktop users below the badge */
-      .cta__alt { margin: 22px 0 12px; font-size: .95rem; color: #8ea2b7; }
+      .ba-item.hero__ba { max-width: 760px; margin: 44px auto 8px; }
+      .hero__ba figcaption small { display: block; margin-top: 2px; }
+      .ios { max-width: 1000px; margin: 0 auto; padding: 72px 20px 24px; text-align: center; }
+      .ios h2 { font-size: clamp(1.8rem, 4.5vw, 3rem); font-weight: 800; }
+      .ios h2 span { color: #8fd0ff; text-shadow: 0 0 14px rgba(143,208,255,.55), 0 0 34px rgba(143,208,255,.30); }
+      .ios__note { margin-top: 10px; color: #8295a8; font-size: .95rem; }
 
       /* ── iOS phone gallery (interactive slider centred) ─────────── */
       .phones { margin: 30px auto 4px; max-width: 940px; display: flex; }
