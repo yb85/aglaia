@@ -8,7 +8,7 @@
 from abc import ABC, abstractmethod
 import dataclasses
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from copy import deepcopy
 from datetime import datetime
 from enum import Enum
@@ -49,14 +49,6 @@ class ReplayTrait(Enum):
     ROI = "roi"
 
 
-# Option fields shared by every processor (debug, replay, timeout).
-# They're plumbing, not algorithm parameters, so the human-readable
-# descriptions hide them.
-_COMMON_IO_FIELDS = frozenset({
-    "debug", "debug_dir", "timeout_s",
-})
-
-
 def _fmt_value(v: Any) -> str:
     """Compact, human-friendly rendering of an option value."""
     if isinstance(v, bool):
@@ -70,30 +62,6 @@ def _fmt_value(v: Any) -> str:
         return "[" + ", ".join(_fmt_value(x) for x in v) + "]"
     return str(v)
 
-
-def render_param_description(options: Any,
-                            essential_fields: tuple = (),
-                            verbosity: str = "essential") -> str:
-    """Render an option dataclass into a parameter description string.
-
-    ``essential`` → a compact one-liner (``a 1 · b on``) of the
-    ``essential_fields`` (falling back to the first few algorithm fields);
-    ``full`` → every algorithm field, one per line (``name: value``).
-    Common I/O / debug fields are always hidden. Used by both
-    ``AbstractImageProcessor.describe_parameters`` and the pipeline view's
-    no-instantiation fallback."""
-    if not dataclasses.is_dataclass(options):
-        return ""
-    algo_fields = [f.name for f in dataclasses.fields(options)
-                   if f.name not in _COMMON_IO_FIELDS]
-    if verbosity == "essential":
-        names = [n for n in (tuple(essential_fields) or tuple(algo_fields[:3]))
-                 if hasattr(options, n)]
-        parts = [f"{n} {_fmt_value(getattr(options, n))}" for n in names]
-        return " · ".join(parts)
-    # full
-    lines = [f"{n}: {_fmt_value(getattr(options, n))}" for n in algo_fields]
-    return "\n".join(lines) if lines else "no tunable parameters"
 
 @dataclass
 class AbstractProcessorOption:
@@ -179,10 +147,11 @@ class AbstractImageProcessor(ABC):
     # use the class name.
     LABEL: ClassVar[str] = ""
 
-    # Subclasses list the parameter field names that matter most — shown
-    # in the pipeline card's one-line "essential" description. Empty →
-    # the base falls back to the first few algorithm fields.
-    _ESSENTIAL_PARAMS: ClassVar[tuple] = ()
+    # The few options most users need, `{option: plain name}`, best first: 1 to
+    # 4, never more than 8 visible at once (`visible_when` hides the others).
+    # The step cards show and edit these; the pipeline editor shows them first.
+    # Empty → the first four options that are not `advanced`.
+    MAIN_OPTIONS: ClassVar[Dict[str, str]] = {}
 
     # ── replay contract (read by aglaia.workers.Replay) ───────────────────
     # A processor self-describes how it re-applies in end-of-chain replay,
@@ -393,29 +362,6 @@ class AbstractImageProcessor(ABC):
         return deepcopy(self)
 
     # ── human-readable descriptions (pipeline view / logging) ──────────
-
-    @classmethod
-    def describe_options(cls, options: Any,
-                         verbosity: str = "essential") -> str:
-        """Describe an option object WITHOUT constructing the processor.
-
-        This is what the pipeline view calls — building a processor just to
-        read its parameters would run heavy ``__init__`` work (PageDewarper
-        may load heavy libraries). The base introspects the option dataclass via
-        ``_ESSENTIAL_PARAMS``; subclasses with derived/conditional params
-        (e.g. Binarizer's per-family window/k) override this classmethod."""
-        return render_param_description(
-            options, cls._ESSENTIAL_PARAMS, verbosity)
-
-    def describe_parameters(self, verbosity: str = "essential") -> str:
-        """Describe this processor's active parameters.
-
-        ``verbosity='essential'`` → a compact one-liner for the pipeline
-        card (shown under the name + timings); ``'full'`` → every tunable
-        parameter, one per line, revealed when the card is expanded.
-        Delegates to :meth:`describe_options` so instance and class paths
-        agree."""
-        return type(self).describe_options(self.options, verbosity)
 
     @classmethod
     def debug_rows(cls, meta: dict) -> list[dict]:

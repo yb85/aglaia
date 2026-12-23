@@ -158,9 +158,9 @@ class ProcessMonitor(QThread):
                     payload = msg[1] if len(msg) > 1 and isinstance(msg[1], dict) else {}
                     self.snap_imported_signal.emit(payload)
                 elif msg[0] == 'timing':
-                    # msg format: ('timing', stem, dims, dpi, proc_name, ms, success)
-                    stem, dims, dpi, proc, ms, success = msg[1], msg[2], msg[3], msg[4], msg[5], msg[6]
-                    self.timing_signal.emit(str(proc), float(ms), bool(success))
+                    # msg format: ('timing', stem, dims, dpi, step instance_name, ms, success)
+                    stem, dims, dpi, step, ms, success = msg[1], msg[2], msg[3], msg[4], msg[5], msg[6]
+                    self.timing_signal.emit(str(step), float(ms), bool(success))
                     # Per-step timing already shows in the op-log [pipeline.*]
                     # line + the Qt timing bar; no extra rich echo here (it was
                     # ~1k redundant rich.print/scan-run → memory churn).

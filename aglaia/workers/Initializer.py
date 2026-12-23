@@ -405,34 +405,6 @@ def known_options(step_opts, opt_class) -> tuple[dict, list]:
     return opts, extras
 
 
-def pipeline_step_descriptions(pipeline_def) -> dict:
-    """Map ``{processor_name: (essential, full)}`` for the pipeline view.
-
-    Builds each step's option object from its YAML and renders it via the
-    processor's ``describe_options`` classmethod (no processor is
-    constructed — so this never runs a processor's constructor).
-    Unknown processors (e.g. the Replay worker) and bad options are
-    skipped. Keyed by processor name to match the timing view's row keys;
-    on duplicate-named steps the last config wins."""
-    out: dict[str, tuple[str, str]] = {}
-    if not pipeline_def:
-        return out
-    for step in pipeline_def.get("pipeline", []):
-        proc_name = step.get("processor") or step.get("name")
-        info = _proc_registry.get_processor(proc_name)
-        if info is None:
-            continue
-        step_opts, _ = known_options(step.get("options"), info.option_cls)
-        try:
-            opts = info.option_cls(**step_opts)
-            ess = info.processor_cls.describe_options(opts, "essential")
-            full = info.processor_cls.describe_options(opts, "full")
-        except Exception:
-            continue
-        out[proc_name] = (ess, full)
-    return out
-
-
 def _is_real_calibration(K) -> bool:
     """True for a real intrinsic (fx, fy in pixel units, hundreds-to-thousands).
     Identity / near-identity is the uncalibrated placeholder — passing it

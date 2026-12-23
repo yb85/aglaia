@@ -247,7 +247,11 @@ class TrapezoidalCorrection(AbstractImageProcessor):
     def render_debug(cls, img, parent, meta, siblings=None):
         from aglaia.storage import debug_renderers as _dr
         return _dr._trap_renderer(img, parent, meta)
-    _ESSENTIAL_PARAMS = ("line_source", "interp", "processing_dpi")
+    MAIN_OPTIONS = {
+        "min_line_count": QT_TRANSLATE_NOOP("ProcessingBlock", "Fewest text lines"),
+        "margin_mm": QT_TRANSLATE_NOOP("ProcessingBlock", "Margin (mm)"),
+        "spine_aware": QT_TRANSLATE_NOOP("ProcessingBlock", "Use the binding side"),
+    }
 
     @classmethod
     def summary(cls, meta: dict) -> str:

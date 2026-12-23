@@ -142,7 +142,11 @@ class SkewFinder(AbstractImageProcessor):
     def render_debug(cls, img, parent, meta, siblings=None):
         from aglaia.storage import debug_renderers as _dr
         return _dr._skew_renderer(img, parent, meta)
-    _ESSENTIAL_PARAMS = ("max_angle", "apply_rotation", "k_cluster", "method")
+    MAIN_OPTIONS = {
+        "max_angle": QT_TRANSLATE_NOOP("ProcessingBlock", "Largest angle (°)"),
+        "min_angle": QT_TRANSLATE_NOOP("ProcessingBlock", "Smallest angle (°)"),
+        "method": QT_TRANSLATE_NOOP("ProcessingBlock", "Method"),
+    }
     OPTIONS = {
         "max_angle": _f(30.0, 0.1, 45.0, 0.5,
                         "Search range in degrees (±)."),

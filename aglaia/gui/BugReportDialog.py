@@ -308,7 +308,7 @@ class BugReportDialog(QDialog):
                                                 default=str) + "\n```"
             except Exception:
                 return "```yaml\n" + yaml_text + "\n```"
-        names = getattr(self._mw, "pipeline_proc_names", []) or []
+        names = getattr(self._mw, "pipeline_steps", []) or []
         return "Steps: " + " → ".join(names) if names else "_unavailable_"
 
     def _md_settings(self) -> str:

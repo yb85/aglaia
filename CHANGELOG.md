@@ -23,6 +23,12 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   uses the same check (#370).
 - The PyPI package waits for the test suite on Linux and Windows, not on a macOS
   runner that may never start.
+- **Pipeline editor in three columns**: steps, parameters, preview. The parameters
+  have the full height, and the editor shows the few main ones first, with plain
+  names. "All parameters" shows the others (#376).
+- **The step cards of the project window can be edited.** A click opens a card on
+  its main parameters, and "Set" changes the pipeline of this project only. Two
+  steps of the same type now have two cards, each with its own timing (#376).
 
 ### Removed
 

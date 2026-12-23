@@ -62,7 +62,7 @@ def test_update_writes_the_open_file_whatever_its_file_name(app, folder):
     f = folder / "other.yaml"
     f.write_text(DOC.format("A Name"))
     editor = pew.PipelineEditorWidget(DOC.format("x"))
-    editor._on_pill_selected(str(f))
+    editor._on_saved_selected(str(f))
     editor.save_current()
     assert _files(folder) == ["other.yaml"]
 

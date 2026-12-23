@@ -144,7 +144,13 @@ class MarginSetter(AbstractImageProcessor):
         "Puts an even margin around the text.")
     REPLAY_TRAIT = ReplayTrait.ROI  # crop + pad → ROI change
     OPTION_CLASS = MarginSetterOption
-    _ESSENTIAL_PARAMS = ("margin_mm", "margin_px")
+    MAIN_OPTIONS = {
+        "margin_mm": QT_TRANSLATE_NOOP("ProcessingBlock", "Margin (mm)"),
+        "fixed_size": QT_TRANSLATE_NOOP("ProcessingBlock", "Same size for all pages"),
+        "page_size_mm": QT_TRANSLATE_NOOP("ProcessingBlock", "Page size (mm)"),
+        "h_align": QT_TRANSLATE_NOOP("ProcessingBlock", "Horizontal position"),
+        "v_align": QT_TRANSLATE_NOOP("ProcessingBlock", "Vertical position"),
+    }
     OPTIONS = {
         "margin_mm": _s("2",
                         "CSS-style margin in mm. \"10\" all sides; "

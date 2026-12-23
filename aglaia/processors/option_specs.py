@@ -41,6 +41,13 @@ class ParamSpec:
             "visible_when": self.visible_when,
         }
 
+    def visible(self, options: dict, specs: dict[str, "ParamSpec"]) -> bool:
+        """Does `visible_when` hold for these option values? A missing value
+        counts as its default."""
+        return all(
+            options.get(dep, specs[dep].default if dep in specs else None) in allowed
+            for dep, allowed in (self.visible_when or {}).items())
+
 
 def _i(default, lo, hi, help_text="", *, advanced=False, visible_when=None):
     return ParamSpec("bounded_int", default, minimum=lo, maximum=hi,

@@ -12,19 +12,12 @@ Shared between the StartupWindow (initial pipeline choice for a new project)
 and the in-project "Edit Pipeline" dialog. Mirrors the web M11 editor but
 native to Qt.
 
-Layout (modernised 2026-06):
+Layout: a header line (the saved pipeline), then columns the user can resize:
 
-    ┌────────────────────────────────────────────────────────────────┐
-    │  Card: header  (name | saved-pipelines dropdown)               │
-    ├──────────────────────────┬─────────────────────────────────────┤
-    │  Card: Steps             │  Card: Parameters (per-selected)    │
-    │    • step list           │    • step name                      │
-    │    • ↑ ↓ ✕ toolbar       │    • scrollable 2-col options grid  │
-    │    • add-step gallery    │      with labels above inputs       │
-    └──────────────────────────┴─────────────────────────────────────┘
-
-Each "card" is `aglaia.gui.widgets.Card` styled via the QSS in
-`aglaia.gui.theme`. Booleans render as the `Switch` toggle pill.
+    ┌──────────────┬────────────────────┬──────────────────────────┐
+    │  Steps       │  Parameters        │  Preview                 │
+    │  Final pass  │  (main, or all)    │  (inside a project only) │
+    └──────────────┴────────────────────┴──────────────────────────┘
 
 Inputs/outputs are plain YAML text — same format the chain loader consumes.
 """
@@ -32,7 +25,6 @@ Inputs/outputs are plain YAML text — same format the chain loader consumes.
 from __future__ import annotations
 
 import copy
-import math
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -40,22 +32,19 @@ import yaml
 from PySide6.QtCore import QCoreApplication, Qt, QRect, QSize, Signal
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QDoubleSpinBox, QFrame, QGridLayout,
-    QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-    QMenu, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSpinBox,
-    QSplitter, QStackedWidget, QStyle, QStyledItemDelegate, QToolButton,
+    QComboBox, QDialog, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+    QMenu, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSplitter, QStackedWidget, QStyle, QStyledItemDelegate, QToolButton,
     QVBoxLayout, QWidget,
 )
 
 from aglaia.processors import registry as _proc_registry
 from aglaia.processors.option_specs import COMMON_OPTION_SPECS
+from aglaia.gui.option_fields import main_fields, option_editor
 from aglaia.gui.step_names import block_description, block_name, step_title
 from aglaia.gui.colors import (
-    COLOR_BG_OVERLAY_HOVER,
     COLOR_BG_OVERLAY_SOFT,
     COLOR_FONT_DIM,
     COLOR_FONT_DISABLED,
-    COLOR_FONT_SECONDARY,
     COLOR_OUTLINE,
     COLOR_OUTLINE_FAINT,
     COLOR_OUTLINE_GHOST,
@@ -67,14 +56,6 @@ from aglaia.gui.colors import (
 )
 from aglaia.gui.theme import icon
 from aglaia.gui.widgets import Card, Switch
-
-
-def _decimals_for_step(step: Optional[float]) -> int:
-    """Number of decimals implied by a numeric step. step=1 ⇒ 0, step=0.1 ⇒ 1,
-    step=0.01 ⇒ 2. Avoids "300.0000" in DPI-style fields."""
-    if step is None or step <= 0:
-        return 0
-    return max(int(math.ceil(-math.log10(step))), 0)
 
 
 # User-editable pipelines live in APP_DATA, seeded from the bundle on first
@@ -146,27 +127,22 @@ def _help_label(text: str) -> QLabel:
     return lbl
 
 
-def _field_cell(label_text: str, editor: QWidget, help_text: str = "") -> QWidget:
-    """Vertical (label / editor / optional help) cell that the params grid
-    arranges in 2 columns. Wrapped in a subtle bordered container so the
-    two-column grid reads as two independent fields — without the frame
-    a label in column 1 visually rides next to the editor in column 0
-    and gets misread as its caption."""
+def _field_cell(label: QLabel, editor: QWidget, help_text: str = "") -> QWidget:
+    """One option: label and field on a line, the help below."""
     cell = QFrame()
     cell.setObjectName("FieldCell")
-    cell.setFrameShape(QFrame.Shape.NoFrame)
     cell.setStyleSheet(
-        f"QFrame#FieldCell {{"
-        f"  background-color: {COLOR_BG_OVERLAY_SOFT};"
-        f"  border: 1px solid {COLOR_OUTLINE_FAINT};"
-        f"  border-radius: 8px;"
-        f"}}"
-    )
+        f"QFrame#FieldCell {{ border: none;"
+        f"  border-bottom: 1px solid {COLOR_OUTLINE_FAINT}; }}")
     v = QVBoxLayout(cell)
-    v.setContentsMargins(10, 8, 10, 10)
+    v.setContentsMargins(2, 6, 2, 8)
     v.setSpacing(4)
-    v.addWidget(_field_label(label_text))
-    v.addWidget(editor)
+    h = QHBoxLayout()
+    h.setSpacing(12)
+    label.setWordWrap(True)
+    h.addWidget(label, 1)
+    h.addWidget(editor, 0 if isinstance(editor, Switch) else 1)
+    v.addLayout(h)
     if help_text:
         v.addWidget(_help_label(help_text))
     return cell
@@ -252,315 +228,115 @@ class _StepDelegate(QStyledItemDelegate):
         editor.setGeometry(self._name_rect(opt, num_w, proc_w))
 
 
-class PipelinePillBar(QWidget):
-    """Horizontal row of "pill" buttons — one per saved pipeline file.
-    Selected pill is highlighted via the QSS `[active="true"]` rule.
-
-    Overflow handling: pills are added in declaration order. If the row's
-    width can't fit them all, the tail spills into a "… more" menu so the
-    bar never wraps to two lines. Re-evaluated on every `resizeEvent`.
-
-    `selected_changed(path)` fires when the user clicks a pill (signals
-    aren't fired for programmatic `set_selected` calls so we don't loop
-    through the load handler twice).
-    """
-
-    selected_changed = Signal(str)
-
-    def __init__(self, parent: QWidget | None = None):
-        super().__init__(parent)
-        self._items: list[tuple[str, str]] = []   # (name, path)
-        self._selected_path: Optional[str] = None
-        self._pills: list[QPushButton] = []
-        self._more_btn: Optional[QToolButton] = None
-        self._row = QHBoxLayout(self)
-        self._row.setContentsMargins(0, 0, 0, 0)
-        self._row.setSpacing(6)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-
-    def set_items(self, items: list[tuple[str, str]], selected_path: Optional[str] = None):
-        self._items = list(items)
-        self._selected_path = selected_path
-        self._rebuild()
-
-    def set_selected(self, path: Optional[str]):
-        self._selected_path = path
-        for btn in self._pills:
-            p = btn.property("path")
-            btn.setProperty("active", "true" if p == path else "false")
-            btn.style().unpolish(btn)
-            btn.style().polish(btn)
-
-    def _rebuild(self):
-        # Clear
-        while self._row.count():
-            it = self._row.takeAt(0)
-            w = it.widget()
-            if w is not None:
-                # hide() first — Qt re-shows a visible, implicitly-shown
-                # widget after reparent (bare top-level window flash).
-                w.hide()
-                w.setParent(None)
-        self._pills = []
-        self._more_btn = None
-
-        for name, path in self._items:
-            btn = QPushButton(name)
-            btn.setProperty("pill", "true")
-            btn.setProperty("path", path)
-            btn.setProperty("active",
-                            "true" if path == self._selected_path else "false")
-            btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.clicked.connect(lambda _=False, p=path: self._on_clicked(p))
-            self._row.addWidget(btn)
-            self._pills.append(btn)
-
-        # "… more" toggle that pops a menu of overflow items. Always
-        # present; visibility flips in resizeEvent.
-        self._more_btn = QToolButton()
-        self._more_btn.setText("…")
-        self._more_btn.setToolTip(self.tr("More pipelines"))
-        self._more_btn.setProperty("pill", "true")
-        self._more_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self._more_btn.setStyleSheet(
-            f"QToolButton {{"
-            f"  background-color: {COLOR_BG_OVERLAY_SOFT};"
-            f"  color: {COLOR_FONT_SECONDARY};"
-            f"  border: 1px solid {COLOR_OUTLINE};"
-            f"  border-radius: 14px;"
-            f"  padding: 4px 12px;"
-            f"  font-weight: 600;"
-            f"}}"
-            f"QToolButton:hover {{ background-color: {COLOR_BG_OVERLAY_HOVER}; }}"
-            f"QToolButton::menu-indicator {{ image: none; width: 0px; }}"
-        )
-        self._more_btn.hide()
-        self._row.addWidget(self._more_btn)
-        self._row.addStretch(1)
-        self._relayout_overflow()
-
-    def _on_clicked(self, path: str):
-        self.set_selected(path)
-        self.selected_changed.emit(path)
-
-    def resizeEvent(self, ev):  # noqa: N802 — Qt API
-        super().resizeEvent(ev)
-        self._relayout_overflow()
-
-    def _relayout_overflow(self):
-        if not self._pills or self._more_btn is None:
-            return
-        # Greedy fit: first pass shows all, then hide tail until it fits.
-        for btn in self._pills:
-            btn.show()
-        self._more_btn.hide()
-        # Force layout activation so sizeHint reflects current contents.
-        self.layout().activate()
-        avail = self.width()
-        if self.sizeHint().width() <= avail:
-            return
-        # Reserve room for the more button itself.
-        more_w = self._more_btn.sizeHint().width() + 8
-        # Walk from the end, hiding pills until the row fits.
-        hidden: list[QPushButton] = []
-        for btn in reversed(self._pills):
-            if self.sizeHint().width() + more_w <= avail:
-                break
-            btn.hide()
-            hidden.insert(0, btn)
-            self.layout().activate()
-        if not hidden:
-            return
-        menu = QMenu(self._more_btn)
-        for btn in hidden:
-            name = btn.text()
-            path = btn.property("path")
-            act = menu.addAction(name)
-            act.triggered.connect(lambda _=False, p=path: self._on_clicked(p))
-        self._more_btn.setMenu(menu)
-        self._more_btn.show()
-
-
 class StepParamsForm(QWidget):
-    """Edits a single pipeline step's options based on its processor's specs."""
+    """Edits one step's options: its main options, or all of them."""
 
-    # "Show advanced" is a session-wide preference, remembered across steps:
-    # flip it on one processor and it stays on when you select another.
-    _show_advanced_pref: bool = False
+    # A session-wide preference, remembered across steps.
+    _show_all_pref: bool = False
 
     changed = Signal()
-    processor_changed = Signal(str)  # processor class name, for an external badge
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        v = QVBoxLayout(self)
-        v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(8)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(6)
+        head = QHBoxLayout()
+        head.setSpacing(8)
+        self._title = _section_label("")
+        head.addWidget(self._title, 1)
+        self._all_lbl = _field_label(self.tr("All parameters"))
+        head.addWidget(self._all_lbl)
+        self._all_switch = Switch()
+        self._all_switch.setAccessibleName(self._all_lbl.text())
+        self._all_switch.setChecked(StepParamsForm._show_all_pref)
+        self._all_switch.toggled.connect(self._on_show_all)
+        head.addWidget(self._all_switch)
+        outer.addLayout(head)
+        self._about = _help_label("")
+        outer.addWidget(self._about)
 
-        # The step name lives in the left-side Steps list (click-to-edit
-        # handles renaming). The form now only owns the per-processor
-        # option grid, so its
-        # vertical footprint shrinks.
-
-        # ── options section ────────────────────────────────────────
-        opts_head = QHBoxLayout()
-        opts_head.addWidget(_section_label(self.tr("Options")))
-        opts_head.addStretch(1)
-        opts_head.addWidget(_field_label(self.tr("Show advanced")))
-        self._adv_switch = Switch()
-        # Restore the remembered preference BEFORE connecting so this doesn't
-        # fire a spurious toggle (set_step runs the visibility pass anyway).
-        self._adv_switch.setChecked(StepParamsForm._show_advanced_pref)
-        self._adv_switch.toggled.connect(self._on_advanced_toggled)
-        opts_head.addWidget(self._adv_switch)
-        v.addLayout(opts_head)
-
-        self._grid_host = QWidget()
-        self._grid = QGridLayout(self._grid_host)
-        self._grid.setContentsMargins(0, 0, 0, 0)
-        self._grid.setHorizontalSpacing(16)
-        self._grid.setVerticalSpacing(10)
-        self._grid.setColumnStretch(0, 1)
-        self._grid.setColumnStretch(1, 1)
-        v.addWidget(self._grid_host)
-        v.addStretch(1)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        host = QWidget()
+        self._rows = QVBoxLayout(host)
+        self._rows.setContentsMargins(0, 0, 6, 0)
+        self._rows.setSpacing(0)
+        self._rows.addStretch(1)
+        scroll.setWidget(host)
+        outer.addWidget(scroll, 1)
 
         self._step: dict = {}
-        # Tracks (cell_widget, is_advanced) so the toggle can re-show /
-        # hide cells without rebuilding the grid on every flip.
-        self._cells: list[tuple[QWidget, bool]] = []
-        # Per-field metadata for cross-field visibility updates
-        # (binarizer hides window/k for methods that ignore them).
-        # `_field_meta[name] = (cell_widget, ParamSpec)`.
-        self._field_meta: dict = {}
+        #: `{option: (cell, ParamSpec, is a main option)}`
+        self._cells: dict[str, tuple] = {}
+        self._show_head(False)
+
+    def _show_head(self, on: bool) -> None:
+        for w in (self._about, self._all_lbl, self._all_switch):
+            w.setVisible(on)
+
+    def clear(self) -> None:
+        """No step is selected."""
+        self._empty_rows()
+        self._step = {}
+        self._title.setText(self.tr("Select a step on the left to edit its parameters."))
+        self._show_head(False)
+
+    def _empty_rows(self) -> None:
+        for cell, *_ in self._cells.values():
+            # hide() first — Qt re-shows a visible, implicitly-shown
+            # widget after reparent (bare top-level window flash).
+            cell.hide()
+            cell.deleteLater()
+        self._cells = {}
 
     def set_step(self, step: dict):
+        self._empty_rows()
         self._step = step
-        self.processor_changed.emit(step.get("processor") or "step")
-
-        # Clear options grid
-        while self._grid.count():
-            it = self._grid.takeAt(0)
-            w = it.widget()
-            if w is not None:
-                # hide() first — Qt re-shows a visible, implicitly-shown
-                # widget after reparent (bare top-level window flash).
-                w.hide()
-                w.setParent(None)
-        self._cells = []
-        self._field_meta = {}
-
         proc = step.get("processor") or ""
+        self._title.setText(step_title(step))
+        self._title.setToolTip(proc)
+        self._about.setText(block_description(proc))
+        self._show_head(True)
+
         specs = {**COMMON_OPTION_SPECS, **_proc_registry.option_specs().get(proc, {})}
         options = step.setdefault("options", {}) or {}
-
-        # Pack non-advanced cells first, advanced last. Hiding advanced
-        # then just chops the tail — no holes left between basic cells
-        # (which the old in-place iteration produced because hidden grid
-        # cells still occupy their slot).
-        ordered = ([(f, s) for f, s in specs.items() if not s.advanced]
-                   + [(f, s) for f, s in specs.items() if s.advanced])
-
-        row, col = 0, 0
-        for field, spec in ordered:
-            value = options.get(field, spec.default)
-            editor = self._editor_for(field, spec, value)
-            cell = _field_cell(field, editor, spec.help or "")
-            self._cells.append((cell, bool(spec.advanced)))
-            self._field_meta[field] = (cell, spec)
-            self._grid.addWidget(cell, row, col)
-            col += 1
-            if col >= 2:
-                col = 0
-                row += 1
-        # One pass at the end so advanced + cross-field rules combine.
+        labels = {k: label for k, label, _s in main_fields(step)}
+        # Main options first, in their own order, then the everyday ones.
+        order = list(labels) + sorted(
+            (k for k in specs if k not in labels), key=lambda k: specs[k].advanced)
+        for field in order:
+            spec = specs[field]
+            label = _field_label(labels.get(field, field))
+            label.setToolTip(field)
+            editor = option_editor(spec, options.get(field),
+                                   lambda v, f=field: self._set_opt(f, v))
+            editor.setAccessibleName(label.text())
+            if proc == "PageDetector" and field == "backend":
+                editor = self._wrap_page_backend_combo(editor)
+            cell = _field_cell(label, editor, spec.help or "")
+            self._rows.insertWidget(self._rows.count() - 1, cell)
+            self._cells[field] = (cell, spec, field in labels)
+        self._all_switch.setEnabled(len(order) > len(labels))
         self._apply_visibility()
 
     def _apply_visibility(self) -> None:
-        """Show/hide cells based on (a) the advanced toggle and
-        (b) per-field `visible_when` predicates that look at sibling
-        option values."""
-        show_adv = bool(self._adv_switch.isChecked())
-        opts = self._step.get("options") or {}
-        for field, (cell, spec) in self._field_meta.items():
-            if spec.advanced and not show_adv:
-                cell.hide()
-                continue
-            if spec.visible_when:
-                ok = True
-                for dep, allowed in spec.visible_when.items():
-                    cur = opts.get(dep)
-                    if cur is None:
-                        # Fall back to spec default of the dep so first
-                        # render before the user touches anything still
-                        # applies the rule correctly.
-                        dep_spec = self._field_meta.get(dep, (None, None))[1]
-                        if dep_spec is not None:
-                            cur = dep_spec.default
-                    if cur not in allowed:
-                        ok = False
-                        break
-                cell.setVisible(ok)
-            else:
-                cell.setVisible(True)
+        """Main options only, or all; and of these, the ones that apply to the
+        present values (`visible_when`)."""
+        show_all = self._all_switch.isChecked()
+        options = self._step.get("options") or {}
+        specs = {k: s for k, (_c, s, _m) in self._cells.items()}
+        for cell, spec, main in self._cells.values():
+            cell.setVisible((main or show_all) and spec.visible(options, specs))
 
-    def _on_advanced_toggled(self, on: bool):
-        """Show / hide advanced cells without rebuilding. Re-runs the
-        full visibility pass so `visible_when` predicates still apply
-        on top of the advanced filter. Remembered session-wide."""
-        StepParamsForm._show_advanced_pref = bool(on)
+    def _on_show_all(self, on: bool):
+        StepParamsForm._show_all_pref = bool(on)
         self._apply_visibility()
 
     # ── editors ────────────────────────────────────────────────────
-    def _editor_for(self, field: str, spec, value) -> QWidget:
-        kind = spec.kind
-        if kind == "bool":
-            w = Switch()
-            w.setChecked(bool(value))
-            w.toggled.connect(lambda v, f=field: self._set_opt(f, bool(v)))
-            return w
-        if kind == "enum":
-            w = QComboBox()
-            w.addItems([str(c) for c in (spec.choices or [])])
-            w.setCurrentText(str(value))
-            w.currentTextChanged.connect(lambda v, f=field: self._set_opt(f, v))
-            # Contextual help: for PageDetector.backend, surface a
-            # "download" affordance next to the dropdown whenever the
-            # currently-picked backend's model is missing on disk.
-            # Clicking the icon opens the Model Downloader tab.
-            if (self._step.get("processor") == "PageDetector"
-                    and field == "backend"):
-                return self._wrap_page_backend_combo(w)
-            return self._expand(w)
-        if kind == "bounded_int":
-            w = QSpinBox()
-            w.setRange(int(spec.minimum or 0), int(spec.maximum or 999999))
-            w.setValue(int(value if value is not None else spec.default))
-            w.valueChanged.connect(lambda v, f=field: self._set_opt(f, int(v)))
-            return self._expand(w)
-        if kind == "bounded_float":
-            w = QDoubleSpinBox()
-            w.setRange(float(spec.minimum or 0.0), float(spec.maximum or 1e9))
-            step = float(spec.step) if spec.step is not None else 0.1
-            w.setSingleStep(step)
-            w.setDecimals(_decimals_for_step(step))
-            w.setValue(float(value if value is not None else spec.default))
-            w.valueChanged.connect(lambda v, f=field: self._set_opt(f, float(v)))
-            return self._expand(w)
-        # default: free text (covers "string", incl. t:-templates)
-        w = QLineEdit(str(value if value is not None else ""))
-        w.textChanged.connect(lambda v, f=field: self._set_opt(f, v))
-        return self._expand(w)
-
-    @staticmethod
-    def _expand(w: QWidget) -> QWidget:
-        """Let inputs grow horizontally to fill their grid cell so the form
-        breathes instead of pinning everything to a single fixed width."""
-        w.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        w.setMinimumHeight(28)
-        return w
-
-    def _wrap_page_backend_combo(self, combo: QComboBox) -> QWidget:
+    def _wrap_page_backend_combo(self, combo: QWidget) -> QWidget:
         """Pack `combo` with a right-aligned download icon button that
         shows whenever the currently-selected backend has no model on
         disk. Click → open the Model Downloader tab."""
@@ -582,7 +358,6 @@ class StepParamsForm(QWidget):
                           f"border-radius:4px;}}")
         btn.clicked.connect(self._open_model_downloader)
         h.addWidget(btn)
-        self._expand(host)
 
         def _refresh():
             btn.setVisible(self._page_backend_missing(combo.currentText()))
@@ -687,66 +462,30 @@ class PipelineEditorWidget(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(12)
 
-        # ── header card ────────────────────────────────────────────
-        # Single row of pipeline pills. The doc's `name` field is set by
-        # pill selection (or by Save as…) — no separate editable name
-        # box, that was redundant with the pill labels.
-        head_card = Card()
-        head = head_card.layout()
-        head.setContentsMargins(12, 8, 12, 8)
-        head.setSpacing(6)
-
-        pill_row = QHBoxLayout()
-        pill_row.setSpacing(8)
-        pill_row.addWidget(_field_label(self.tr("Pipeline")))
-        self._pill_bar = PipelinePillBar()
-        self._pill_bar.selected_changed.connect(self._on_pill_selected)
-        pill_row.addWidget(self._pill_bar, 1)
-
-        # Top-level `replay` switch. Lives in the pipeline header so the
-        # user can flip the whole second-pass machinery on / off without
-        # editing yaml. The replay engine still self-suppresses if no
-        # step contributed a `replay_kind` stamp, so toggling it on for
-        # a no-warp pipeline is harmless.
-        replay_lbl = _field_label(self.tr("Replay"))
-        replay_lbl.setToolTip(self.tr(
-            "When activated does a second pass based on estimated "
-            "transform parameters and reorganized processing elements "
-            "(see per-element replay_order property) to maximize output "
-            "quality."
-        ))
-        self._replay_switch = Switch()
-        self._replay_switch.setToolTip(replay_lbl.toolTip())
-        self._replay_switch.setChecked(bool(self._doc.get("replay", True)))
-        self._replay_switch.toggled.connect(self._on_replay_toggled)
-        pill_row.addWidget(replay_lbl)
-        pill_row.addWidget(self._replay_switch)
-
-        head.addLayout(pill_row)
-        # Hidden line edit retained so save_as / pill load can mutate
-        # the doc's name without a UI control. Other code (refresh) also
-        # called .setText on it; cheap stub avoids spreading None checks.
+        # One line: which pipeline this is. Hosts put their back button first.
+        self.header = QHBoxLayout()
+        self.header.setSpacing(8)
+        self.header.addWidget(_field_label(self.tr("Pipeline")))
+        self._saved_combo = QComboBox()
+        self._saved_combo.setMinimumWidth(220)
+        self._saved_combo.setToolTip(self.tr("Load a saved pipeline"))
+        self._saved_combo.activated.connect(
+            lambda i: self._on_saved_selected(self._saved_combo.itemData(i)))
+        self.header.addWidget(self._saved_combo)
+        self.header.addStretch(1)
+        outer.addLayout(self.header)
+        # Hidden line edit retained so save_as / a load can mutate
+        # the doc's name without a UI control.
         self._name_edit = QLineEdit(self._doc.get("name", ""))
         self._name_edit.hide()
-        outer.addWidget(head_card)
 
-        # ── body: stacked Steps/Params on the left, preview on the right.
-        # `QSplitter` so the user can drag boundaries — tabs are narrower
-        # than the old modal, so squeezing a 3rd column horizontally cost
-        # the params card too much width.
-        body_h = QSplitter(Qt.Orientation.Horizontal)
-        body_h.setChildrenCollapsible(False)
-        left_v = QSplitter(Qt.Orientation.Vertical)
-        left_v.setChildrenCollapsible(False)
+        # Three columns the user can resize: steps | parameters | preview.
+        body = QSplitter(Qt.Orientation.Horizontal)
+        body.setChildrenCollapsible(False)
 
-        # Left: Steps card. Toolbar (up / down / x) lives on the same
-        # row as the STEPS title so the list claims the full inner
-        # height. "Add step" combo + plus collapses onto one row at the
-        # bottom — its own STEPS label was redundant.
-        left_card = Card()
-        left = left_card.layout()
+        steps_card = Card()
+        left = steps_card.layout()
         left.setSpacing(6)
-
         steps_head = QHBoxLayout()
         steps_head.setSpacing(4)
         steps_head.addWidget(_section_label(self.tr("Steps")))
@@ -762,8 +501,6 @@ class PipelineEditorWidget(QWidget):
             b.clicked.connect(slot)
             steps_head.addWidget(b)
         # Plus button → scrollable popup menu of all processors.
-        # Replaces the bottom-row combo + plus pair that ate a full row
-        # of card real-estate.
         self._add_btn = QToolButton()
         self._add_btn.setIcon(icon("plus"))
         self._add_btn.setToolTip(self.tr("Add step"))
@@ -776,12 +513,12 @@ class PipelineEditorWidget(QWidget):
         left.addLayout(steps_head)
 
         self._steps_list = QListWidget()
+        self._steps_list.setMinimumWidth(180)
         self._steps_list.currentRowChanged.connect(self._on_step_selected)
         self._steps_list.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self._steps_list.setMouseTracking(True)
         self._steps_list.setEditTriggers(
-            QListWidget.EditTrigger.SelectedClicked
-            | QListWidget.EditTrigger.DoubleClicked
+            QListWidget.EditTrigger.DoubleClicked
             | QListWidget.EditTrigger.EditKeyPressed
         )
         self._step_delegate = _StepDelegate(self._steps_list)
@@ -791,63 +528,29 @@ class PipelineEditorWidget(QWidget):
         self._steps_list.itemChanged.connect(self._on_step_renamed)
         left.addWidget(self._steps_list, 1)
 
-        left_v.addWidget(left_card)
+        # The final pass is always last, so it is a switch below the list.
+        # The replay engine suppresses itself when no step contributed.
+        final_row = QHBoxLayout()
+        final_lbl = _field_label(block_name("Replay"))
+        final_lbl.setToolTip(block_description("Replay"))
+        self._replay_switch = Switch()
+        self._replay_switch.setToolTip(final_lbl.toolTip())
+        self._replay_switch.setAccessibleName(final_lbl.text())
+        self._replay_switch.setChecked(bool(self._doc.get("replay", True)))
+        self._replay_switch.toggled.connect(self._on_replay_toggled)
+        final_row.addWidget(final_lbl, 1)
+        final_row.addWidget(self._replay_switch)
+        left.addLayout(final_row)
+        body.addWidget(steps_card)
 
-        # Right: Params card (scrollable — large processors can have
-        # many options and the dialog must not balloon vertically).
-        right_card = Card(elevated=True)
-        right = right_card.layout()
-        right.setSpacing(6)
-        # PARAMETERS title + processor badge inline. Saves a vertical
-        # row vs. the old "title \n badge \n name" stack. Badge text is
-        # populated by StepParamsForm via `set_external_badge`.
-        params_head = QHBoxLayout()
-        params_head.setSpacing(8)
-        params_head.addWidget(_section_label(self.tr("Parameters")))
-        self._params_badge = QLabel("—")
-        self._params_badge.setObjectName("Badge")
-        params_head.addWidget(self._params_badge)
-        params_head.addStretch(1)
-        right.addLayout(params_head)
-
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-
-        self._params_stack = QStackedWidget()
-
-        empty = QWidget()
-        empty_v = QVBoxLayout(empty)
-        empty_v.setContentsMargins(0, 24, 0, 0)
-        msg = QLabel(self.tr("Select a step on the left to edit its parameters."))
-        msg.setObjectName("Subtle")
-        msg.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        empty_v.addWidget(msg)
-        empty_v.addStretch(1)
-        self._params_stack.addWidget(empty)
-        self._empty_widget = empty
-
+        params_card = Card(elevated=True)
         self._params_form = StepParamsForm()
+        self._params_form.setMinimumWidth(280)
         self._params_form.changed.connect(self.changed)
-        self._params_form.processor_changed.connect(
-            lambda proc: self._params_badge.setText(block_name(proc)))
-        self._params_stack.addWidget(self._params_form)
+        params_card.layout().addWidget(self._params_form)
+        body.addWidget(params_card)
 
-        scroll.setWidget(self._params_stack)
-        right.addWidget(scroll, 1)
-        left_v.addWidget(right_card)
-        # Initial vertical split: steps gets ~40 %, params gets ~60 %. The
-        # params card hosts the per-field grid that grows fastest with
-        # config complexity.
-        left_v.setStretchFactor(0, 2)
-        left_v.setStretchFactor(1, 3)
-
-        body_h.addWidget(left_v)
-
-        # Right-side preview (only when a project DB is wired). Roughly
-        # one third of the horizontal real estate; the rest goes to the
-        # stacked steps + params.
+        # The preview needs the scans of a project.
         self._preview = None
         if self._db_path:
             from aglaia.gui.PipelinePreviewPanel import PipelinePreviewPanel
@@ -855,11 +558,14 @@ class PipelineEditorWidget(QWidget):
                 db_path=self._db_path,
                 default_scan_id=self._default_snap_id,
             )
-            body_h.addWidget(self._preview)
-            body_h.setStretchFactor(0, 2)
-            body_h.setStretchFactor(1, 1)
+            body.addWidget(self._preview)
+        body.setSizes([230, 380, 640][:body.count()])
+        for i, stretch in enumerate((0, 1, 2)[:body.count()]):
+            body.setStretchFactor(i, stretch)
+        outer.addWidget(body, 1)
 
-        outer.addWidget(body_h, 1)
+    def select_step(self, row: int) -> None:
+        self._steps_list.setCurrentRow(row)
 
     def _push_doc_to_preview(self) -> None:
         if self._preview is not None:
@@ -887,7 +593,7 @@ class PipelineEditorWidget(QWidget):
         elif self._steps_list.count() > 0:
             self._steps_list.setCurrentRow(0)
         else:
-            self._params_stack.setCurrentWidget(self._empty_widget)
+            self._params_form.clear()
 
     def _on_step_renamed(self, item: QListWidgetItem):
         row = self._steps_list.row(item)
@@ -904,21 +610,16 @@ class PipelineEditorWidget(QWidget):
         item.setData(Qt.ItemDataRole.UserRole + 2,
                      block if block != item.text() else "")
         self._steps_list.blockSignals(False)
-        # Keep the params form's hidden name in sync (still used by
-        # set_step to populate its hidden name edit).
-        if (self._steps_list.currentRow() == row
-                and hasattr(self._params_form, "set_name_display")):
-            self._params_form.set_name_display(new_name)
+        if self._steps_list.currentRow() == row:
+            self._params_form.set_step(steps[row])   # its title
         self.changed.emit()
 
     def _on_step_selected(self, row: int):
         steps = self._doc.get("pipeline", [])
         if not (0 <= row < len(steps)):
-            self._params_stack.setCurrentWidget(self._empty_widget)
-            self._params_badge.setText("—")
+            self._params_form.clear()
             return
         self._params_form.set_step(steps[row])
-        self._params_stack.setCurrentWidget(self._params_form)
 
     def _build_add_menu(self):
         """Populate the + button's popup menu with every available
@@ -993,19 +694,17 @@ class PipelineEditorWidget(QWidget):
         return [{"name": p.stem, "path": p} for p in paths]
 
     def _refresh_saved(self):
-        items = [(r["name"], str(r["path"])) for r in self._saved_loader()]
-        # Selected pill: whichever path matches the doc's current name
-        # (or `_loaded_path` if a pill was just clicked).
-        sel = getattr(self, "_loaded_path", None)
-        if sel is None:
-            current_name = (self._doc.get("name") or "").strip()
-            for name, path in items:
-                if name == current_name:
-                    sel = path
-                    break
-        self._pill_bar.set_items(items, selected_path=sel)
+        self._saved_combo.clear()
+        for r in self._saved_loader():
+            self._saved_combo.addItem(r["name"], str(r["path"]))
+        # The file just loaded or saved, else the one with the doc's name.
+        name = str(self._doc.get("name") or "").strip()
+        i = self._saved_combo.findData(getattr(self, "_loaded_path", None) or "")
+        self._saved_combo.setCurrentIndex(
+            i if i >= 0 else self._saved_combo.findText(name))
+        self._saved_combo.setPlaceholderText(name)
 
-    def _on_pill_selected(self, path_str: str):
+    def _on_saved_selected(self, path_str: str):
         path = Path(path_str)
         if not path.is_file():
             return
@@ -1017,7 +716,7 @@ class PipelineEditorWidget(QWidget):
                 self, self.tr("Load failed"),
                 self.tr("{path}: {err}").format(path=path, err=e),
             )
-        self._pill_bar.set_selected(path_str)
+        self._refresh_saved()
 
     # ── save / restore (driven by the footer gear menu) ──────────────
     def save_current(self):
@@ -1411,40 +1110,31 @@ class PipelineEditorTab(QWidget):
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(10)
 
-        # Top: back-to-project bar.
-        top = QHBoxLayout()
-        top.setSpacing(8)
-        back_btn = QPushButton(self.tr("← All pipelines"))
-        back_btn.setToolTip(self.tr("Browse saved pipelines"))
-        back_btn.clicked.connect(self._on_back)
-        top.addWidget(back_btn)
-        top.addStretch(1)
-        v.addLayout(top)
-
         self.editor = PipelineEditorWidget(
             initial_yaml=yaml_text,
             db_path=self._db_path,
             default_scan_id=self._default_snap_id,
         )
         self.editor.changed.connect(self._refresh_update_label)
+        back_btn = QPushButton(self.tr("← All pipelines"))
+        back_btn.setToolTip(self.tr("Browse saved pipelines"))
+        back_btn.clicked.connect(self._on_back)
+        self.editor.header.insertWidget(0, back_btn)
         v.addWidget(self.editor, 1)
 
+        btn_row = QHBoxLayout()
+        btn_row.setSpacing(8)
         if self._allow_reprocess:
-            row = QHBoxLayout()
-            row.setSpacing(8)
-            lbl = QLabel(self.tr("Reprocess existing scans with new pipeline"))
-            lbl.setObjectName("FieldLabel")
-            row.addWidget(lbl)
             self.reprocess_box = Switch()
             self.reprocess_box.setToolTip(self.tr(
                 "If on, every active scan is re-run through the updated pipeline."
             ))
-            row.addWidget(self.reprocess_box)
-            row.addStretch(1)
-            v.addLayout(row)
-
-        btn_row = QHBoxLayout()
-        btn_row.setSpacing(8)
+            btn_row.addWidget(self.reprocess_box)
+            lbl = QLabel(self.tr("Redo the existing pages"))
+            lbl.setObjectName("FieldLabel")
+            lbl.setToolTip(self.reprocess_box.toolTip())
+            self.reprocess_box.setAccessibleName(lbl.text())
+            btn_row.addWidget(lbl)
         btn_row.addStretch(1)
         save_as_btn = QPushButton(self.tr("Save as new + apply"))
         save_as_btn.setToolTip(self.tr("Save current edits under a new pipeline name, then apply to the project"))
@@ -1478,6 +1168,11 @@ class PipelineEditorTab(QWidget):
             self.editor.load_yaml(yaml_text)
         self.editor._loaded_path = path_str or None
         self._stack.setCurrentWidget(self._editor_page)
+
+    def select_step(self, row: int) -> None:
+        """Show this step of the pipeline (the editor page is built already)."""
+        self._stack.setCurrentWidget(self._editor_page)
+        self.editor.select_step(row)
 
     def _on_back(self) -> None:
         # Stop the preview worker before returning, otherwise it keeps
