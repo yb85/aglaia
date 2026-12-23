@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 import yaml
-from PySide6.QtCore import Qt, QRect, QSize, Signal
+from PySide6.QtCore import QCoreApplication, Qt, QRect, QSize, Signal
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDoubleSpinBox, QFrame, QGridLayout,
@@ -79,7 +79,8 @@ def _decimals_for_step(step: Optional[float]) -> int:
 
 # User-editable pipelines live in APP_DATA, seeded from the bundle on first
 # access (the CLI keeps reading the bundled config/pipelines independently).
-from aglaia.app_data import pipelines_dir as _pipelines_dir
+from aglaia.app_data import bundled_pipelines_dir, pipelines_dir as _pipelines_dir
+from aglaia.app_data.pipeline_copies import newer_shipped
 from aglaia.assets import DEFAULT_PIPELINE
 PIPELINES_DIR = _pipelines_dir()
 DEFAULT_PIPELINE_PATH = PIPELINES_DIR / f"{DEFAULT_PIPELINE}.yaml"
@@ -87,6 +88,25 @@ DEFAULT_PIPELINE_PATH = PIPELINES_DIR / f"{DEFAULT_PIPELINE}.yaml"
 
 def load_yaml_text(path: Path) -> str:
     return Path(path).read_text(encoding="utf-8")
+
+
+def newer_version_note(path: Path) -> tuple[str, str]:
+    """(label, tooltip) for a pipeline the user changed while the app ships
+    a newer version of it (#368); two empty strings otherwise."""
+    newer = newer_shipped(path)
+    if newer is None:
+        return "", ""
+    if newer == "newer":
+        label = QCoreApplication.translate(
+            "PipelineCopies", "Newer version available")
+    else:
+        label = QCoreApplication.translate(
+            "PipelineCopies", "A newer version may exist")
+    return label, QCoreApplication.translate(
+        "PipelineCopies",
+        "You changed this pipeline, so Aglaïa kept your version. To use the "
+        "one that comes with the app, rename or delete this file, then "
+        "restart Aglaïa:\n{path}").format(path=path)
 
 
 def parse_yaml(text: str) -> dict:
@@ -1012,7 +1032,9 @@ class PipelineEditorWidget(QWidget):
             self.tr("Replace the current pipeline with the bundled default?"),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         ) == QMessageBox.StandardButton.Yes:
-            self.load_yaml(load_yaml_text(DEFAULT_PIPELINE_PATH))
+            # The app's own file: the user's copy may be changed.
+            self.load_yaml(load_yaml_text(
+                bundled_pipelines_dir() / DEFAULT_PIPELINE_PATH.name))
 
     def make_save_menu_button(self) -> QToolButton:
         """Build a gear-style button wired to a popup menu containing the
@@ -1265,6 +1287,12 @@ class _SavedPipelinesListView(QWidget):
             )
         sub.setObjectName("HelpText")
         col.addWidget(sub)
+        newer, how = newer_version_note(path)
+        if newer:
+            note = QLabel(newer)
+            note.setStyleSheet(f"color: {COLOR_PRIMARY}; font-size: 11px;")
+            note.setToolTip(how)
+            col.addWidget(note)
         h.addLayout(col, 1)
 
         if is_active:

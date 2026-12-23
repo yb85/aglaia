@@ -18,6 +18,12 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **An upgrade brings the new shipped pipelines.** The copies in the user's folder
+  stayed at the version of the first install, so an upgraded app ran old
+  pipelines. A copy without a change now follows the app, on existing installs
+  too. A changed copy is kept, and Aglaïa says when a newer version exists.
+  "Restore defaults" in the pipeline editor reads the app's own file, not the
+  user's copy (#368).
 - **Voice control in the Linux app** no longer needs PortAudio installed on the
   computer: the app uses its own copy.
 

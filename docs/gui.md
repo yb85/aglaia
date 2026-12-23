@@ -865,7 +865,8 @@ step whose name comes from a shipped pipeline (`pages_deskew`) shows the
 block's name.
 
 The New-project page (`ModePicker.py`) lists the modes of
-`aglaia/app_data/modes.py`; a mode with `more=True` is behind "More…". New
+`aglaia/app_data/modes.py`; a mode with `more=True` is behind "More…". A card
+says when the user's changed copy has a newer shipped version (#368). New
 texts: run `scripts/i18n_extract.sh`, translate, then
 `scripts/i18n_compile.sh`.
 

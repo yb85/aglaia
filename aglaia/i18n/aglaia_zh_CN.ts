@@ -2629,53 +2629,53 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 <context>
     <name>ModePickerPanel</name>
     <message>
-        <location filename="../gui/ModePicker.py" line="192"/>
+        <location filename="../gui/ModePicker.py" line="193"/>
         <source>What are you scanning?</source>
         <translation>您要扫描什么？</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="258"/>
-        <location filename="../gui/ModePicker.py" line="350"/>
+        <location filename="../gui/ModePicker.py" line="259"/>
+        <location filename="../gui/ModePicker.py" line="351"/>
         <source>Show details</source>
         <translation>显示详情</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="262"/>
+        <location filename="../gui/ModePicker.py" line="263"/>
         <source>Customize…</source>
         <translation>自定义设置…</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="263"/>
+        <location filename="../gui/ModePicker.py" line="264"/>
         <source>Change the steps and their settings</source>
         <translation>更改步骤及其设置</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="320"/>
+        <location filename="../gui/ModePicker.py" line="321"/>
         <source>More…</source>
         <translation>更多…</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="328"/>
+        <location filename="../gui/ModePicker.py" line="329"/>
         <source>Custom…</source>
         <translation>自定义…</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="350"/>
+        <location filename="../gui/ModePicker.py" line="351"/>
         <source>Hide details</source>
         <translation>隐藏详情</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="409"/>
+        <location filename="../gui/ModePicker.py" line="413"/>
         <source>Your own processing steps.</source>
         <translation>您自己的处理步骤。</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="422"/>
+        <location filename="../gui/ModePicker.py" line="426"/>
         <source>Edit pipeline</source>
         <translation>编辑流水线</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="445"/>
+        <location filename="../gui/ModePicker.py" line="449"/>
         <source>New pipeline</source>
         <translation>新建流水线</translation>
     </message>
@@ -3420,29 +3420,49 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
     </message>
 </context>
 <context>
+    <name>PipelineCopies</name>
+    <message>
+        <location filename="../gui/PipelineEditorWidget.py" line="100"/>
+        <source>Newer version available</source>
+        <translation>有更新的版本</translation>
+    </message>
+    <message>
+        <location filename="../gui/PipelineEditorWidget.py" line="103"/>
+        <source>A newer version may exist</source>
+        <translation>可能有更新的版本</translation>
+    </message>
+    <message>
+        <location filename="../gui/PipelineEditorWidget.py" line="105"/>
+        <source>You changed this pipeline, so Aglaïa kept your version. To use the one that comes with the app, rename or delete this file, then restart Aglaïa:
+{path}</source>
+        <translation>您修改过此流水线，因此 Aglaïa 保留了您的版本。如需使用应用自带的版本，请重命名或删除此文件，然后重启 Aglaïa：
+{path}</translation>
+    </message>
+</context>
+<context>
     <name>PipelineEditorDialog</name>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1082"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1104"/>
         <source>Edit pipeline</source>
         <translation>编辑流水线</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1107"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1129"/>
         <source>Reprocess existing scans with new pipeline</source>
         <translation>用新流水线重新处理现有扫描</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1112"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1134"/>
         <source>If on, every active scan is re-run through the updated pipeline.</source>
         <translation>启用后，所有活动扫描都会经由更新后的流水线重新运行。</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1128"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1150"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1131"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1153"/>
         <source>Apply</source>
         <translation>应用</translation>
     </message>
@@ -3450,57 +3470,57 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 <context>
     <name>PipelineEditorTab</name>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1348"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1376"/>
         <source>← All pipelines</source>
         <translation>← 所有流水线</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1349"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1377"/>
         <source>Browse saved pipelines</source>
         <translation>浏览已保存的流水线</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1366"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1394"/>
         <source>Reprocess existing scans with new pipeline</source>
         <translation>用新流水线重新处理现有扫描</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1371"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1399"/>
         <source>If on, every active scan is re-run through the updated pipeline.</source>
         <translation>启用后，所有活动扫描都会经由更新后的流水线重新运行。</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1380"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1408"/>
         <source>Save as new + apply</source>
         <translation>另存为新并应用</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1381"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1409"/>
         <source>Save current edits under a new pipeline name, then apply to the project</source>
         <translation>以新流水线名称保存当前修改，然后应用到项目</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1387"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1415"/>
         <source>Apply</source>
         <translation>应用</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1389"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1417"/>
         <source>Apply to the project without saving the pipeline file</source>
         <translation>应用到项目但不保存流水线文件</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1428"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1456"/>
         <source>Update “{name}” + apply</source>
         <translation>更新“{name}”并应用</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1434"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1462"/>
         <source>Save as new pipeline</source>
         <translation>另存为新流水线</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1434"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1462"/>
         <source>Name:</source>
         <translation>名称：</translation>
     </message>
@@ -3508,109 +3528,109 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 <context>
     <name>PipelineEditorWidget</name>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="672"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="692"/>
         <source>Pipeline</source>
         <translation>流水线</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="682"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="702"/>
         <source>Replay</source>
         <translation>重放</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="684"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="704"/>
         <source>When activated does a second pass based on estimated transform parameters and reorganized processing elements (see per-element replay_order property) to maximize output quality.</source>
         <translation>启用后会基于估计的变换参数和重排的处理元素进行第二遍处理（参见各元素的 replay_order 属性），以最大化输出质量。</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="723"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="743"/>
         <source>Steps</source>
         <translation>步骤</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="726"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="746"/>
         <source>Move up</source>
         <translation>上移</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="727"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="747"/>
         <source>Move down</source>
         <translation>下移</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="728"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="748"/>
         <source>Remove step</source>
         <translation>移除步骤</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="740"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="760"/>
         <source>Add step</source>
         <translation>添加步骤</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="777"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="797"/>
         <source>Parameters</source>
         <translation>参数</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="794"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="814"/>
         <source>Select a step on the left to edit its parameters.</source>
         <translation>在左侧选择一个步骤以编辑其参数。</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="847"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="867"/>
         <source>step</source>
         <translation>步骤</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="988"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1008"/>
         <source>Load failed</source>
         <translation>加载失败</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="989"/>
-        <location filename="../gui/PipelineEditorWidget.py" line="1062"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1009"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1084"/>
         <source>{path}: {err}</source>
         <translation>{path}：{err}</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1001"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1021"/>
         <source>Save pipeline as…</source>
         <translation>流水线另存为…</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1001"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1021"/>
         <source>Name:</source>
         <translation>名称：</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1011"/>
-        <location filename="../gui/PipelineEditorWidget.py" line="1047"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1031"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1069"/>
         <source>Restore defaults</source>
         <translation>恢复默认</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1012"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1032"/>
         <source>Replace the current pipeline with the bundled default?</source>
         <translation>用内置默认替换当前流水线？</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1025"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1047"/>
         <source>Pipeline file actions</source>
         <translation>流水线文件操作</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1041"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1063"/>
         <source>Update &apos;{name}.yaml&apos;</source>
         <translation>更新 &apos;{name}.yaml&apos;</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1044"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1066"/>
         <source>Save as…</source>
         <translation>另存为…</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1061"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1083"/>
         <source>Save failed</source>
         <translation>保存失败</translation>
     </message>
@@ -3676,7 +3696,7 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 <context>
     <name>PipelinePillBar</name>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="293"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="313"/>
         <source>More pipelines</source>
         <translation>更多流水线</translation>
     </message>
@@ -5135,17 +5155,17 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
 <context>
     <name>StepParamsForm</name>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="378"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="398"/>
         <source>Options</source>
         <translation>选项</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="380"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="400"/>
         <source>Show advanced</source>
         <translation>显示高级</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="548"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="568"/>
         <source>No model installed for this backend — open the model downloader.</source>
         <translation>此外后端未安装模型 — 请打开模型下载器。</translation>
     </message>
@@ -5517,42 +5537,42 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
 <context>
     <name>_SavedPipelinesListView</name>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1187"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1209"/>
         <source>Pipelines</source>
         <translation>流水线</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1191"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1213"/>
         <source>New pipeline</source>
         <translation>新建流水线</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1192"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1214"/>
         <source>Start from the bundled default</source>
         <translation>从内置默认开始</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1259"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1281"/>
         <source>1 step  ·  {filename}</source>
         <translation>1 个步骤  ·  {filename}</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1262"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1284"/>
         <source>{n} steps  ·  {filename}</source>
         <translation>{n} 个步骤  ·  {filename}</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1271"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1299"/>
         <source>Active</source>
         <translation>活动</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1280"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1308"/>
         <source>Properties</source>
         <translation>属性</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1281"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1309"/>
         <source>Open this pipeline in the editor</source>
         <translation>在编辑器中打开此流水线</translation>
     </message>
