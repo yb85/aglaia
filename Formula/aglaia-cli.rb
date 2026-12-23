@@ -24,12 +24,12 @@
 #   maturin crate (a local path dep, not on PyPI), so PDF export falls back to
 #   CCITT G4 rather than JBIG2.
 # - Replace `sha256` with the real release-tarball checksum when tagging:
-#     curl -sL https://github.com/yb85/aglaia/archive/refs/tags/v1.0.1.tar.gz | shasum -a 256
+#     curl -sL https://github.com/yb85/aglaia/archive/refs/tags/v1.0.2.tar.gz | shasum -a 256
 class AglaiaCli < Formula
   desc "Webcam book scanner — capture, dewarp, binarize, OCR to PDF/Markdown"
   homepage "https://aglaia.bibli.cc"
-  url "https://github.com/yb85/aglaia/archive/refs/tags/v1.0.1.tar.gz"
-  sha256 "dfecb19b1378c835d01e5fe5798b7b78a22099832ef787cf22af5992ce80b5a4"
+  url "https://github.com/yb85/aglaia/archive/refs/tags/v1.0.2.tar.gz"
+  sha256 "715321ace6b9f0d07148301a7091bd1b7322936d24a08fb8164474a53e6f78f6"
   license "LicenseRef-PolyForm-Shield-1.0.0"
   head "https://github.com/yb85/aglaia.git", branch: "main"
 
