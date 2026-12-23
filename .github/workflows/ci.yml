@@ -1,8 +1,8 @@
 name: ci
 
-# Test gate, run only for a release (#314): `publish.yml` and `release.yml`
-# call it on a version tag and their build jobs wait for it, so a failing
-# suite still blocks PyPI and the release. Start it by hand (Actions tab, or
+# Test gate, run only for a release (#314): `publish.yml` calls it on a version
+# tag and waits for it, so a failing suite blocks PyPI. `release.yml` does not:
+# each of its builds runs the suite itself. Start it by hand (Actions tab, or
 # `gh workflow run ci.yml --ref <branch>`) to test a branch. It does not run
 # on push or pull_request, to save Actions minutes: the local checks
 # (pytest / ruff / mypy) are the gate before a push. No packaging, no secrets.
@@ -16,7 +16,7 @@ name: ci
 # platform we ship has to fail before anything is published.
 
 on:
-  workflow_call: {}       # from publish.yml / release.yml, on a version tag
+  workflow_call: {}       # from publish.yml, on a version tag
   workflow_dispatch: {}   # by hand
 
 jobs:

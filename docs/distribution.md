@@ -17,12 +17,25 @@ git tag v0.2.0 -m "Aglaïa 0.2.0"
 git push origin v0.2.0
 ```
 
-If only the macOS job failed (no runner, notarization outage), build that one
-file again for the same tag, without touching the tag or the other platforms:
+The macOS, Windows and Linux builds do not wait for each other: each one runs
+the test suite on its own system, then publishes its file. The release page
+starts as a **pre-release**, so the website's `releases/latest` links keep the
+previous version. When every file is there, make it the public one:
 
 ```bash
-gh workflow run release.yml -f tag=v0.2.0
+gh release edit v0.2.0 --prerelease=false --latest
 ```
+
+To build some files again for the same tag, choose the platforms (`macos` by
+default, `windows-linux` or `all`):
+
+```bash
+gh workflow run release.yml -f tag=v0.2.0 -f platforms=macos
+```
+
+GitHub cancels a macOS job that gets no runner in about 15 minutes. The DMG can
+then be built on a Mac with the steps below and added to the release page. Cancel
+the GitHub macOS job first: only one DMG may be published.
 
 The `macos-26` runner (Apple Silicon) then:
 
