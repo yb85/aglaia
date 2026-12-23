@@ -16,6 +16,11 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   removed solver still loads, with a warning. `AGLAIA_DEWARP_LM`,
   `AGLAIA_DEWARP_BATCH`, `AGLAIA_MLX` and `AGLAIA_JAX_PAD` have no effect (#362).
 
+### Changed
+
+- The app build collects the local OCR libraries on macOS only, where they are
+  installed (#358).
+
 ### Fixed
 
 - **Voice control in the Linux app** no longer needs PortAudio installed on the

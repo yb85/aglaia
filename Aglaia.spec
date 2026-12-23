@@ -128,10 +128,10 @@ datas = [
     (str(REPO / "aglaia" / "i18n" / "qm"), "aglaia/i18n/qm"),
 ]
 
-# Surya/transformers/huggingface_hub ship YAML configs + tokenizer
-# resources that PyInstaller's static analysis misses. Pull them all in.
-for pkg in ("surya", "transformers", "tokenizers", "huggingface_hub",
-            "doxapy", "page_dewarp"):
+# Data files that PyInstaller's static analysis misses. The local OCR stack
+# (transformers & co, needed by mlx-vlm) is only installed on macOS.
+for pkg in ("doxapy", "page_dewarp") + (
+        ("transformers", "tokenizers", "huggingface_hub") if IS_MAC else ()):
     try:
         datas += collect_data_files(pkg)
     except Exception:
@@ -175,13 +175,13 @@ hiddenimports = (
 # Pull the compiled JBIG2 extension (.so) into the bundle.
 _jbig2_binaries = collect_dynamic_libs("aglaia_jbig2")
 
-# mlx (Metal-accelerated dewarp) and vosk (offline voice) ship native libs
+# mlx (local OCR, macOS only) and vosk (offline voice) ship native libs
 # plus data PyInstaller's static analysis misses — notably mlx's `.metallib`
 # shader library, without which `import mlx.core` fails at Metal init and the
 # app reports the backend unavailable. vosk's native `libvosk` is likewise not
 # picked up. collect_all gathers datas + binaries + submodules for each.
 _native_pkg_binaries = []
-for _pkg in ("mlx", "vosk"):
+for _pkg in ("vosk",) + (("mlx",) if IS_MAC else ()):
     try:
         _d, _b, _h = collect_all(_pkg)
         datas += _d
