@@ -12,6 +12,9 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **A warning on the "Set resolution" card** when its lowest dpi is under 200 and
   the black and white step follows: small letters become coarse.
+- **A step card shows what the project changed** in its pipeline: a coloured edge and
+  the names of the parameters, with both values in the tooltip. "Reset" puts back
+  the values of the saved pipeline.
 - **The app says when a newer version is available**, in one line on the startup
   screen and in the status bar. It opens the download page, or gives the command
   for a Homebrew, uv, pipx or pip install; nothing is installed by itself. The

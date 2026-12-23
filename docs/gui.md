@@ -126,6 +126,12 @@ its timing and its main options (`MAIN_OPTIONS`, see
   pipeline and a new row in `pipeline_versions`; the saved pipeline file, which
   other projects use, does not change. It is refused while pages are in progress,
   because a new pipeline replaces the chain.
+- A card whose values differ from the saved pipeline of the same name (the user's
+  copy, else the shipped one) has a coloured edge and a "Modified" line
+  (`aglaia/gui/step_defaults.py`). **Reset** puts the saved values back in the fields,
+  hidden parameters included, and *Set* applies them.
+- The "Set resolution" card before the black and white step warns when its lowest
+  dpi is under 200.
 - The cards are gray, with a line that says why, while the pipeline editor is open:
   the editor holds its own copy and would write over the change.
 - **Redo the existing pages** is off by default: only the next pages use the new

@@ -61,7 +61,7 @@ def test_the_fields_follow_the_method(app):
     v.set_steps(["01_bw"], [{"processor": "Binarizer", "options": {"method": "wolf"}}])
     row = v._rows["01_bw"]
     row.set_open(True)
-    shown = lambda: [s for c, s in row._cells if c.isVisibleTo(row._form)]
+    shown = lambda: [s for c, s, *_ in row._cells if c.isVisibleTo(row._form)]
     before = shown()
     _editor(row, "Method", QComboBox).setCurrentText("sauvola")
     assert len(shown()) == len(before) and shown() != before
@@ -151,3 +151,60 @@ def test_no_shipped_pipeline_is_signalled(view):
         steps = yaml.safe_load(path.read_text(encoding="utf-8"))["pipeline"]
         view.set_steps([f"{i:02d}" for i in range(len(steps))], steps)
         assert _warned(view) == [], path.name
+
+
+def _pages_card(view, **options):
+    """The card of a "Find pages" step whose saved pipeline has two pages."""
+    saved = {"name": "p", "processor": "PageDetector", "options": {"max_pages": 2}}
+    step = {**saved, "options": {**saved["options"], **options}}
+    view.set_steps(["01_p"], [step], [saved])
+    return view._rows["01_p"]
+
+
+def test_a_modified_card_says_what_was_changed(view):
+    row = _pages_card(view)
+    assert row._mod_lbl.isHidden() and "border-left" not in row.styleSheet()
+    row = _pages_card(view, max_pages=1)
+    assert not row._mod_lbl.isHidden() and "border-left" in row.styleSheet()
+    assert "Pages per photo" in row._mod_lbl.text()
+    assert "1 (saved pipeline: 2)" in row._mod_lbl.toolTip()
+    # A value written out that equals the processor's default is no change.
+    assert _pages_card(view, min_contrast=None)._mod_lbl.isHidden()
+
+
+def test_reset_puts_back_every_saved_value(view):
+    row = _pages_card(view, max_pages=1, rescale_threshold=0.5)
+    got = []
+    view.options_set.connect(lambda *a: got.append(a))
+    row.set_open(True)
+    row._redo.setChecked(True)
+    row._reset_btn.click()
+    assert _editor(row, "Pages per photo", QSpinBox).value() == 2
+    assert row._reset_btn.isHidden() and row._redo.isChecked()
+    assert got == []                        # only "Set" applies
+    row._set_btn.click()
+    (name, changes, redo), = got
+    assert (name, redo) == ("01_p", True)
+    assert changes["max_pages"] == 2 and set(changes) == {"max_pages", "rescale_threshold"}
+    assert changes["rescale_threshold"] != 0.5
+
+
+def test_a_step_without_a_saved_one_has_no_reset(view):
+    row = view._rows["02_pages"]
+    row.set_open(True)
+    assert row._reset_btn.isHidden() and row._mod_lbl.isHidden()
+
+
+def test_the_saved_pipeline_is_found_by_its_name(tmp_path):
+    from aglaia.gui.step_defaults import default_steps
+    (tmp_path / "bad.yaml").write_text("name: [", encoding="utf-8")
+    (tmp_path / "x.yaml").write_text(
+        "name: mine\npipeline:\n"
+        "- {processor: SkewFinder, options: {max_angle: 5}}\n"
+        "- {processor: SkewFinder, options: {max_angle: 9}}\n", encoding="utf-8")
+    doc = {"name": "mine", "pipeline": [
+        {"processor": "SkewFinder"}, {"name": "new", "processor": "Binarizer"},
+        {"processor": "SkewFinder"}]}
+    a, b, c = default_steps(doc, [tmp_path])
+    assert (a["options"]["max_angle"], b, c["options"]["max_angle"]) == (5, None, 9)
+    assert default_steps({**doc, "name": "other"}, [tmp_path]) == [None] * 3

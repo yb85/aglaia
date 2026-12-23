@@ -40,6 +40,7 @@ from aglaia.storage.repo import (
 )
 from aglaia.gui.PipelineEditorWidget import PipelineEditorDialog
 from aglaia.workers.OcrWorker import OcrWorker
+from aglaia.gui.step_defaults import default_steps
 from aglaia.gui.sidebar import SidebarPanel
 from aglaia.gui.sidebar.tabs import (
     CaptureTab, ExportTab, ImportTab, OcrTab, PipelineTab,
@@ -707,8 +708,9 @@ class MainWindow(QMainWindow):
         # Seed the idle step list with the loaded pipeline's steps so
         # the tab has something to show before any sample lands.
         try:
-            self._pipeline_tab.set_steps(self.pipeline_steps,
-                                          self.pipeline_cards)
+            self._pipeline_tab.set_steps(
+                self.pipeline_steps, self.pipeline_cards,
+                default_steps(pdef or {}))
         except Exception:
             pass
         self.monitor_thread.snap_imported_signal.connect(
@@ -3554,8 +3556,9 @@ class MainWindow(QMainWindow):
             # the rows match the new pipeline.
             try:
                 self._pipeline_tab.clear_timing()
-                self._pipeline_tab.set_steps(self.pipeline_steps,
-                                          self.pipeline_cards)
+                self._pipeline_tab.set_steps(
+                    self.pipeline_steps, self.pipeline_cards,
+                    default_steps(pdef))
             except Exception:
                 pass
         # An edited pipeline changes the rail every card navigates. Push it
