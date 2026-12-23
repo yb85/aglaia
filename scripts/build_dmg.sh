@@ -108,7 +108,7 @@ tell application "Finder"
         set current view of container window to icon view
         set toolbar visible of container window to false
         set statusbar visible of container window to false
-        -- `bounds` is the OUTER window; the icon-view content area is that
+        -- bounds is the OUTER window; the icon-view content area is that
         -- minus the title bar (~28pt) AND the bottom status/path bar
         -- (~28pt). The 640×400pt background fills the *content*, so add both
         -- bars: outer height 400 + 56 = 456 (else the bottom caption clips).
@@ -168,7 +168,8 @@ rm -f "$RW_DMG"
 echo "→ size:"
 ls -lh "$FINAL_DMG" | awk '{print "  " $5 "  " $NF}'
 
-# Re-sign the DMG so Gatekeeper accepts it.
+# Sign AND notarize the DMG: a signed one alone is "Unnotarized Developer ID"
+# to Gatekeeper, whatever the app inside carries.
 if [[ -f "${REPO_ROOT}/.env" ]]; then
     # shellcheck disable=SC1091
     set -a; . "${REPO_ROOT}/.env"; set +a
@@ -177,6 +178,13 @@ if [[ -n "${AGLAIA_SIGN_IDENTITY:-}" ]]; then
     echo "→ signing dmg"
     codesign --force --timestamp --sign "$AGLAIA_SIGN_IDENTITY" "$FINAL_DMG"
     codesign --verify --verbose=2 "$FINAL_DMG"
+    echo "→ notarizing dmg"
+    xcrun notarytool submit "$FINAL_DMG" \
+        --keychain-profile "${AGLAIA_NOTARY_PROFILE:-aglaia-notary}" \
+        --wait
+    xcrun stapler staple "$FINAL_DMG"
+    spctl --assess --type open --context context:primary-signature \
+        --verbose=2 "$FINAL_DMG"
 fi
 
 echo "✓ $FINAL_DMG"

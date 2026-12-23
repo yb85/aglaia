@@ -485,6 +485,10 @@ def tighten_x(inner, *, rect_x, gap_frac=0.10,
         while j < len(xl) - 1 and xl[j + 1] - xl[j] > gap:
             j += 1
         tight_x1 = min([int(xl[j])] + [int(b[0]) for b in keep])
+    if tight_x1 >= tight_x2:
+        # Three or more columns can merge into two pages that overlap, with
+        # the crease outside one of them: clamping there leaves nothing.
+        return x1, x2
     return tight_x1, tight_x2
 
 

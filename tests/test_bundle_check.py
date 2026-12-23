@@ -44,3 +44,15 @@ def test_only_usable_model_files_are_offered(monkeypatch):
     monkeypatch.setattr(sys, "platform", "linux")
     assert _target("cuda").runs_here()
     assert not _target("darwin-arm64").runs_here()
+
+
+def test_local_ocr_capability_follows_the_backend(monkeypatch):
+    from types import SimpleNamespace
+
+    from aglaia.workers import Initializer
+    from aglaia.workers.vlm import backends
+    for backend, ok in ((SimpleNamespace(name="mlx"), True), (None, False)):
+        monkeypatch.setattr(backends, "pick_backend", lambda b=backend: b)
+        caps = {n: (o, d) for n, o, d in Initializer.probe_capabilities()}
+        assert caps["local ocr"][0] is ok
+        assert "llama" not in caps["local ocr"][1]

@@ -1,16 +1,11 @@
 # PyInstaller spec for Aglaïa — cross-platform (macOS .app / Windows onedir).
 #
 # Build:
-#   # 1. Populate vendor/llama-server/<plat>/ with the binary that
-#   #    surya's llama.cpp backend will invoke. (Hosted by ggml-org/llama.cpp
-#   #    on GitHub Releases.)
-#   uv run python scripts/fetch_llama_server.py
-#
-#   # 2. Sync deps for the target platform.
+#   # 1. Sync deps for the target platform.
 #   uv sync --extra macos --extra dev --extra package --extra jbig2   # macOS
 #   uv sync --extra gui --extra voice --extra dev --extra package      # Windows
 #
-#   # 3. Build the bundle.
+#   # 2. Build the bundle.
 #   uv run pyinstaller Aglaia.spec --clean --noconfirm
 #
 # Output: macOS → dist/Aglaia.app   |   Windows → dist/Aglaia/Aglaia.exe
@@ -87,45 +82,6 @@ ENTITLEMENTS_FILE = str(REPO / "packaging" / "entitlements.plist")
 if CODESIGN_IDENTITY is None:
     ENTITLEMENTS_FILE = None   # PyInstaller errors if entitlements set without identity
 
-
-# ── platform-specific llama-server binary ────────────────────────────
-#
-# Surya 2.x runs through `llama-server` (llama.cpp HTTP backend). To
-# avoid making users `brew install llama.cpp` after grabbing the .app
-# we ship the binary right next to the Aglaïa executable. Drop the
-# matching release into ``vendor/llama-server/<plat>/`` before running
-# pyinstaller; ``scripts/fetch_llama_server.py`` automates this for
-# any of the four supported (os, arch) combinations.
-#
-# Path resolved at runtime by ``aglaia/workers/ocr/surya.py``:
-#   * frozen → ``sys._MEIPASS / "llama-server[.exe]"``
-#   * dev    → ``vendor/llama-server/<plat>/llama-server[.exe]``
-def _llama_server_subdir() -> str | None:
-    sys_name = _plat.system().lower()         # "darwin" | "linux" | "windows"
-    machine = _plat.machine().lower()         # "arm64" | "x86_64" | "amd64" | …
-    if sys_name == "darwin":
-        return "macos-arm64" if machine in ("arm64", "aarch64") else "macos-x64"
-    if sys_name == "linux":
-        return "linux-arm64" if machine in ("arm64", "aarch64") else "linux-x64"
-    if sys_name == "windows":
-        return "windows-arm64" if machine in ("arm64", "aarch64") else "windows-x64"
-    return None
-
-
-_llama_subdir = _llama_server_subdir()
-_llama_binaries: list[tuple[str, str]] = []
-if _llama_subdir is not None:
-    _src_dir = REPO / "vendor" / "llama-server" / _llama_subdir
-    if _src_dir.is_dir():
-        # Include the binary + every shared library next to it (llama.cpp
-        # ships several .dylib / .so / .dll files alongside the server).
-        for entry in sorted(_src_dir.iterdir()):
-            if not entry.is_file():
-                continue
-            # Place every file at the bundle root so the server picks up
-            # its libs via the default loader search path. The relative
-            # destination "." maps to MEIPASS on every platform.
-            _llama_binaries.append((str(entry), "."))
 
 # ── data files shipped inside the .app ───────────────────────────────
 # Static assets now live in the top-level `assets/` tree and are resolved at
@@ -312,7 +268,7 @@ block_cipher = None
 a = Analysis(
     ["aglaia/__main__.py"],
     pathex=[str(REPO)],
-    binaries=list(_llama_binaries) + list(_jbig2_binaries) + list(_native_pkg_binaries) + list(_cuda_binaries),
+    binaries=list(_jbig2_binaries) + list(_native_pkg_binaries) + list(_cuda_binaries),
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
