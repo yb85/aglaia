@@ -158,3 +158,53 @@ def test_empty_span_is_rejected_rather_than_silently_miscomputed():
     obj.span_counts = [span_counts[0], 0] + span_counts[1:]
     with pytest.raises(ValueError, match="keypoint per span"):
         minimize(obj, p_true)
+
+
+def test_a_rejected_step_reuses_its_linearisation(monkeypatch):
+    """The Jacobian belongs to a point, not to an iteration: only an accepted
+    step (or the start) pays for one."""
+    span_counts, dst, p_true = _synthetic(10, noise=2e-3)
+    obj = Objective(span_counts, dst, focal=FOCAL, huber_delta=0.005, n_cam=10)
+    costs, at = [], []
+    evaluate, linearise = Objective.evaluate, Objective.linearise
+    monkeypatch.setattr(Objective, "evaluate", lambda self, p, near=None: (
+        costs.append(evaluate(self, p, near)) or costs[-1]))
+    monkeypatch.setattr(Objective, "linearise", lambda self, v, *a: (
+        at.append(v) or linearise(self, v, *a)))
+    p0 = p_true.copy()
+    p0[:8] = [0.3, 0.2, -0.1, -0.5, -0.3, 2.6, 0.0, 0.0]
+    fit = minimize(obj, p0)
+    best, accepted = costs[0].cost, 0
+    for v in costs[1:]:
+        if v.cost < best:
+            best, accepted = v.cost, accepted + 1
+    assert fit.fun == best
+    assert accepted < fit.evaluations - 1, "no step was rejected: weak test"
+    assert len(at) == len({id(v) for v in at}) <= accepted + 1
+
+
+@pytest.mark.parametrize("n_cam", [8, 10])
+def test_projection_is_opencvs_to_the_float(n_cam):
+    """Old stamps must replay to the same map, so the projection without
+    derivatives has to give cv2.projectPoints' own numbers."""
+    import cv2
+
+    from aglaia.processors import sheet_models as sm
+    p = np.array([0.05, -0.08, 0.02, -0.65, -0.45, 1.9, 0.18, -0.09, 0.012, 0.14],
+                 dtype=np.float32)[:n_cam]
+    x = np.linspace(-0.1, PAGE_W, 60).astype(np.float32)
+    y = np.linspace(-0.1, PAGE_H, 80).astype(np.float32)
+    kw = dict(focal_length=FOCAL, n_cam=n_cam, spine=SpineCurl(0.05, 0.15, PAGE_W),
+              x_support=(0.1, PAGE_W - 0.1))
+    X, Y = np.meshgrid(x, y)
+    q = np.column_stack([X.ravel(), Y.ravel()]).astype(np.float64)
+    z = sm.cylindrical_z(q[:, 0], p[6], p[7], kw["spine"], kw["x_support"])
+    c = [float(v) for v in p[8:10]] if n_cam > 8 else [0.0, 0.0]
+    K = np.array([[FOCAL, 0, c[0]], [0, FOCAL, c[1]], [0, 0, 1]], dtype=np.float32)
+    ref, _ = cv2.projectPoints(np.column_stack([q, z]), p[:3].astype(np.float64),
+                               p[3:6].astype(np.float64), K, np.zeros(5))
+    got = sm.project_xy_model(q, p, **kw)
+    # float32 is what the remap reads; a compiler may fuse the last double bit
+    assert np.allclose(got, ref, rtol=0, atol=1e-14)
+    gx, gy = sm.project_grid_model(x, y[:, None], p, **kw)
+    assert np.array_equal(np.stack([gx.ravel(), gy.ravel()], 1), got.reshape(-1, 2))

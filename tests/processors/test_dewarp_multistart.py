@@ -219,3 +219,16 @@ def test_the_grid_leaves_a_good_page_alone():
         **{**BASE, "multistart_grid": False})).process(_buf("left")))
     assert _d().multistart_grid is True             # the default
     assert on == off
+
+
+def test_the_grid_screens_only_a_poor_fit(monkeypatch):
+    """Nine solves: spent on a fit that costs more than `_GRID_MIN_COST`
+    noise variances a keypoint, not on one that explains its lines."""
+    ran = []
+    monkeypatch.setattr(PageDewarper, "_grid_start",
+                        lambda self, ctx, best, seed, *a: ran.append(1) or (best, seed))
+    _d().process(_buf("left"))
+    assert not ran
+    monkeypatch.setattr(PageDewarper, "_GRID_MIN_COST", 0.0)
+    _d().process(_buf("left"))
+    assert ran

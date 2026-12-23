@@ -260,6 +260,24 @@ let it propagate to storage or pipeline. `_png_data_url()` in
 PNG encode. Storage (`images` table, debug_artifacts) keeps native
 resolution.
 
+### 1.11 The iteration cap of the sheet fit is a prior
+
+**Symptom**: a better-converging solver, or a higher `max_iterations`, lowers
+the objective and gives worse pages.
+
+**Root cause**: the camera + sheet objective has a long curved valley. Focal,
+pitch and page scale trade against each other at almost the same cost, and
+most fits stop on the 60-iteration cap of `lm_solver.minimize`, part of the
+way along it. Measured on 177 real pages (Dec 2026): run to convergence, the
+joint fit is given up on 48 pages instead of 13 and the p95 horizontal error
+goes from 0.24 to 0.54 mm.
+
+**Rule**: speed the solver up by making an iteration cheaper, with the same
+iterates. Anything that changes the path (step rule, damping, stopping test,
+subsampled keypoints, another start) is a change of results, however much it
+improves the cost: compare it page by page. To make the fit converge, first
+put the missing prior in the objective.
+
 ---
 
 ## 2. Implementation guidelines
@@ -373,7 +391,7 @@ pd_cfg.SPAN_MIN_WIDTH = max(30, int(round(10.0 * h_med)))
 pd_cfg.EDGE_MAX_ANGLE = 7.5  # library default
 
 # 4. Get cinfos + assemble spans.
-cinfos = get_contours("name", rgb, morphed)
+cinfos = line_contours(morphed)      # processors/geometry.py
 spans = assemble_spans("name", rgb, pagemask, cinfos)
 
 # 5. Per-span baseline with single-span mask.

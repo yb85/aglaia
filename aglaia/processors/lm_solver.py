@@ -30,6 +30,17 @@ Measured on iOS (M4, release, aglaia test_data fixtures): 7.4 ms/page vs
 539 ms for Powell and 3.0 s for MLX L-BFGS, at an equal-or-better final
 objective on every fixture page.
 
+A linearisation belongs to a point, not to an iteration: a rejected step
+(nearly half of them, see below) tries again from the blocks it already has,
+and an accepted one linearises the geometry its cost was computed from.
+
+The iteration cap is part of the model. The objective has a long curved
+valley (focal, pitch and page scale trade against each other), and most
+fits stop on the cap inside it, not at its end. Run to convergence, the joint
+fit gets worse: focals run off, 48 of 177 real pages fall back instead of 13.
+So a faster iteration is a free gain, and a step rule that travels further
+per iteration is a change of results: measure it as one (docs/lessons.md).
+
 Same variables, clip semantics and rvec (axis-angle) parameterisation as the
 Powell path, so the curl seeds and replay params are untouched. The Rodrigues
 derivative is the Gallego-Yezzi closed form; the α/β clip is handled like
