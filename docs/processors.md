@@ -9,7 +9,8 @@ All processors live in `aglaia/processors/`. Each has:
 
 | Member | Required | Purpose |
 |---|---|---|
-| `SUMMARY: str` | yes (UI-exposed) | One-liner for the add-step menu. |
+| `LABEL: str` | recommended | Display name, a short verb phrase ("Straighten"). Empty → the GUI shows the class name. Pipeline files, logs and the CLI always use the class name. |
+| `SUMMARY: str` | yes (UI-exposed) | One plain sentence for a newcomer, shown under the name and in the add-step menu. |
 | `OPTIONS: dict[str, ParamSpec]` | yes (UI-exposed) | Option specs; the registry's discovery gate. |
 | `REPLAY_TRAIT: ReplayTrait` | for replayable steps | `COORDINATE` / `PIXEL_VALUE` / `ROI` — drives the replay engine (see [pipeline.md](pipeline.md) → Replay pass). Also gates **per-page disable**: only COORDINATE/PIXEL_VALUE steps are toggleable; ROI / branch-emitting steps (e.g. PageDetector) are locked because skipping them would restructure the branch tree. A disabled step is bypassed with a passthrough node (see [storage.md](storage.md#per-page-processor-disable-step_overrides)). Also picks the step's colour band in the debug strip. |
 | `process(buffer) -> ImageBuffer \| list[ImageBuffer] \| None` | yes | The transform. Mutate `buffer` and return it; return a list (or set `buffer.children`) to branch; return `None` to stop the branch. |
@@ -1340,7 +1341,8 @@ from aglaia.processors.option_specs import _i
 
 class MyProcessor(AbstractImageProcessor):
     name: str = "MyProcessor"
-    SUMMARY = "One-line description for the add-step menu."
+    LABEL = "Do one thing"
+    SUMMARY = "One plain sentence for a newcomer."
     OPTIONS = {"threshold": _i(42, 0, 255, "Threshold value.")}
     OPTION_CLASS = MyOption
     REPLAY_TRAIT = ReplayTrait.PIXEL_VALUE   # omit if the step isn't replayable

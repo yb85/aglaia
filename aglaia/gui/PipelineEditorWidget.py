@@ -49,6 +49,7 @@ from PySide6.QtWidgets import (
 
 from aglaia.processors import registry as _proc_registry
 from aglaia.processors.option_specs import COMMON_OPTION_SPECS
+from aglaia.gui.step_names import block_description, block_name, step_title
 from aglaia.gui.colors import (
     COLOR_BG_OVERLAY_HOVER,
     COLOR_BG_OVERLAY_SOFT,
@@ -148,7 +149,7 @@ class _StepDelegate(QStyledItemDelegate):
     Layout per row: `[01] [editable name] [· processor]`.
 
     Item data roles used:
-      * `Qt.UserRole + 2` — processor class name (string)
+      * `Qt.UserRole + 2` — block name, for a renamed step (string)
     The item's own `text()` carries the editable display name; double-
     click / SelectedClicked opens an in-place QLineEdit positioned over
     the name region only (see `updateEditorGeometry`).
@@ -800,7 +801,8 @@ class PipelineEditorWidget(QWidget):
 
         self._params_form = StepParamsForm()
         self._params_form.changed.connect(self.changed)
-        self._params_form.processor_changed.connect(self._params_badge.setText)
+        self._params_form.processor_changed.connect(
+            lambda proc: self._params_badge.setText(block_name(proc)))
         self._params_stack.addWidget(self._params_form)
 
         scroll.setWidget(self._params_stack)
@@ -840,11 +842,15 @@ class PipelineEditorWidget(QWidget):
         self._steps_list.blockSignals(True)
         self._steps_list.clear()
         for step in self._doc.get("pipeline", []):
-            label = step.get("name") or step.get("processor") or self.tr("step")
-            item = QListWidgetItem(label)
+            proc = step.get("processor") or ""
+            title, block = step_title(step), block_name(proc)
+            item = QListWidgetItem(title or self.tr("step"))
+            item.setToolTip("\n".join(
+                t for t in (block_description(proc), proc) if t))
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
+            # On the right, the block a step the user renamed belongs to.
             item.setData(Qt.ItemDataRole.UserRole + 2,
-                         step.get("processor", "?"))
+                         block if block != title else "")
             self._steps_list.addItem(item)
         self._steps_list.blockSignals(False)
         if 0 <= prev < self._steps_list.count():
@@ -859,8 +865,16 @@ class PipelineEditorWidget(QWidget):
         steps = self._doc.get("pipeline", [])
         if not (0 <= row < len(steps)):
             return
+        if item.text() == step_title(steps[row]):
+            return  # opened and closed: keep the file's own name
         new_name = item.text().strip() or steps[row].get("processor", "step")
         steps[row]["name"] = new_name
+        self._steps_list.blockSignals(True)
+        block = block_name(steps[row].get("processor"))
+        item.setText(step_title(steps[row]))
+        item.setData(Qt.ItemDataRole.UserRole + 2,
+                     block if block != item.text() else "")
+        self._steps_list.blockSignals(False)
         # Keep the params form's hidden name in sync (still used by
         # set_step to populate its hidden name edit).
         if (self._steps_list.currentRow() == row
@@ -883,12 +897,12 @@ class PipelineEditorWidget(QWidget):
         screen so long processor lists stay reachable."""
         menu = QMenu(self._add_btn)
         menu.setStyleSheet("QMenu { menu-scrollable: 1; }")
+        menu.setToolTipsVisible(True)
         for p in _proc_registry.list_summaries():
             name = p["name"]
-            act = menu.addAction(name)
-            summary = p.get("summary", "")
-            if summary:
-                act.setToolTip(summary)
+            act = menu.addAction(block_name(name).replace("&", "&&"))
+            act.setToolTip("\n".join(
+                t for t in (block_description(name), name) if t))
             act.triggered.connect(lambda _=False, n=name: self._add_step(n))
         self._add_btn.setMenu(menu)
 

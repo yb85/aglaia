@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
     QScrollArea, QSizePolicy, QToolButton, QVBoxLayout, QWidget,
 )
 
+from aglaia.gui.step_names import stored_step_title
 from aglaia.gui.colors import (
     COLOR_BG,
     COLOR_BG_ZEBRA_ODD,
@@ -191,7 +192,8 @@ class _ThumbCell(QLabel):
                    self.tr("{stem} · {step} — click to disable this step"))
         else:
             tip = self.tr("{stem} · {step}")
-        self.setToolTip(tip.format(stem=stem, step=step_name))
+        self.setToolTip(tip.format(
+            stem=stem, step=stored_step_title(step_name)))
         self._restyle()
 
     def set_hidden(self, hidden: bool) -> None:

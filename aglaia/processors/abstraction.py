@@ -174,6 +174,11 @@ class AbstractImageProcessor(ABC):
     # `manual_value` / `plugin_api.manual_erase`.
     EDITABLE: ClassVar[dict[str, MetaKind]] = {}
 
+    # Display name of the block in the GUI, a verb phrase a newcomer can read
+    # ("Straighten"). Empty → the class name. YAML, CLI and projects always
+    # use the class name.
+    LABEL: ClassVar[str] = ""
+
     # Subclasses list the parameter field names that matter most — shown
     # in the pipeline card's one-line "essential" description. Empty →
     # the base falls back to the first few algorithm fields.

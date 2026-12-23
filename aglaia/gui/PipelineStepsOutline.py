@@ -18,6 +18,7 @@ timing/DB-bound).
 
 from __future__ import annotations
 
+import html
 from typing import Any, Optional
 
 from PySide6.QtCore import Qt
@@ -25,6 +26,7 @@ from PySide6.QtWidgets import (
     QFrame, QLabel, QScrollArea, QVBoxLayout, QWidget,
 )
 
+from aglaia.gui.step_names import block_description, step_title
 from aglaia.gui.colors import (
     COLOR_BG_OVERLAY_SOFT,
     COLOR_FONT_MUTED,
@@ -112,10 +114,11 @@ class PipelineStepsOutline(QScrollArea):
                 w.deleteLater()
         steps = (pipeline_def or {}).get("pipeline", []) or []
         for i, step in enumerate(steps, 1):
-            title = step.get("name") or step.get("processor") or "?"
-            essential, full = self._describe(step)
-            self._v.insertWidget(self._v.count() - 1,
-                                 _StepRow(i, str(title), essential, full))
+            _essential, full = self._describe(step)
+            row = _StepRow(i, html.escape(step_title(step)),
+                           block_description(step.get("processor")), full)
+            row.setToolTip(str(step.get("processor") or ""))
+            self._v.insertWidget(self._v.count() - 1, row)
 
     @staticmethod
     def _describe(step: dict) -> tuple[str, str]:

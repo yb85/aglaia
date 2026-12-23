@@ -30,9 +30,10 @@ Creating a new project asks for a few choices:
 - **How pages come in** — two cards:
   - **Capture** — you'll photograph pages with a camera.
   - **Files** — you'll import photos or a PDF you already have.
-- **Pipeline** — the cleanup recipe (e.g. *curved book, 2 pages per photo*).
-  The default is right for most books; **Properties** opens the full editor
-  if you want to tweak it. You can also change it later.
+- **What are you scanning?** — *Open book* is right for most books. One line
+  shows what Aglaïa will do with each photo; **Show details** lists every step
+  and its settings, and **Customize…** opens the full editor. You can also
+  change it later.
 
 Pick, confirm, and Aglaïa opens the **main window** for that project.
 

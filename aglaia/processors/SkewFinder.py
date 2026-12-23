@@ -11,6 +11,7 @@ import math
 from dataclasses import dataclass
 from typing import ClassVar
 
+from aglaia.tr_noop import QT_TRANSLATE_NOOP
 from aglaia.ImageBuffer import ImageBuffer, ImageType
 from aglaia.meta_schema import MetaKind
 from aglaia.processors.abstraction import AbstractImageProcessor, AbstractProcessorOption, ReplayTrait
@@ -127,7 +128,10 @@ class SkewFinderOption(AbstractProcessorOption):
 
 class SkewFinder(AbstractImageProcessor):
     name: str = "SkewFinder"
-    SUMMARY = "Projection-profile skew estimation + rotation."
+    LABEL = QT_TRANSLATE_NOOP("ProcessingBlock", "Straighten")
+    SUMMARY = QT_TRANSLATE_NOOP(
+        "ProcessingBlock",
+        "Rotates the page until the lines are level.")
     REPLAY_TRAIT = ReplayTrait.COORDINATE  # rigid rotation (affine)
     OPTION_CLASS = SkewFinderOption
     PROVIDES_META = frozenset({"skew", "skew_method", "roi"})

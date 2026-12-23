@@ -843,6 +843,32 @@ estimated, any other box trusted. `enqueue_pdf_files(pdf_dpi=…, auto_dpi=…)`
 takes the per-file measurements (`StartupChoice.pdf_dpi`); the headless
 commands print one line per PDF (see [cli.md](cli.md#scanned-pdfs-the-input-dpi)).
 
+## Plain names for blocks and pipelines (#337)
+
+The GUI shows a processing block by its display name — `SkewFinder` is
+"Straighten" — with a one-line description. Both are declared on the processor
+class (`LABEL`, `SUMMARY`, see [processors.md](processors.md)) and translated
+in `aglaia/gui/step_names.py`, the only place that turns a technical name into
+a shown one. The technical name stays in the tooltip, and is what pipeline
+files, projects, logs and the CLI use.
+
+| Block | Shown as | | Block | Shown as |
+|---|---|---|---|---|
+| `DPIfixer` | Set resolution | | `PageRectifier` | Flatten page |
+| `SkewFinder` | Straighten | | `TrapezoidalCorrection` | Correct perspective |
+| `PageDetector` | Find pages | | `PageDewarper` | Uncurl page |
+| `Binarizer` | Black & white | | `MarginSetter` | Set margins |
+| Replay | Sharp final image | | | |
+
+A step the user renamed keeps that name, with its block's name on the right. A
+step whose name comes from a shipped pipeline (`pages_deskew`) shows the
+block's name.
+
+The New-project page (`ModePicker.py`) lists the modes of
+`aglaia/app_data/modes.py`; a mode with `more=True` is behind "More…". New
+texts: run `scripts/i18n_extract.sh`, translate, then
+`scripts/i18n_compile.sh`.
+
 ## Measuring a scanned PDF in the New-project page
 
 Dropping PDFs in the New-project page (`StartupWindow._on_files_changed`)
