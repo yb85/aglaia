@@ -133,7 +133,7 @@ its timing and its main options (`MAIN_OPTIONS`, see
 
 The editor (`PipelineEditorWidget`) has three columns the user can resize: steps,
 parameters, preview (inside a project only). It shows the main options first; the
-**All parameters** switch adds the others. Cards and editor build their fields with
+**All parameters** switch adds the others, and is hidden for a step that has none. Cards and editor build their fields with
 the same `option_editor` (`aglaia/gui/option_fields.py`).
 
 ## Debug view / per-page editor (`DebugViewerTab`)

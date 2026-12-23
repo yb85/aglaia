@@ -42,3 +42,11 @@ def test_no_step_left_leaves_no_field(editor):
     editor._remove_step()
     assert not editor._params_form._cells
     assert editor.to_doc()["pipeline"] == []
+
+
+def test_no_switch_for_a_step_that_has_main_parameters_only(editor):
+    form = editor._params_form
+    editor._add_step("DPIfixer")
+    assert form._all_switch.isHidden() and form._all_lbl.isHidden()
+    editor.select_step(1)
+    assert not form._all_switch.isHidden() and not form._all_lbl.isHidden()
