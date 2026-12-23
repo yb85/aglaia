@@ -35,10 +35,7 @@
 </div>
 
 > [!WARNING]
-> **Alpha software — it will crash.** Aglaïa is under active development and
-> still in testing. It is fairly well tested on **macOS**, but **not yet** on
-> **Linux** or **Windows** — expect bugs and rough edges there. Keep your
-> originals; don't rely on it for anything irreplaceable. Bug reports welcome.
+> this version has been thoroughly tested on macos and linux, and it should be quite stable on these platforms. Consider it alpha software on windows, bug reports welcome.
 
 <!-- TABLE OF CONTENTS -->
 <details>
