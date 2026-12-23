@@ -112,3 +112,42 @@ def test_locked_cards_are_gray_and_say_why(view):
     view.set_locked(False)
     assert view._lock_lbl.isHidden()
     assert all(r.isEnabled() for r in view._rows.values())
+
+
+def _dpi_steps(low, method="wolf++"):
+    return [{"name": "in", "processor": "DPIfixer", "options": {"min_dpi": 100}},
+            {"name": "out", "processor": "DPIfixer", "options": {"min_dpi": low}},
+            {"name": "bw", "processor": "Binarizer", "options": {"method": method}},
+            {"name": "end", "processor": "DPIfixer", "options": {"min_dpi": 100}}]
+
+
+def _warned(view):
+    return [n for n, r in view._rows.items() if r._dpi_lbl.isVisibleTo(r)]
+
+
+def test_a_low_resolution_before_black_and_white_is_signalled(view):
+    names = ["01_in", "02_out", "03_bw", "04_end"]
+    view.set_steps(names, _dpi_steps(100))
+    assert _warned(view) == ["02_out"]
+    row = view._rows["02_out"]
+    row.set_open(True)
+    _editor(row, "Lowest dpi", QSpinBox).setValue(300)
+    assert _warned(view) == []
+    row.set_open(False)                 # the edit was not set
+    assert _warned(view) == ["02_out"]
+    view.set_steps(names, _dpi_steps(300))
+    assert _warned(view) == []
+    view.set_steps(names, _dpi_steps(100, "gray"))
+    assert _warned(view) == []
+
+
+def test_no_shipped_pipeline_is_signalled(view):
+    from pathlib import Path
+
+    import yaml
+
+    import aglaia
+    for path in (Path(aglaia.__file__).parent / "config/pipelines").glob("*.yaml"):
+        steps = yaml.safe_load(path.read_text(encoding="utf-8"))["pipeline"]
+        view.set_steps([f"{i:02d}" for i in range(len(steps))], steps)
+        assert _warned(view) == [], path.name

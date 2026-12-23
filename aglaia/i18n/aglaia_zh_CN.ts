@@ -3869,17 +3869,17 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 <context>
     <name>PipelineTimingView</name>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="402"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="446"/>
         <source>Total pipeline</source>
         <translation>流水线总计</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="416"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="460"/>
         <source>The pipeline editor is open. Close it to change the steps here.</source>
         <translation>流水线编辑器已打开。请先关闭它，再在此处修改步骤。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="424"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="468"/>
         <source>No pipeline loaded — open one via Edit pipeline…</source>
         <translation>未加载流水线 — 通过“编辑流水线…”打开一个</translation>
     </message>
@@ -4371,7 +4371,7 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
     <message>
         <location filename="../processors/MarginSetter.py" line="148"/>
         <location filename="../processors/PageDetector.py" line="851"/>
-        <location filename="../processors/TrapezoidalCorrection.py" line="252"/>
+        <location filename="../processors/TrapezoidalCorrection.py" line="253"/>
         <source>Margin (mm)</source>
         <translation>页边距（毫米）</translation>
     </message>
@@ -4497,12 +4497,12 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
         <translation>校正倾斜拍摄的照片。</translation>
     </message>
     <message>
-        <location filename="../processors/TrapezoidalCorrection.py" line="251"/>
+        <location filename="../processors/TrapezoidalCorrection.py" line="252"/>
         <source>Fewest text lines</source>
         <translation>最少文本行数</translation>
     </message>
     <message>
-        <location filename="../processors/TrapezoidalCorrection.py" line="253"/>
+        <location filename="../processors/TrapezoidalCorrection.py" line="254"/>
         <source>Use the binding side</source>
         <translation>使用装订侧</translation>
     </message>
@@ -5773,37 +5773,43 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
 <context>
     <name>_StepRow</name>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="223"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="215"/>
+        <source>Lowest dpi under {dpi}: in black and white, the letters of a small image become coarse. 300 is the usual value.</source>
+        <extracomment>A page under this resolution loses thin strokes in black and white.</extracomment>
+        <translation>最低 dpi低于 {dpi}：转为黑白后，小图像的文字会变得粗糙。常用值为 300。</translation>
+    </message>
+    <message>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="257"/>
         <source>Close</source>
         <translation>关闭</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="224"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="258"/>
         <source>Change the main parameters</source>
         <translation>修改主要参数</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="256"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="290"/>
         <source>Redo the existing pages</source>
         <translation>重新处理现有页面</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="258"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="292"/>
         <source>Off: only the next pages use the new values. On: all pages of this project are processed again.</source>
         <translation>关闭：仅后续页面使用新值。开启：重新处理此项目的所有页面。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="263"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="297"/>
         <source>All parameters…</source>
         <translation>全部参数…</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="273"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="307"/>
         <source>Set</source>
         <translation>应用</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="275"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="309"/>
         <source>Change the pipeline of this project only. The saved pipeline file does not change.</source>
         <translation>仅更改此项目的流水线。已保存的流水线文件不变。</translation>
     </message>

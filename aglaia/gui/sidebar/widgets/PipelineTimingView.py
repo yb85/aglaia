@@ -50,6 +50,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from aglaia.processors import registry
 from aglaia.gui.option_fields import main_fields, main_values, option_editor
 from aglaia.gui.step_names import (
     block_description, step_title, stored_step_title,
@@ -67,6 +68,7 @@ from aglaia.gui.colors import (
     COLOR_OUTLINE_SUBTLE,
     COLOR_PRIMARY,
     COLOR_SECONDARY,
+    COLOR_WARNING,
     COLOR_TIMING_FAST,
     COLOR_TIMING_MID,
     COLOR_TIMING_SLOW,
@@ -96,6 +98,24 @@ _SCALE = [
 ]
 
 _IDLE_TIMING_COLOR = COLOR_FONT_DISABLED
+
+
+#: A page under this resolution loses thin strokes in black and white.
+_COARSE_DPI = 200
+
+
+def _bw_resolution_step(steps: list[dict]) -> Optional[int]:
+    """The index of the step that sets the resolution of the black and white
+    step: the last "Set resolution" before it."""
+    found = None
+    for i, step in enumerate(steps):
+        proc = step.get("processor")
+        if proc == "DPIfixer":
+            found = i
+        elif (proc == "Binarizer"
+              and (step.get("options") or {}).get("method") != "gray"):
+            return found
+    return None
 
 
 def _colour_for_share(share: float) -> str:
@@ -190,9 +210,22 @@ class _StepRow(QFrame):
         self._desc_lbl.setVisible(False)
         v.addWidget(self._desc_lbl)
 
-    def set_step(self, step: dict) -> None:
-        """Show this entry of the pipeline file. Edits not yet set are lost."""
+        self._feeds_bw = False
+        self._dpi_lbl = QLabel(self.tr(
+            "Lowest dpi under {dpi}: in black and white, the letters of a small "
+            "image become coarse. 300 is the usual value.").format(dpi=_COARSE_DPI))
+        self._dpi_lbl.setWordWrap(True)
+        self._dpi_lbl.setStyleSheet(f"color: {COLOR_WARNING}; font-size: 11px;")
+        self._dpi_lbl.setSizePolicy(QSizePolicy.Policy.Ignored,
+                                    QSizePolicy.Policy.Minimum)
+        self._dpi_lbl.setVisible(False)
+        v.addWidget(self._dpi_lbl)
+
+    def set_step(self, step: dict, feeds_bw: bool = False) -> None:
+        """Show this entry of the pipeline file. Edits not yet set are lost.
+        `feeds_bw`: this step sets the resolution of the black and white step."""
         self._step = step
+        self._feeds_bw = feeds_bw
         self._title = step_title(step)
         self._name_lbl.setText(self._title)
         self._name_lbl.setToolTip("\n".join(
@@ -218,6 +251,7 @@ class _StepRow(QFrame):
             self._form = self._build_form()
             self.layout().addWidget(self._form)
         self._desc_lbl.setVisible(not on and bool(self._desc_lbl.text()))
+        self._sync_dpi_warning()
         self._toggle.setIcon(icon("chevron-up" if on else "chevron-down",
                                   color=COLOR_FONT_MUTED, size=14))
         self._toggle.setToolTip(self.tr("Close") if on
@@ -283,6 +317,16 @@ class _StepRow(QFrame):
     def _on_edited(self, key: str, value) -> None:
         self._changes[key] = value
         self._sync_form()
+        self._sync_dpi_warning()
+
+    def _sync_dpi_warning(self) -> None:
+        low = False
+        if self._feeds_bw:
+            spec = registry.option_specs()["DPIfixer"]["min_dpi"]
+            value = {**(self._step.get("options") or {}),
+                     **self._changes}.get("min_dpi")
+            low = (spec.default if value is None else value) < _COARSE_DPI
+        self._dpi_lbl.setVisible(low)
 
     def _sync_form(self) -> None:
         """Show the fields that apply to the values as edited."""
@@ -459,10 +503,11 @@ class PipelineTimingView(QWidget):
             self._layout.removeWidget(row)
         # Re-attach in order, hiding the empty placeholder if any.
         self._empty.setVisible(not names)
+        dpi_step = _bw_resolution_step([by_name[n] for n in names])
         for i, n in enumerate(names, 1):
             row = self._rows[n]
             row.set_index(i)
-            row.set_step(by_name[n])
+            row.set_step(by_name[n], feeds_bw=i - 1 == dpi_step)
             self._layout.addWidget(row)
         self._dirty = True
 

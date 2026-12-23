@@ -6,8 +6,12 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.0.2] — 2026-12-23
+
 ### Added
 
+- **A warning on the "Set resolution" card** when its lowest dpi is under 200 and
+  the black and white step follows: small letters become coarse.
 - **The app says when a newer version is available**, in one line on the startup
   screen and in the status bar. It opens the download page, or gives the command
   for a Homebrew, uv, pipx or pip install; nothing is installed by itself. The

@@ -3869,17 +3869,17 @@ La désactivation d’étapes par page est autre chose et n’est PAS effacée :
 <context>
     <name>PipelineTimingView</name>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="402"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="446"/>
         <source>Total pipeline</source>
         <translation>Pipeline total</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="416"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="460"/>
         <source>The pipeline editor is open. Close it to change the steps here.</source>
         <translation>L’éditeur de pipeline est ouvert. Fermez-le pour modifier les étapes ici.</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="424"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="468"/>
         <source>No pipeline loaded — open one via Edit pipeline…</source>
         <translation>Aucun pipeline chargé — ouvrez-en un via Modifier le pipeline…</translation>
     </message>
@@ -4371,7 +4371,7 @@ La désactivation d’étapes par page est autre chose et n’est PAS effacée :
     <message>
         <location filename="../processors/MarginSetter.py" line="148"/>
         <location filename="../processors/PageDetector.py" line="851"/>
-        <location filename="../processors/TrapezoidalCorrection.py" line="252"/>
+        <location filename="../processors/TrapezoidalCorrection.py" line="253"/>
         <source>Margin (mm)</source>
         <translation>Marge (mm)</translation>
     </message>
@@ -4497,12 +4497,12 @@ La désactivation d’étapes par page est autre chose et n’est PAS effacée :
         <translation>Corrige une photo prise de biais.</translation>
     </message>
     <message>
-        <location filename="../processors/TrapezoidalCorrection.py" line="251"/>
+        <location filename="../processors/TrapezoidalCorrection.py" line="252"/>
         <source>Fewest text lines</source>
         <translation>Nombre minimal de lignes</translation>
     </message>
     <message>
-        <location filename="../processors/TrapezoidalCorrection.py" line="253"/>
+        <location filename="../processors/TrapezoidalCorrection.py" line="254"/>
         <source>Use the binding side</source>
         <translation>Tenir compte de la reliure</translation>
     </message>
@@ -5773,37 +5773,43 @@ Offrir un café à yb85 — vos dons gardent Aglaïa gratuit et sans publicité.
 <context>
     <name>_StepRow</name>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="223"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="215"/>
+        <source>Lowest dpi under {dpi}: in black and white, the letters of a small image become coarse. 300 is the usual value.</source>
+        <extracomment>A page under this resolution loses thin strokes in black and white.</extracomment>
+        <translation>Résolution minimale (dpi) en dessous de {dpi} : en noir et blanc, les lettres d&apos;une petite image deviennent grossières. La valeur habituelle est 300.</translation>
+    </message>
+    <message>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="257"/>
         <source>Close</source>
         <translation>Fermer</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="224"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="258"/>
         <source>Change the main parameters</source>
         <translation>Modifier les paramètres principaux</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="256"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="290"/>
         <source>Redo the existing pages</source>
         <translation>Refaire les pages existantes</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="258"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="292"/>
         <source>Off: only the next pages use the new values. On: all pages of this project are processed again.</source>
         <translation>Désactivé : seules les pages suivantes utilisent les nouvelles valeurs. Activé : toutes les pages de ce projet sont traitées à nouveau.</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="263"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="297"/>
         <source>All parameters…</source>
         <translation>Tous les paramètres…</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="273"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="307"/>
         <source>Set</source>
         <translation>Appliquer</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="275"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="309"/>
         <source>Change the pipeline of this project only. The saved pipeline file does not change.</source>
         <translation>Modifie seulement le pipeline de ce projet. Le fichier de pipeline enregistré ne change pas.</translation>
     </message>

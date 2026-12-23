@@ -92,6 +92,13 @@ For an existing tag, start the workflow by hand and choose `windows-linux` (defa
 gh workflow run release.yml -f tag=v1.2.3 -f platforms=linux
 ```
 
+To try the builds of a branch **before** its tag, add `trial=true`. Everything is
+built and checked, nothing is published, and the tag need not exist:
+
+```bash
+gh workflow run release.yml --ref release/1.2.3 -f tag=v1.2.3 -f trial=true
+```
+
 `macos` is the fallback for when no Mac is available: the same steps on a
 `macos-26` runner, if GitHub gives one within about 15 minutes. It stops if the
 page already has a DMG. This is to be looked at again in February 2027, when
