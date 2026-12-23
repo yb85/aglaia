@@ -769,42 +769,56 @@ def wolf_masked(gray: np.ndarray, mask: np.ndarray, window_px: int,
         raise ValueError("wolf_masked expects grayscale uint8")
     w = max(int(window_px) | 1, 3)
     ksize = (w, w)
-    m01 = (mask > 0).astype(np.float32)
-    g = gray.astype(np.float32) * m01
-    g2 = g * g
+    inside = mask > 0
+    if not inside.any():
+        return np.full_like(gray, 255)
+    m01 = inside.astype(np.float32)
+    g = gray.astype(np.float32)
+    gm = g * m01
 
     N = cv2.boxFilter(m01, cv2.CV_32F, ksize, normalize=False,
                       borderType=cv2.BORDER_CONSTANT)
-    S = cv2.boxFilter(g, cv2.CV_32F, ksize, normalize=False,
-                      borderType=cv2.BORDER_CONSTANT)
-    S2 = cv2.boxFilter(g2, cv2.CV_32F, ksize, normalize=False,
-                       borderType=cv2.BORDER_CONSTANT)
-
-    Nsafe = np.where(N > 0.5, N, 1.0)
-    mean = S / Nsafe
-    var = np.maximum(S2 / Nsafe - mean * mean, 0.0)
-    std = np.sqrt(var)
-
-    roi_pixels = gray[mask > 0]
-    if roi_pixels.size == 0:
-        return np.full_like(gray, 255)
-    M_global = float(roi_pixels.min())
-
+    mean = cv2.boxFilter(gm, cv2.CV_32F, ksize, normalize=False,
+                         borderType=cv2.BORDER_CONSTANT)
+    np.multiply(gm, gm, out=gm)
+    std = cv2.boxFilter(gm, cv2.CV_32F, ksize, normalize=False,
+                        borderType=cv2.BORDER_CONSTANT)
     enough = N >= (w * w * min_valid_frac)
-    if enough.any():
-        R = float(std[enough].max())
-    else:
-        R = 1.0
-    R = max(R, 1e-6)
 
-    T = mean + k * (std / R - 1.0) * (mean - M_global)
-    bw = np.where(gray.astype(np.float32) > T, 255, 0).astype(np.uint8)
+    # In place and a few rows at a time: a page is ~4 MP at 300 dpi, and each
+    # full-frame float temporary went through main memory.
+    rows = [slice(y, y + 32) for y in range(0, gray.shape[0], 32)]
+    R = None
+    for r in rows:
+        n, m, v = N[r], mean[r], std[r]
+        n[n <= 0.5] = 1.0
+        m /= n
+        v /= n
+        v -= m * m
+        np.maximum(v, 0.0, out=v)
+        np.sqrt(v, out=v)
+        e = enough[r]
+        if e.any():
+            top = float(v.max(where=e, initial=0.0))
+            R = top if R is None else max(R, top)
+    R = max(1.0 if R is None else R, 1e-6)
+    M_global = float(cv2.minMaxLoc(gray, inside.astype(np.uint8))[0])
 
-    fb_zone = (~enough) & (mask > 0)
+    bw = np.empty_like(gray)
+    for r in rows:
+        m, t = mean[r], std[r]
+        t /= R
+        t -= 1.0
+        t *= k
+        t *= m - M_global
+        t += m                      # Wolf's threshold
+        np.multiply(g[r] > t, 255, out=bw[r], casting="unsafe")
+
+    fb_zone = ~enough & inside
     if fb_zone.any():
-        otsu_thr, _ = cv2.threshold(roi_pixels.reshape(-1, 1), 0, 255,
+        otsu_thr, _ = cv2.threshold(gray[inside].reshape(-1, 1), 0, 255,
                                     cv2.THRESH_BINARY + cv2.THRESH_OTSU)
         bw[fb_zone] = np.where(gray[fb_zone] > otsu_thr, 255, 0)
 
-    bw[mask == 0] = 255
+    bw[~inside] = 255
     return bw

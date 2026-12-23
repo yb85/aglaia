@@ -15,6 +15,7 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **PageDetector: 0.8 input scale for ordinary print.** The high-resolution
   pass uses fewer pixels unless the print is small. With the change above, about
   57 % less CPU per capture; page crops move by 0.3 mm (median).
+- **Binarizer: `wolf++` takes a third less CPU**, same pixels out.
 
 ### Added
 
