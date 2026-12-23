@@ -7,11 +7,11 @@
 # - Needs a published GitHub release: the `vX.Y.Z` tag's DMG asset
 #   (`Aglaia-X.Y.Z.dmg`) and its real sha256. Until a release is cut this
 #   cask can't install — replace the placeholder sha256 below per tag:
-#     shasum -a 256 dist/Aglaia-0.1.0rc12.dmg   (or read SHA256SUMS.txt in the release)
+#     shasum -a 256 dist/Aglaia-1.0.0.dmg   (or read SHA256SUMS.txt in the release)
 #   (The release CI already builds + uploads the DMG + SHA256SUMS.txt.)
 cask "aglaia" do
-  version "0.1.0rc12"
-  sha256 "0b7e81b131d6e66265b98f4a7b6b46626489cff055abac2825512ca14dd22ef1"
+  version "1.0.0"
+  sha256 "b369a21fc22bb1305c5ccae55348b2fe236f919902d958c23eee0b2a29311f59"
 
   url "https://github.com/yb85/aglaia/releases/download/v#{version}/Aglaia-#{version}.dmg",
       verified: "github.com/yb85/aglaia/"
@@ -19,9 +19,9 @@ cask "aglaia" do
   desc "Webcam book scanner — capture, dewarp, binarize, OCR to PDF/Markdown"
   homepage "https://aglaia.bibli.cc/"
 
-  # Apple Silicon only (MLX dewarp), built/notarized on macOS Sonoma.
+  # Apple Silicon only (MLX dewarp), and macOS 15 or later (what PySide6 is built for).
   depends_on arch: :arm64
-  depends_on macos: :sonoma
+  depends_on macos: :sequoia
 
   app "Aglaia.app"
 
