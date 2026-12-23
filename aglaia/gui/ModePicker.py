@@ -27,10 +27,11 @@ through the Properties editor. Emits `pipelineChanged(yaml_text, path)`.
 
 from __future__ import annotations
 
+import html
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QCoreApplication, Qt, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea,
@@ -48,15 +49,31 @@ from aglaia.gui.colors import (
     COLOR_OUTLINE_SUBTLE,
     COLOR_PRIMARY,
     COLOR_PRIMARY_BG_SOFT,
-    COLOR_PRIMARY_BORDER,
     COLOR_PRIMARY_BORDER_STRONG,
 )
 from aglaia.gui.PipelineEditorWidget import (
     PipelineEditorDialog, load_yaml_text, parse_yaml,
 )
 from aglaia.gui.PipelineStepsOutline import PipelineStepsOutline
+from aglaia.gui.step_names import step_title
 
 _NEW_KEY = "__new__"
+
+
+def _mode_text(text: str) -> str:
+    return QCoreApplication.translate("PipelineMode", text) if text else ""
+
+
+def _summary_line(doc: dict) -> str:
+    """The pipeline in one line, each block once: "Straighten → Find pages →
+    …". The resolution steps are housekeeping, left to the details."""
+    titles: list[str] = []
+    for step in doc.get("pipeline") or []:
+        title = step_title(step)
+        if step.get("processor") != "DPIfixer" and title not in titles:
+            titles.append(title)
+    return " &nbsp;→&nbsp; ".join(
+        html.escape(t).replace(" ", "&nbsp;") for t in titles)
 
 
 def _logical(pix: QPixmap) -> QPixmap:
@@ -75,7 +92,7 @@ class _ModeCard(QFrame):
 
     def __init__(self, key: str, name: str, icon_path: Optional[Path],
                  *, lucide: Optional[str] = None, lucide_size: int = 20,
-                 accent: bool = False, parent=None):
+                 accent: bool = False, note: str = "", parent=None):
         super().__init__(parent)
         self._key = key
         self._selected = False
@@ -111,7 +128,16 @@ class _ModeCard(QFrame):
         name_lbl.setStyleSheet(
             f"color: {name_color}; font-size: 12px; font-weight: 600;"
             "background: transparent; border: none;")
-        h.addWidget(name_lbl, 1)  # fill width in the vertical list
+        text = QVBoxLayout()
+        text.setSpacing(1)
+        text.addWidget(name_lbl)
+        if note:
+            note_lbl = QLabel(note)
+            note_lbl.setStyleSheet(
+                f"color: {COLOR_PRIMARY}; font-size: 10px;"
+                "background: transparent; border: none;")
+            text.addWidget(note_lbl)
+        h.addLayout(text, 1)  # fill width in the vertical list
         self._apply_style()
 
     def key(self) -> str:
@@ -146,7 +172,9 @@ class _ModeCard(QFrame):
 
 
 class ModePickerPanel(QWidget):
-    """Mode strip + selected-mode detail + steps outline + Properties."""
+    """"What are you scanning?": the choices on the left, the selected one
+    explained on the right. The pipeline's steps are one plain line; the
+    list with every setting opens on demand."""
 
     pipelineChanged = Signal(str, object)  # (yaml_text, Path|None)
 
@@ -161,7 +189,12 @@ class ModePickerPanel(QWidget):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(10)
 
-        # Three columns: [mode list] [icon + blurb] [steps outline].
+        question = QLabel(self.tr("What are you scanning?"))
+        question.setStyleSheet(
+            f"color: {COLOR_FONT_PRIMARY}; font-size: 14px; font-weight: 600;")
+        root.addWidget(question)
+
+        # Two columns: [mode list] [the selected mode].
         body = QHBoxLayout()
         body.setSpacing(14)
 
@@ -179,9 +212,6 @@ class ModePickerPanel(QWidget):
         self._list_scroll.setWidget(self._list_host)
         body.addWidget(self._list_scroll)
 
-        # Grouped panel: the icon+blurb (col 2) and steps (col 3) describe
-        # the SAME selected pipeline, so they share a subtly raised surface
-        # (COLOR_BG_HINT) to read as one unit, distinct from the mode list.
         group = QFrame()
         group.setObjectName("PipelineGroup")
         group.setStyleSheet(
@@ -192,36 +222,56 @@ class ModePickerPanel(QWidget):
             "}"
             "QFrame#PipelineGroup QLabel { background: transparent; }"
         )
-        g = QHBoxLayout(group)
-        g.setContentsMargins(14, 14, 14, 14)
-        g.setSpacing(14)
+        g = QVBoxLayout(group)
+        g.setContentsMargins(16, 14, 16, 14)
+        g.setSpacing(12)
 
-        # ── col 2: big mode icon + "good for…" blurb + Properties ──────
-        left = QVBoxLayout()
-        left.setSpacing(10)
+        head = QHBoxLayout()
+        head.setSpacing(16)
         self._big_icon = QLabel()
         self._big_icon.setFixedSize(96, 96)
         self._big_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._big_icon.setStyleSheet("background: transparent;")
-        left.addWidget(self._big_icon, alignment=Qt.AlignmentFlag.AlignHCenter)
+        head.addWidget(self._big_icon, 0, Qt.AlignmentFlag.AlignTop)
+        words = QVBoxLayout()
+        words.setSpacing(6)
+        self._title = QLabel()
+        self._title.setWordWrap(True)
+        self._title.setStyleSheet(
+            f"color: {COLOR_FONT_PRIMARY}; font-size: 15px; font-weight: 700;")
+        words.addWidget(self._title)
         self._blurb = QLabel()
         self._blurb.setWordWrap(True)
-        self._blurb.setStyleSheet(f"color: {COLOR_FONT_MUTED}; font-size: 12px;")
-        left.addWidget(self._blurb)
-        # Properties edits THIS pipeline → sits with its description.
-        self._props_btn = QPushButton(self.tr("Properties…"))
-        self._props_btn.setToolTip(self.tr("Open the pipeline editor"))
-        self._props_btn.clicked.connect(self._open_properties)
-        left.addWidget(self._props_btn, alignment=Qt.AlignmentFlag.AlignLeft)
-        left.addStretch(1)
-        left_w = QWidget()
-        left_w.setLayout(left)
-        left_w.setFixedWidth(180)
-        g.addWidget(left_w)
+        self._blurb.setStyleSheet(f"color: {COLOR_FONT_MUTED}; font-size: 13px;")
+        words.addWidget(self._blurb)
+        words.addStretch(1)
+        head.addLayout(words, 1)
+        g.addLayout(head)
 
-        # ── col 3: pipeline steps outline ──────────────────────────────
+        self._summary = QLabel()
+        self._summary.setWordWrap(True)
+        self._summary.setTextFormat(Qt.TextFormat.RichText)
+        self._summary.setStyleSheet(
+            f"color: {COLOR_FONT_PRIMARY}; font-size: 13px;")
+        g.addWidget(self._summary)
+
+        buttons = QHBoxLayout()
+        self._details_btn = QPushButton(self.tr("Show details"))
+        self._details_btn.setCheckable(True)
+        self._details_btn.toggled.connect(self._show_details)
+        buttons.addWidget(self._details_btn)
+        self._props_btn = QPushButton(self.tr("Customize…"))
+        self._props_btn.setToolTip(self.tr("Change the steps and their settings"))
+        self._props_btn.clicked.connect(self._open_properties)
+        buttons.addWidget(self._props_btn)
+        buttons.addStretch(1)
+        g.addLayout(buttons)
+
         self._steps = PipelineStepsOutline()
+        self._steps.hide()
         g.addWidget(self._steps, 1)
+        self._spare = QWidget()  # takes the outline's room while it is hidden
+        self._spare.setStyleSheet("background: transparent;")
+        g.addWidget(self._spare, 1)
 
         body.addWidget(group, 1)
         root.addLayout(body, 1)
@@ -248,8 +298,8 @@ class ModePickerPanel(QWidget):
 
         mode_pipelines = {m.pipeline for m in modes()}
         for m in modes():
-            self._add_card(m.key, m.name, m.icon_path(),
-                           pipelines_dir() / m.pipeline)
+            if not m.more:
+                self._add_mode(m)
 
         # user-created pipelines: in APP_DATA but neither a mode nor a
         # shipped extra (those stay reachable via the Properties editor).
@@ -263,8 +313,19 @@ class ModePickerPanel(QWidget):
                 nm = p.stem
             self._add_card(f"file:{p.name}", str(nm), None, p, lucide="layers")
 
-        # trailing "+ New" card
-        new_card = _ModeCard(_NEW_KEY, self.tr("New"), None, lucide="plus",
+        more = [m for m in modes() if m.more]
+        for m in more:
+            self._add_mode(m)
+        self._more_keys = [m.key for m in more]
+        self._more_card = _ModeCard("", self.tr("More…"), None,
+                                    lucide="chevron-down", lucide_size=15)
+        self._more_card.clicked.connect(lambda *_: self._show_more())
+        self._list.insertWidget(self._list.count() - 1, self._more_card)
+        for k in self._more_keys:
+            self._cards[k].hide()
+
+        # trailing "+ Custom" card
+        new_card = _ModeCard(_NEW_KEY, self.tr("Custom…"), None, lucide="plus",
                              lucide_size=15, accent=True)
         new_card.clicked.connect(lambda *_: self._on_new())
         self._cards[_NEW_KEY] = new_card
@@ -277,9 +338,25 @@ class ModePickerPanel(QWidget):
         if select_key is not None:
             self._select(select_key)
 
+    def _show_more(self) -> None:
+        for k in self._more_keys:
+            self._cards[k].show()
+        self._more_card.hide()
+
+    def _show_details(self, on: bool) -> None:
+        self._steps.setVisible(on)
+        self._spare.setVisible(not on)
+        self._details_btn.setText(
+            self.tr("Hide details") if on else self.tr("Show details"))
+
+    def _add_mode(self, m: PipelineMode) -> None:
+        self._add_card(m.key, _mode_text(m.name), m.icon_path(),
+                       pipelines_dir() / m.pipeline, note=_mode_text(m.note))
+
     def _add_card(self, key: str, name: str, icon_path: Optional[Path],
-                  path: Path, *, lucide: Optional[str] = None) -> None:
-        card = _ModeCard(key, name, icon_path, lucide=lucide)
+                  path: Path, *, lucide: Optional[str] = None,
+                  note: str = "") -> None:
+        card = _ModeCard(key, name, icon_path, lucide=lucide, note=note)
         card.clicked.connect(self._select)
         card._path = path  # type: ignore[attr-defined]
         self._cards[key] = card
@@ -293,6 +370,8 @@ class ModePickerPanel(QWidget):
         if key == _NEW_KEY or key not in self._cards:
             return
         self._current_key = key
+        if key in self._more_keys:
+            self._show_more()
         for k, c in self._cards.items():
             c.set_selected(k == key)
         path: Path = getattr(self._cards[key], "_path")
@@ -319,18 +398,22 @@ class ModePickerPanel(QWidget):
                 lucide_pixmap("layers", color=COLOR_FONT_MUTED, size=72)))
         # blurb
         if mode is not None:
-            self._blurb.setText(mode.description)
+            self._title.setText(_mode_text(mode.name))
+            self._blurb.setText(_mode_text(mode.description))
         else:
             try:
                 nm = parse_yaml(self._yaml).get("name") or path.stem
             except Exception:
                 nm = path.stem
-            self._blurb.setText(self.tr("Custom pipeline “{name}”.").format(name=nm))
+            self._title.setText(str(nm))
+            self._blurb.setText(self.tr("Your own processing steps."))
         # steps
         try:
-            self._steps.set_pipeline(parse_yaml(self._yaml))
+            doc = parse_yaml(self._yaml)
         except Exception:
-            self._steps.set_pipeline({})
+            doc = {}
+        self._steps.set_pipeline(doc)
+        self._summary.setText(_summary_line(doc))
 
     # ── editor hooks ────────────────────────────────────────────────────
     def _open_properties(self) -> None:

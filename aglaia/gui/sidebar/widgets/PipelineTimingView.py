@@ -42,6 +42,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from aglaia.gui.step_names import block_name
 from aglaia.gui.colors import (
     COLOR_BG_OVERLAY_SOFT,
     COLOR_BG_SURFACE,
@@ -111,7 +112,8 @@ class _StepRow(QFrame):
             f"  border-radius: 6px;"
             f"}}"
         )
-        self._name = name
+        self._name = name                # the processor, as timed
+        self._title = block_name(name)   # what the row shows
         self._desc_essential = ""
         self._desc_full = ""
         self._expanded = False
@@ -131,7 +133,8 @@ class _StepRow(QFrame):
         self._num.setFixedWidth(22)
         h.addWidget(self._num)
 
-        self._name_lbl = QLabel(name)
+        self._name_lbl = QLabel(self._title)
+        self._name_lbl.setToolTip(name)
         self._name_lbl.setStyleSheet(
             f"color: {COLOR_FONT_TIMING_NAME}; font-weight: 600;"
         )
@@ -235,14 +238,14 @@ class _StepRow(QFrame):
         # always has room. Skip when the row is wide enough to host
         # the full name.
         fm = QFontMetrics(self._name_lbl.font())
-        full = fm.horizontalAdvance(self._name)
+        full = fm.horizontalAdvance(self._title)
         budget = max(40, self._name_lbl.width())
         half_budget = max(40, self.width() // 2)
         if full <= budget:
-            self._name_lbl.setText(self._name)
+            self._name_lbl.setText(self._title)
         else:
             self._name_lbl.setText(
-                fm.elidedText(self._name, Qt.TextElideMode.ElideMiddle,
+                fm.elidedText(self._title, Qt.TextElideMode.ElideMiddle,
                                min(budget, half_budget))
             )
 

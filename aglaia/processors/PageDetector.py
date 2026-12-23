@@ -12,6 +12,7 @@ import itertools
 import numpy as np
 from dataclasses import dataclass, field
 from typing import ClassVar, List, Optional
+from aglaia.tr_noop import QT_TRANSLATE_NOOP
 from aglaia.ImageBuffer import ImageBuffer, ImageType
 from aglaia.meta_schema import MetaKind
 from aglaia.processors.abstraction import AbstractImageProcessor, AbstractProcessorOption, ReplayTrait
@@ -686,7 +687,10 @@ from aglaia.processors.option_specs import _b, _e, _f, _i
 
 
 class PageDetector(AbstractImageProcessor):
-    SUMMARY = "Text detection → child crops (splits 2-page spreads)."
+    LABEL = QT_TRANSLATE_NOOP("ProcessingBlock", "Find pages")
+    SUMMARY = QT_TRANSLATE_NOOP(
+        "ProcessingBlock",
+        "Finds each page in the photo and cuts it out.")
     REPLAY_TRAIT = ReplayTrait.ROI  # crop + branch → fixed barrier / source anchor
     OPTION_CLASS = PageOption
     # roi: the child's page polygon; page_side: 'left'|'right' on a split

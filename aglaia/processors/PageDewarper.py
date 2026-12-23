@@ -32,6 +32,7 @@ os.environ.setdefault("ENABLE_PJRT_COMPATIBILITY", "1")
 # installs (full CUDA present) are unaffected. setdefault → user-overridable.
 os.environ.setdefault("JAX_SKIP_CUDA_CONSTRAINTS_CHECK", "1")
 
+from aglaia.tr_noop import QT_TRANSLATE_NOOP
 from aglaia.processors import text_metrics as _tm
 from aglaia.ImageBuffer import ImageBuffer, ImageType
 from aglaia.meta_schema import MetaKind
@@ -794,7 +795,10 @@ class _DewarpCtx:
 
 class PageDewarper(AbstractImageProcessor, BatchableTrait):
     name: str = "PageDewarper"
-    SUMMARY = "Cubic-sheet dewarp via page-dewarp + JAX."
+    LABEL = QT_TRANSLATE_NOOP("ProcessingBlock", "Uncurl page")
+    SUMMARY = QT_TRANSLATE_NOOP(
+        "ProcessingBlock",
+        "Flattens the curve of the page near the spine.")
     batcher_key = "dewarp"
     REPLAY_TRAIT = ReplayTrait.COORDINATE  # nonlinear sheet remap
     OPTION_CLASS = DewarpOption

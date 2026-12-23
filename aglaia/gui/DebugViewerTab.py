@@ -40,6 +40,7 @@ from PySide6.QtWidgets import (
 
 from aglaia.gui.DebugEditCanvas import EditCanvas
 from aglaia.gui.ZoomCanvas import ZoomToolbar
+from aglaia.gui.step_names import block_name, stored_step_title
 from aglaia.gui.colors import (
     active_palette_name,
     COLOR_BG_ZEBRA_EVEN,
@@ -1124,6 +1125,13 @@ class DebugViewerWidget(QWidget):
                 if node.get("processor_name") is None:
                     continue
                 rendered = _render_one(conn, node)
+                title = stored_step_title(node.get("step_name") or "") \
+                    or block_name(node.get("processor_name"))
+                for im in rendered:
+                    # "<stored name> | <what the pane shows>"
+                    _, bar, pane = str(im.get("label") or "").partition(" | ")
+                    if bar:
+                        im["label"] = f"{title} | {pane}"
                 images.extend(rendered)
                 # (node id, its parent, its step name): what the live curl
                 # preview rebuilds the step from (#273).

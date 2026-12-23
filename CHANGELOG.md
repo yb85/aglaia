@@ -38,6 +38,14 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **The camera preview costs less CPU.** Frames are rotated and flipped at the
   preview's size; the full-size frame is prepared only for a capture.
+- **Plain names for the processing blocks** (#337): "Straighten" instead of
+  `SkewFinder`, "Find pages" instead of `PageDetector`, with a one-line
+  description each, in English, French and Chinese. Pipeline files, plugins,
+  projects and the command line keep the technical names.
+- **A simpler New project window** (#337). It asks "What are you scanning?" and
+  sums the processing up in one line. The steps and their settings are behind
+  "Show details", the older method for curved pages behind "More…".
+- The hand-tuning controls of the debug view are now translated.
 - **PageDetector: faster DBnet detection.** The high-resolution pass covers the
   text found by the 960 px pass and its margins instead of the whole frame, and
   the pre- and post-processing of the network is cheaper. About 38 % less CPU
