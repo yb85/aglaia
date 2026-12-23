@@ -370,7 +370,9 @@ jobs:
       - name: Check that no library is missing from the app
         env:
           QT_QPA_PLATFORM: offscreen
-        run: dist/Aglaia/Aglaia --check-bundle
+        run: |
+          sudo apt-get remove -y libportaudio2   # as on a user's computer
+          dist/Aglaia/Aglaia --check-bundle
 
       - name: Fetch appimagetool
         # Named plainly `appimagetool` on PATH; build_appimage.sh runs it with

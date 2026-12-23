@@ -272,7 +272,8 @@ a = Analysis(
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
-    runtime_hooks=[],
+    runtime_hooks=([] if IS_MAC or IS_WIN else
+                   [str(REPO / "packaging" / "rthook_portaudio.py")]),
     excludes=[
         # Optional Qt modules Aglaïa never touches — strip to shrink
         # the bundle by ~150 MB. Add back here if a feature breaks.
