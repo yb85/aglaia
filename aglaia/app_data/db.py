@@ -133,6 +133,10 @@ KEY_PDF_MATCH_PAGE = "pdf_match_page"  # {"on": bool, "valign": str, "halign": s
 KEY_MODELS_PROMPT_DISMISSED = "models_prompt_dismissed"  # bool — user ticked
                                    # "don't show again" on the first-run model
                                    # install invite (EAST+Vosk / Vosk on mac).
+KEY_UPDATE_CHECK = "update_check"  # bool — ask once a day for the latest version
+KEY_UPDATE_CHECKED_AT = "update_checked_at"  # float — time of the last check, failed or not
+KEY_UPDATE_LATEST = "update_latest"  # str — the latest version it learned
+KEY_UPDATE_HIDDEN = "update_hidden"  # str — the version whose notice the user hid
 
 BUILTIN_DEFAULTS: dict[str, Any] = {
     KEY_THEME: "system",
@@ -167,6 +171,10 @@ BUILTIN_DEFAULTS: dict[str, Any] = {
     KEY_MISTRAL_SAME_LINE: False,
     KEY_PDF_MATCH_PAGE: {"on": False, "valign": "auto", "halign": "center"},
     KEY_MODELS_PROMPT_DISMISSED: False,
+    KEY_UPDATE_CHECK: True,
+    KEY_UPDATE_CHECKED_AT: 0.0,
+    KEY_UPDATE_LATEST: "",
+    KEY_UPDATE_HIDDEN: "",
 }
 
 

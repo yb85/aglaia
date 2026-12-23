@@ -24,7 +24,7 @@ dependencies = [
     "html2text>=2024.2.26",
     "langcodes[data]>=3.5.1",
     "numpy>=1.26.0, <2.1.0",
-    "opencv-python-headless>=4.8.0",
+    "opencv-python-headless>=5.1",
     "page-dewarp>=0.2.7",
     "pikepdf>=10.0.0",
     "pillow>=10.0.0",
@@ -132,6 +132,8 @@ macos = [
 ]
 dev = [
     "pytest>=8.0.0",
+    # Starlette's TestClient (tests/server) asks for it; the app uses `httpx`.
+    "httpx2>=2.0.0",
     # Generates the printable camera-calibration chessboard PDFs
     # (scripts/gen_calibration_board.py) at exact mm dimensions.
     "reportlab>=4.0.0",
@@ -243,18 +245,9 @@ torch = { index = "pytorch-cpu" }
 override-dependencies = [
     "transformers>=5.5,<5.10",
     "huggingface-hub>=1.5",
-    # page-dewarp requires a bare `opencv-python` (GUI build) while aglaia
-    # pins `opencv-python-headless`. Both distributions install into the SAME
-    # `cv2/` directory, so when they resolve to DIFFERENT versions (headless
-    # held at 4.11 by our numpy<2.1 pin; full floated to 4.13) a reinstall
-    # leaves a half-written, broken `cv2/` (missing __init__/.so → `cv2 has
-    # no attribute 'imdecode'`), and PyInstaller bundles whichever payload
-    # wins non-deterministically. Pinning the GUI build to the same version
-    # as headless keeps the shared `cv2/` a single consistent payload.
-    # NB: mlx-vlm declares opencv-python>=4.12,
-    # but 4.12+ needs numpy>=2.1 (we hold numpy<2.1) — so we force 4.11.0.86.
-    # Verified functional: mlx-vlm's cv2 use works on 4.11. If a fresh sync
-    # leaves a half-written cv2/, force-reinstall the three opencv distros.
-    "opencv-python==4.11.0.86",
-    "opencv-python-headless==4.11.0.86",
+    # page-dewarp and mlx-vlm require `opencv-python` (GUI build), aglaia
+    # `opencv-python-headless`. Both install into the SAME `cv2/` directory, so
+    # only the headless one is kept: this marker is never true, hence the GUI
+    # build is never installed (#361). `cv2.imshow` & co raise; nothing uses them.
+    "opencv-python; sys_platform == 'never'",
 ]

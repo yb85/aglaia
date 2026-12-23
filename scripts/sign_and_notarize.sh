@@ -37,7 +37,7 @@ IDENTITY="${AGLAIA_SIGN_IDENTITY:-}"
 PROFILE="${AGLAIA_NOTARY_PROFILE:-aglaia-notary}"
 
 if [[ -z "$IDENTITY" ]]; then
-    echo "✗ AGLAIA_SIGN_IDENTITY unset. Copy .env.example → .env and fill it in." >&2
+    echo "✗ AGLAIA_SIGN_IDENTITY unset. Set it in .env (see docs/distribution.md)." >&2
     exit 2
 fi
 

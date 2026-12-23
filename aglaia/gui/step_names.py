@@ -44,17 +44,23 @@ def _texts(processor: Optional[str]) -> tuple[str, str]:
     return getattr(info.processor_cls, "LABEL", ""), info.summary or ""
 
 
-def _tr(text: str) -> str:
+#: Values of an option, as `tr_block_text` shows them.
+_VALUES = (QT_TRANSLATE_NOOP("ProcessingBlock", "on"),
+           QT_TRANSLATE_NOOP("ProcessingBlock", "off"))
+
+
+def tr_block_text(text: str) -> str:
+    """Translate a text that a processor class declares."""
     return QCoreApplication.translate(_CONTEXT, text) if text else ""
 
 
 def block_name(processor: Optional[str]) -> str:
     """"Straighten" for `SkewFinder`; the class name when it declares none."""
-    return _tr(_texts(processor)[0]) or str(processor or "")
+    return tr_block_text(_texts(processor)[0]) or str(processor or "")
 
 
 def block_description(processor: Optional[str]) -> str:
-    return _tr(_texts(processor)[1])
+    return tr_block_text(_texts(processor)[1])
 
 
 @lru_cache(maxsize=1)

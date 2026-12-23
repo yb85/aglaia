@@ -5,9 +5,14 @@
 # Source-available under the PolyForm Shield License 1.0.0; any use except
 # building a competing product. See LICENSE or https://polyformproject.org/licenses/shield/1.0.0/
 
+import atexit
 import os
+import shutil
 import sys
+import tempfile
 from pathlib import Path
+
+from platformdirs import user_data_dir
 
 # Ensure repo root on sys.path so `import aglaia...` works without install
 ROOT = Path(__file__).resolve().parent.parent
@@ -20,6 +25,18 @@ if str(ROOT) not in sys.path:
 # "wayland;xcb"), which a setdefault kept. AGLAIA_TESTS_ON_SCREEN=1 opts out.
 if os.environ.get("AGLAIA_TESTS_ON_SCREEN") != "1":
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
+# Never the developer's own app data: importing the pipeline editor brings the
+# user's pipeline copies up to date (#368). A test may set its own folder.
+os.environ["AGLAIA_APP_DATA_DIR"] = tempfile.mkdtemp(prefix="aglaia-tests-")
+atexit.register(shutil.rmtree, os.environ["AGLAIA_APP_DATA_DIR"],
+                ignore_errors=True)
+# The tests that need a downloaded model still find it.
+_models = Path(user_data_dir("Aglaia", "bibli.cc")) / "models"
+if _models.is_dir():
+    try:
+        os.symlink(_models, Path(os.environ["AGLAIA_APP_DATA_DIR"]) / "models")
+    except OSError:  # Windows without the privilege: those tests are skipped
+        pass
 # A child process (a CLI run a test spawns) does not see the in-memory
 # keychain below: give it one that refuses every call, so it falls back to
 # its own .env and never reaches the developer's real keychain.
@@ -70,6 +87,13 @@ def _private_keychain():
         yield
     finally:
         keyring.set_keyring(real)
+
+
+@pytest.fixture(autouse=True)
+def _no_update_request(monkeypatch):
+    """No test asks the real server for the latest version (#370)."""
+    from aglaia import update_check
+    monkeypatch.setattr(update_check, "UPDATE_ENDPOINT", "http://127.0.0.1:9/")
 
 
 @pytest.fixture()

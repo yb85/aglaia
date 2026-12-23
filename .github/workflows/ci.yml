@@ -7,26 +7,59 @@ name: ci
 # on push or pull_request, to save Actions minutes: the local checks
 # (pytest / ruff / mypy) are the gate before a push. No packaging, no secrets.
 #
-# macOS is the primary target — the runtime hard-depends on Apple Vision
-# (pyobjc) and that is what the releases are built for. Windows runs the same
-# suite WITHOUT those extras, because `release.yml` builds a Windows exe and
-# used to be the first thing that ever ran the suite there: six POSIX
-# assumptions reached a pushed tag that way, one of them three weeks old, and
-# PyPI had already taken the version by the time they were found (#177). A
-# platform we ship has to fail before anything is published.
+# Linux and Windows are the gate. A macOS runner may not start for hours, or
+# never, so macOS does not hold PyPI back: `scripts/release_macos.sh` runs the
+# suite on the Mac that builds the DMG. Tick `macos` to run it here by hand.
+# Windows has its own job because six POSIX assumptions once reached a pushed
+# tag, after PyPI had taken the version (#177). A platform we ship has to fail
+# before anything is published.
 
 on:
   workflow_call: {}       # from publish.yml, on a version tag
-  workflow_dispatch: {}   # by hand
+  workflow_dispatch:      # by hand
+    inputs:
+      macos:
+        description: Also run the suite on macOS (costly minutes)
+        type: boolean
+        default: false
 
 jobs:
-  test:
-    runs-on: macos-26   # Apple Silicon
+  test-linux:
+    runs-on: ubuntu-22.04   # as the Linux build of release.yml
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+
+      - name: System libs (Qt xcb runtime + audio)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libportaudio2 libxcb-cursor0 libxkbcommon-x11-0 libegl1 libgl1 \
+            libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
+            libxcb-render-util0 libxcb-shape0 libxcb-xinerama0
+
+      - name: Sync deps
+        run: uv sync --extra gui --extra server --extra voice --extra dev --extra cloud
+
+      - name: Tests
+        env:
+          QT_QPA_PLATFORM: offscreen   # no display on the runner
+        # A hang must cost minutes, not the 6 hours of a runner (#146).
+        timeout-minutes: 20
+        run: uv run pytest -q
+
+  test-macos:
+    if: inputs.macos
+    runs-on: macos-26   # Apple Silicon
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
 
@@ -34,20 +67,16 @@ jobs:
         run: uv sync --extra macos --extra dev --extra server
 
       - name: Tests
-        # The suite hangs on a flake roughly one run in five — orphaned
-        # Python children outlive pytest and hold the step's stdout open
-        # (#146). Without a cap that costs 6 hours of a runner and however
-        # long whoever is watching gives it; with one it costs a rerun.
         timeout-minutes: 20
         run: uv run pytest -q
 
   test-windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
 

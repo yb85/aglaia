@@ -679,8 +679,9 @@ class StartupWindow(QDialog):
         grid_wrap.addWidget(host, 0, Qt.AlignmentFlag.AlignTop)
         grid_wrap.addStretch(1)
         v.addLayout(grid_wrap, 0)
-        # Breathing room between the last card row and the footer strip.
-        v.addSpacing(18)
+        # Breathing room between the last card row and the footer strip: 18 px,
+        # held by the update notice (inserted below), shown or not.
+        notice_at = v.count()
 
         # Bottom row: tip / homepage / repo links centred, Cancel
         # right-anchored on the same baseline. `_LinkItem` packs a slim
@@ -711,6 +712,16 @@ class StartupWindow(QDialog):
         quit_btn.clicked.connect(self.reject)
         footer.addWidget(quit_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         v.addLayout(footer)
+
+        # Built after Quit, so that it does not take the first focus.
+        from aglaia.gui.UpdateNotice import UpdateNotice
+        self.update_notice = UpdateNotice(w)
+        self.update_notice.setFixedHeight(18)
+        policy = self.update_notice.sizePolicy()
+        policy.setRetainSizeWhenHidden(True)
+        self.update_notice.setSizePolicy(policy)
+        v.insertWidget(notice_at, self.update_notice, 0,
+                       Qt.AlignmentFlag.AlignHCenter)
 
         self._populate_recents_grid()
         return w

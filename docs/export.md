@@ -184,8 +184,9 @@ the PDF card (`ExportTab.match_page_options()`) or the export spec
 `build_native_pdf` / `build_bitonal_pdf`. A destination plugin never builds a
 PDF — it is handed the file these wrote — so a send gets the same pages.
 
-> JBIG2 ships only when the build env was synced with `--extra jbig2`
-> (it compiles the Rust crate). See [distribution.md](https://github.com/yb85/aglaia/blob/main/docs/distribution.md);
+> The macOS, Windows and Linux apps all ship the JBIG2 encoder. A source
+> install has it only when synced with `--extra jbig2` (it compiles the Rust
+> crate, so it needs `cargo`), and the PyPI package never does. See [distribution.md](https://github.com/yb85/aglaia/blob/main/docs/distribution.md);
 > the encoder is credited in [../ABOUT.md](../ABOUT.md).
 
 ## Markdown

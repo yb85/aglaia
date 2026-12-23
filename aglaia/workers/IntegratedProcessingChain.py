@@ -912,7 +912,7 @@ class IntegratedProcessingChain:
                 if log_queue is not None:
                     h, w = current.buffer.shape[:2]
                     log_queue.put(("timing", current.filestem, f"{w}x{h}",
-                                   current.dpi, config.processor_name, elapsed_ms, True))
+                                   current.dpi, config.instance_name, elapsed_ms, True))
                     # Unified op-log line — drains per-processor stats
                     # populated during `process()` so every subsystem
                     # logs the same shape (see aglaia/workers/oplog.py).
@@ -1077,7 +1077,7 @@ class IntegratedProcessingChain:
                         rh, rw = replay_img.shape[:2]
                         log_queue.put(("timing", current.filestem,
                                        f"{rw}x{rh}", current.dpi,
-                                       "Replay", replay_elapsed_ms, True))
+                                       replay_inst, replay_elapsed_ms, True))
                 except Exception as e:
                     # "No replay-participating nodes" = pipeline simply
                     # had no replay-stamping step (Skew/Dewarp/Margin/

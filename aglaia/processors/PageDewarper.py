@@ -778,7 +778,11 @@ class PageDewarper(AbstractImageProcessor):
     def render_debug(cls, img, parent, meta, siblings=None):
         from aglaia.storage import debug_renderers as _dr
         return _dr._dewarp_renderer(img, parent, meta)
-    _ESSENTIAL_PARAMS = ("focal_length", "principal_point")
+    MAIN_OPTIONS = {
+        "binding_side": QT_TRANSLATE_NOOP("ProcessingBlock", "Binding side"),
+        "residual_mesh": QT_TRANSLATE_NOOP("ProcessingBlock", "Straighten the last bends"),
+        "focal_length": QT_TRANSLATE_NOOP("ProcessingBlock", "Focal length"),
+    }
 
     @classmethod
     def summary(cls, meta: dict) -> str:

@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata of the Linux app, for software centres and AppImage
+     catalogues. appimagetool looks for it under the name of the .desktop file.
+     Add a <release> for each version. -->
+<component type="desktop-application">
+  <id>cc.bibli.aglaia</id>
+  <launchable type="desktop-id">cc.bibli.aglaia.desktop</launchable>
+
+  <name>Aglaïa</name>
+  <summary>Turn photos of book pages into clean, searchable PDFs</summary>
+
+  <metadata_license>CC0-1.0</metadata_license>
+  <!-- PolyForm Shield 1.0.0: source-available, not a free-software licence. -->
+  <project_license>LicenseRef-proprietary=https://polyformproject.org/licenses/shield/1.0.0/</project_license>
+  <developer id="cc.bibli">
+    <name>bibli.cc</name>
+  </developer>
+
+  <description>
+    <p>
+      Aglaïa turns a webcam and a stack of pages into clean, straight, flat and
+      searchable PDFs, on your own computer. It works with physical books and the
+      tools you have: a laptop, a phone, maybe a camera.
+    </p>
+    <p>What it does:</p>
+    <ul>
+      <li>Imports photos and PDFs, or captures pages with a webcam</li>
+      <li>Finds the pages, straightens them, and corrects perspective and page curvature</li>
+      <li>Makes the text crisp black on white, even under uneven light</li>
+      <li>Recognises the text, with a model on your computer or a cloud service</li>
+      <li>Exports to PDF and Markdown</li>
+    </ul>
+    <p>
+      Every step belongs to a pipeline you can change, and plugins can add more.
+    </p>
+  </description>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>Three books before and after: at a desk, under uneven light, with a strong curve</caption>
+      <image>https://raw.githubusercontent.com/yb85/aglaia/v1.0.1/docs/assets/sliders_readme.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>All corrections are applied in one pass, which keeps the letters sharp</caption>
+      <image>https://raw.githubusercontent.com/yb85/aglaia/v1.0.1/docs/assets/replay.png</image>
+    </screenshot>
+  </screenshots>
+
+  <url type="homepage">https://aglaia.bibli.cc/</url>
+  <url type="help">https://aglaia.bibli.cc/docs</url>
+  <url type="bugtracker">https://github.com/yb85/aglaia/issues</url>
+
+  <provides>
+    <mediatype>application/x-aglaia-project</mediatype>
+  </provides>
+
+  <content_rating type="oars-1.1"/>
+
+  <releases>
+    <release version="1.0.1" date="2026-12-23">
+      <url>https://github.com/yb85/aglaia/releases/tag/v1.0.1</url>
+    </release>
+    <release version="1.0.0" date="2026-12-23">
+      <url>https://github.com/yb85/aglaia/releases/tag/v1.0.0</url>
+    </release>
+  </releases>
+</component>

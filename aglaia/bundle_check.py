@@ -23,6 +23,8 @@ COMMON: dict[str, tuple[str, ...]] = {
     "page processing": ("cv2", "scipy.optimize", "scipy.interpolate", "doxapy",
                         "page_dewarp.dewarp"),
     "pdf": ("pikepdf", "pypdfium2", "PIL.TiffImagePlugin"),
+    # The compiled part by name: without it the export quietly uses G4.
+    "jbig2": ("aglaia_jbig2._native",),
     "cloud ocr": ("mistralai", "httpx"),
     "ocr text": ("html2text", "regex", "langcodes", "language_data"),
     "secrets": ("keyring", "cryptography.x509"),
@@ -37,7 +39,6 @@ COMMON: dict[str, tuple[str, ...]] = {
 MACOS: dict[str, tuple[str, ...]] = {
     "apple frameworks": ("AppKit", "Foundation", "Vision", "AVFoundation",
                          "Speech"),
-    "jbig2": ("aglaia_jbig2",),
     "mlx": ("mlx.core",),
     # The architectures are loaded by name, from the weights' config.json.
     "local ocr": ("mlx_vlm.server", "mlx_vlm.models.glm_ocr",

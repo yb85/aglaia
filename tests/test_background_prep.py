@@ -2,6 +2,8 @@
 
 import threading
 
+import pytest
+
 from aglaia.app import BackgroundPrep
 
 
@@ -16,6 +18,8 @@ def test_busy_while_a_preparation_thread_runs():
     assert not prep.busy()
 
 
+# The thread dies of its exception, on purpose.
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
 def test_not_busy_after_the_target_raises():
     prep = BackgroundPrep()
 

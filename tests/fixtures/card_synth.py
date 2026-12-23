@@ -63,9 +63,10 @@ def _card_texture(rng: np.random.Generator, kind: str) -> np.ndarray:
     cv2.circle(img, (w - int(140 * s), h - int(80 * s)), int(45 * s), (30, 30, 200), -1)
     cv2.circle(img, (w - int(80 * s), h - int(80 * s)), int(45 * s), (0, 160, 240), -1)
     ink = (230, 230, 230) if kind in ("dark", "colour") else (60, 60, 60)
+    img = np.clip(img, 0, 255).astype(np.uint8)   # OpenCV 5 writes text on 8-bit only
     cv2.putText(img, "4970 1234 5678 9012", (int(70 * s), int(330 * s)),
                 cv2.FONT_HERSHEY_SIMPLEX, 1.6 * s, ink, max(1, int(4 * s)), cv2.LINE_AA)
-    return np.clip(img, 0, 255)
+    return img.astype(np.float32)
 
 
 def _card_mask() -> np.ndarray:

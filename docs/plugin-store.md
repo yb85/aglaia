@@ -140,7 +140,7 @@ license  = "MIT"               # SPDX id; must match LICENSE
 entry    = "deskew_hough.py"   # the only top-level .py
 
 [requires]
-aglaia = ">=0.1.0rc5,<0.2"     # host version range
+aglaia = ">=0.1.0rc5,<2"     # host version range
 python = ">=3.12"
 api    = 1                     # aglaia.plugin_api major version
 imports = ["numpy", "cv2"]     # third-party modules it will import (§6)
@@ -351,7 +351,8 @@ is a thing a reviewer should ask about.
    kind, and a capability row. Cached locally; refreshed on demand and on a
    configurable interval.
 2. **Verify.** Signature over `index.json`; per-file sha256 on download;
-   `requires.aglaia` and `requires.api` checked against the running host.
+   `requires.api` checked against the running host. `requires.aglaia` is shown to
+   reviewers and not enforced: the API version is the compatibility gate.
 3. **Consent.** A capability sheet — what it declares, what it imports, which
    version — above a disclaimer that names the person it actually came from:
 

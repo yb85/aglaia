@@ -277,12 +277,10 @@ class PipelineTab(QWidget):
 
     # ── public API ─────────────────────────────────────────────────
 
-    def set_steps(self, names: Iterable[str],
-                  descriptions: Optional[dict] = None) -> None:
-        """Seed the row order. Timing fills in per row when samples
-        arrive. ``descriptions`` maps ``name → (essential, full)`` for the
-        per-row parameter blurb (essential shown, full on click)."""
-        self.timing_view.set_steps(names, descriptions)
+    def set_steps(self, names: Iterable[str], steps: Iterable[dict]) -> None:
+        """One card per step of the project's pipeline: instance names and
+        entries of the pipeline file. Timing fills in when samples arrive."""
+        self.timing_view.set_steps(names, steps)
 
     def record_timing(self, name: str, elapsed_ms: float,
                       success: bool = True) -> None:

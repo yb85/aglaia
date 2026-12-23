@@ -441,6 +441,18 @@ class SettingsTab(QWidget):
             name=APP_NAME, ver=app_version()))
         ver.setStyleSheet(f"color: {COLOR_FONT_SECTION_LABEL};")
         form.addRow(ver)
+        self.update_check_box = QCheckBox(
+            self.tr("Look for a new version once a day"))
+        self.update_check_box.setChecked(
+            bool(self._values.get(cfg.KEY_UPDATE_CHECK, True)))
+        form.addRow(self.update_check_box)
+        sent = QLabel(self.tr(
+            "This sends the version of Aglaïa, the system and its version, and "
+            "the processor type to aglaia.bibli.cc, which also records the "
+            "country. Nothing is installed."))
+        sent.setObjectName("HelpText")
+        sent.setWordWrap(True)
+        form.addRow(sent)
         about_btn = QPushButton(self.tr("About Aglaïa…"))
         about_btn.clicked.connect(self._open_about)
         form.addRow(about_btn)
@@ -584,4 +596,8 @@ class SettingsTab(QWidget):
             cfg.set(conn, cfg.KEY_CWD_PROJECT, self.cwd_project_row.value())
             cfg.set(conn, cfg.KEY_CWD_EXPORT, self.cwd_export_row.value())
             cfg.set(conn, cfg.KEY_MODELS_DIR, self.models_dir_row.value())
+            cfg.set(conn, cfg.KEY_UPDATE_CHECK,
+                    bool(self.update_check_box.isChecked()))
+        from aglaia.gui.UpdateNotice import notifier
+        notifier().changed.emit()
         self.applied.emit()

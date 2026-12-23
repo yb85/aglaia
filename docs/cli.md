@@ -221,7 +221,9 @@ List available pipelines, OCR engines, export formats (`pdf`, `md`,
 the settings each still needs).
 
 `list pipelines` reads `<APP_DATA>/pipelines/` — the same directory `-p NAME`
-searches first — so every name it prints can be passed to `-p`.
+searches first — so every name it prints can be passed to `-p`. It marks a
+shipped pipeline that you changed when the app has, or may have, a newer version
+([pipeline.md](pipeline.md#the-users-copies-and-upgrades)).
 
 ```bash
 aglaia list pipelines

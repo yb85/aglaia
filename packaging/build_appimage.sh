@@ -19,6 +19,7 @@ APPDIR="$DIST/Aglaia.AppDir"
 VERSION="${AGLAIA_VERSION:-0.0.0-dev}"
 ARCH="${ARCH:-x86_64}"
 SUFFIX="${SUFFIX:-}"
+APP_ID=cc.bibli.aglaia
 
 if [ ! -d "$DIST/Aglaia" ]; then
   echo "error: $DIST/Aglaia not found — run pyinstaller Aglaia.spec first" >&2
@@ -37,11 +38,16 @@ install -Dm644 "$REPO/packaging/aglaia.png" \
 ln -sf usr/share/icons/hicolor/256x256/apps/aglaia.png "$APPDIR/.DirIcon"
 
 # .desktop (root + standard location) and the .agl MIME type.
-cp "$REPO/packaging/aglaia.desktop" "$APPDIR/aglaia.desktop"
-install -Dm644 "$REPO/packaging/aglaia.desktop" \
-  "$APPDIR/usr/share/applications/aglaia.desktop"
+cp "$REPO/packaging/$APP_ID.desktop" "$APPDIR/$APP_ID.desktop"
+install -Dm644 "$REPO/packaging/$APP_ID.desktop" \
+  "$APPDIR/usr/share/applications/$APP_ID.desktop"
 install -Dm644 "$REPO/packaging/aglaia-mime.xml" \
   "$APPDIR/usr/share/mime/packages/aglaia.xml"
+
+# AppStream metadata. appimagetool looks for <name of the .desktop>.appdata.xml,
+# and validates it with `appstreamcli` if that is installed.
+install -Dm644 "$REPO/packaging/$APP_ID.appdata.xml" \
+  "$APPDIR/usr/share/metainfo/$APP_ID.appdata.xml"
 
 # AppRun → exec the bundled PyInstaller binary, forwarding args (.agl path).
 cat > "$APPDIR/AppRun" <<'EOF'
@@ -57,5 +63,6 @@ OUT="$DIST/Aglaia-${ARCH}${SUFFIX}.AppImage"
 rm -f "$OUT"
 # APPIMAGE_EXTRACT_AND_RUN avoids needing a FUSE mount for appimagetool
 # itself (it's an AppImage) on CI runners without /dev/fuse.
-ARCH="$ARCH" APPIMAGE_EXTRACT_AND_RUN=1 appimagetool "$APPDIR" "$OUT"
+# AS_VALIDATE_NONET: an unreachable screenshot must not stop a release.
+AS_VALIDATE_NONET=1 ARCH="$ARCH" APPIMAGE_EXTRACT_AND_RUN=1 appimagetool "$APPDIR" "$OUT"
 echo "wrote $OUT (version $VERSION)"

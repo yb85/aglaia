@@ -10,6 +10,15 @@ uv sync                                  # install all deps into .venv
 uv run python -c "import cv2, doxapy, PySide6, pikepdf"   # sanity check
 ```
 
+`[tool.uv] override-dependencies` keeps `opencv-python` out: `page-dewarp` and
+`mlx-vlm` require it, but it writes into the same `cv2/` folder as our
+`opencv-python-headless` (#361). An environment synced before that change loses
+`cv2/` when uv removes the package. Repair it once, with your usual extras:
+
+```bash
+uv sync --extra … --reinstall-package opencv-python-headless
+```
+
 ## Runtime requirements
 
 - **macOS** at runtime only for the `apple_vision` page-detector backend and the Apple OCR engines. Voice control is Vosk, offline and cross-platform. Off macOS, `PageDetector` resolves to DBnet or EAST, so the default pipeline runs — install a layout model first (`aglaia setup`).
@@ -93,7 +102,7 @@ See `docs/processors.md` — "Writing a new processor". One step:
 
 `tests/test_processing_chain.py` is the integration smoke test: it builds a 1-element Integrated chain with `SkewFinder`, feeds a synthetic skewed line, and waits for the corresponding `image_event`.
 
-**CI runs only for a release** (#314). `ci.yml` (macOS + Windows suite) does not run on push or pull request, to save Actions minutes: `publish.yml` calls it on a version tag (`v*.*.*`) and waits for it, so a red suite does not reach PyPI. In `release.yml` each platform's build runs the suite itself before it packages anything. The local checks — `uv run pytest`, `uvx ruff check`, `mypy` — are the gate before a push. To test a branch on the runners, start CI by hand: `gh workflow run ci.yml --ref <branch>`.
+**CI runs only for a release** (#314). `ci.yml` (Linux + Windows suite) does not run on push or pull request, to save Actions minutes: `publish.yml` calls it on a version tag (`v*.*.*`) and waits for it, so a red suite does not reach PyPI. In `release.yml` each platform's build runs the suite itself before it packages anything. The local checks — `uv run pytest`, `uvx ruff check`, `mypy` — are the gate before a push. To test a branch on the runners, start CI by hand: `gh workflow run ci.yml --ref <branch>`. Add `-f macos=true` for a macOS run too: it is not part of the gate, because a macOS runner may never start.
 
 ## A/B a pipeline change (measure the output, not the objective)
 

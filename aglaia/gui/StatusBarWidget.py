@@ -857,6 +857,12 @@ class StatusBarWidget(QWidget):
         self._row.addWidget(self.stop_btn)
         self._row.addWidget(self.stop_ocr_btn)
         self._row.addWidget(self.log, 2)
+        from aglaia.gui.UpdateNotice import UpdateNotice
+        self.update_notice = UpdateNotice(self, font_px=11)
+        # Never the keyboard focus: a capture key must not click it.
+        for b in (self.update_notice.link, self.update_notice.hide_btn):
+            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._row.addWidget(self.update_notice)
         self.tip_btn = None
 
     def set_pipeline_running(self, running: bool) -> None:
@@ -873,9 +879,10 @@ class StatusBarWidget(QWidget):
         capture status message. Voice control lives in the capture sidebar
         (its own toggle + transcript), not the bottom bar.
         """
+        at = self._row.indexOf(self.log)
         self._row.removeWidget(self.log)
         self.log.hide()
-        self._row.addWidget(status_widget, 2)
+        self._row.insertWidget(at, status_widget, 2)
 
 
 class ToastLabel(QLabel):
