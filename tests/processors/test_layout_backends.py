@@ -326,6 +326,26 @@ def test_text_window_opens_where_the_960_pass_may_have_missed_text():
     assert (y0, y1) == (0, H)
 
 
+def test_dbnet_reduces_the_scale_for_ordinary_print_only():
+    b, seen = _bare_dbnet(0), []
+    big = [(x0, y0, x1, y0 + 12) for x0, y0, x1, _ in _SPREAD]
+    img = _fake_passes(b, big, big, seen)
+    b.detect(img)
+    (x0, _, x1, _), side, min_area = seen[0]
+    assert side == round(0.8 * (x1 - x0))
+    assert min_area == pytest.approx(16 * 0.64)         # same size on paper
+    seen.clear()                                        # small print: full
+    img = _fake_passes(b, _SPREAD, _SPREAD, seen)
+    b.detect(img)
+    (x0, _, x1, _), side, min_area = seen[0]
+    assert (side, min_area) == (x1 - x0, 16.0)
+    b.target_size = 1920                                # explicit size wins
+    seen.clear()
+    img = _fake_passes(b, big, big, seen)
+    b.detect(img)
+    assert seen[0][1] == seen[0][0][2] - seen[0][0][0]
+
+
 def test_dbnet_960_pass_has_its_own_net():
     """cv2.dnn reallocates a net on each change of input shape: the 960 pass
     runs on a second net."""

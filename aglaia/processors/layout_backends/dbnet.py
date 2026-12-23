@@ -139,6 +139,14 @@ def _try_enable_gpu(net) -> bool:
 AUTO_MIN_SIDE = 960
 AUTO_MAX_SIDE = 1920
 
+# The high-resolution pass runs at this fraction of the `input_side` size in
+# auto, unless the print is small: a text line's kernel must stay at least
+# MIN_KERNEL_PX thick in the reduced input. That is where the folios of a
+# small-format book start to go; ordinary print loses none (see
+# docs/processors.md).
+REDUCED_SCALE = 0.8
+MIN_KERNEL_PX = 8.4
+
 # Margin kept around the 960 pass's text by `text_window`, as a fraction of
 # the long side: 80 px at 100 dpi, 20 mm. The furthest folio that only the
 # high-resolution pass sees was 45 px out, on 350 real captures.
@@ -287,11 +295,16 @@ class DbnetBackend(LayoutBackend):
         else:
             lo = self._detect_at(img_rgb, AUTO_MIN_SIDE, net=self._second_net())
             scale = side / max(H, W)
+            min_area = self.min_area_px
+            if self.target_size <= 0 and lo and REDUCED_SCALE * scale * float(
+                    np.median([k[1] for _, k in lo])) >= MIN_KERNEL_PX:
+                scale *= REDUCED_SCALE
+                min_area *= REDUCED_SCALE ** 2
             win = text_window([b for b, _ in lo], W, H)
-            found = self._detect_window(img_rgb, win, scale)
+            found = self._detect_window(img_rgb, win, scale, min_area)
             wider = reopen_window([b for b, _ in found], win, W, H)
             if wider != win:
-                found = self._detect_window(img_rgb, wider, scale)
+                found = self._detect_window(img_rgb, wider, scale, min_area)
 
             def touches(a, b):
                 return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
@@ -301,19 +314,24 @@ class DbnetBackend(LayoutBackend):
         self.kernel_sizes = [k for _, k in found]
         return [b for b, _ in found]
 
-    def _detect_window(self, img_rgb: np.ndarray, win, scale: float):
+    def _detect_window(self, img_rgb: np.ndarray, win, scale: float,
+                       min_area: float):
         """`_detect_at` on the part `win` of the image, in image pixels."""
         H, W = img_rgb.shape[:2]
         x0, x1 = _grow32(win[0], win[2], W, scale)
         y0, y1 = _grow32(win[1], win[3], H, scale)
         side = int(round(scale * max(y1 - y0, x1 - x0)))
         return [((b[0] + x0, b[1] + y0, b[2] + x0, b[3] + y0), k)
-                for b, k in self._detect_at(img_rgb[y0:y1, x0:x1], side)]
+                for b, k in self._detect_at(img_rgb[y0:y1, x0:x1], side,
+                                          min_area=min_area)]
 
-    def _detect_at(self, img_rgb: np.ndarray, side: int, net=None):
+    def _detect_at(self, img_rgb: np.ndarray, side: int, net=None,
+                   min_area=None):
         """[(bbox, (length, thickness))] at one input size: the axis-aligned
         box, and the sides of the kernel's rotated rect (`kernel_sizes`), in
-        `img_rgb` pixels. `net` defaults to the main one."""
+        `img_rgb` pixels. `net` defaults to the main one, `min_area` (network
+        px²) to `min_area_px`."""
+        min_area = self.min_area_px if min_area is None else min_area
         net = self.net if net is None else net
         H, W = img_rgb.shape[:2]
         scale = side / max(H, W)
@@ -338,7 +356,7 @@ class DbnetBackend(LayoutBackend):
             if len(c) < 3:
                 continue
             area = cv2.contourArea(c)
-            if area < self.min_area_px:
+            if area < min_area:
                 continue
             # Score: mean network probability inside the contour mask, drawn
             # in the contour's own bounding rect (a full-frame mask per
