@@ -143,6 +143,8 @@ def user_agent() -> str:
     name = {"Darwin": "macOS"}.get(system, system or "unknown")
     release = (platform.mac_ver()[0] if system == "Darwin" else "") \
         or platform.release()
+    if system == "Linux":   # "7.3.6-17-custom" names the distribution, or more
+        release = ".".join(re.findall(r"\d+", release)[:2])
     return (f"Aglaia/{get_version()} ({name} {release}; "
             f"{platform.machine() or 'unknown'})")
 

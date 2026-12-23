@@ -257,3 +257,11 @@ def test_only_the_gui_can_check():
     assert users == {"app.py", "gui/BugReportDialog.py", "gui/SettingsTab.py",
                      "gui/StartupWindow.py", "gui/StatusBarWidget.py",
                      "gui/UpdateNotice.py"}
+
+
+def test_linux_sends_only_the_kernel_series(monkeypatch):
+    """The full release names the distribution, or a self-built kernel."""
+    monkeypatch.setattr(uc.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(uc.platform, "release", lambda: "7.3.6-17-custom")
+    monkeypatch.setattr(uc.platform, "machine", lambda: "x86_64")
+    assert uc.user_agent().endswith("(Linux 7.3; x86_64)")
