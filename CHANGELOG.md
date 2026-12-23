@@ -20,7 +20,8 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **JBIG2 in the Windows and Linux apps.** They compile the in-tree encoder like
   the macOS one, so black-and-white PDFs are smaller than with CCITT G4. The
-  release check stops if the encoder is missing (#360).
+  release check stops if the encoder is missing (#360). `Cargo.lock` is now in the
+  repository, so that each build uses the same Rust libraries.
 
 ### Changed
 
