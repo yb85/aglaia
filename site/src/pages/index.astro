@@ -316,22 +316,22 @@ const powers = [
         </div>
         <div class="speed__chart reveal">
           <ul class="bars">
-            <li class="bar">
-              <div class="bar__head">
-                <span class="bar__name">Apple MacBook M4 base (4&nbsp;P-cores)</span>
-                <span class="bar__val" data-to="0.6">0.6 s/page</span>
-              </div>
-              <div class="bar__track"><span class="bar__fill" style="--w:50%"></span></div>
-            </li>
             <li class="bar bar--hot">
               <div class="bar__head">
-                <span class="bar__name">AMD Ryzen&nbsp;9 7900X</span>
-                <span class="bar__val" data-to="0.3">0.3 s/page</span>
+                <span class="bar__name">Apple MacBook M4 base (4&nbsp;P-cores)</span>
+                <span class="bar__val" data-to="350">350 pages/min</span>
               </div>
               <div class="bar__track"><span class="bar__fill" style="--w:100%"></span></div>
             </li>
+            <li class="bar">
+              <div class="bar__head">
+                <span class="bar__name">AMD Ryzen&nbsp;9 7900X</span>
+                <span class="bar__val" data-to="300">300 pages/min</span>
+              </div>
+              <div class="bar__track"><span class="bar__fill" style="--w:86%"></span></div>
+            </li>
           </ul>
-          <p class="speed__foot">headless mode · full chain, dewarp included · longer bar = more pages per minute</p>
+          <p class="speed__foot">headless mode · default workers · full chain, dewarp included, before OCR · measured on two-page photos</p>
         </div>
       </section>
 
@@ -484,7 +484,7 @@ aglaia run ~/scans/*.jpg            # headless batch</code></pre>
               <tr>
                 <th>Speed</th>
                 <td>40&nbsp;pages/min</td>
-                <td class="cmp__hot">100–200&nbsp;pages/min <small>(on a laptop CPU)</small></td>
+                <td class="cmp__hot">350&nbsp;pages/min <small>(processing, on a laptop CPU)</small></td>
               </tr>
               <tr>
                 <th>Extendable?</th>
@@ -554,7 +554,7 @@ aglaia run ~/scans/*.jpg            # headless batch</code></pre>
         const t0 = performance.now(), dur = 1100;
         const tick = (now: number) => {
           const k = Math.min((now - t0) / dur, 1);
-          const v = (to * (1 - Math.pow(1 - k, 3))).toFixed(1);
+          const v = (to * (1 - Math.pow(1 - k, 3))).toFixed(0);
           el.textContent = suffix ? `${v} ${suffix}` : v;
           if (k < 1) requestAnimationFrame(tick);
         };
