@@ -21,6 +21,8 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and the processor type; the website also records the country. It can be turned
   off in Settings → About, and a source checkout never checks. "Report a bug"
   uses the same check (#370).
+- The PyPI package waits for the test suite on Linux and Windows, not on a macOS
+  runner that may never start.
 
 ### Removed
 
