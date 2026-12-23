@@ -123,6 +123,8 @@ class _PreviewWorker(QThread):
         self._dpi = float(src_dpi)
         self._doc = copy.deepcopy(doc)
         self._cancel = False
+        #: Why a leaf has no replay frame; "" when none failed.
+        self.replay_error = ""
 
     def cancel(self) -> None:
         self._cancel = True
@@ -218,11 +220,15 @@ class _PreviewWorker(QThread):
         if self._cancel:
             return
         if lineage is None:
-            lineage = []
+            lineage = [self._trail_node(0, 0, "source", None, buf)]
         if idx >= len(processors):
             return
         proc = processors[idx]
         el = elements[idx]
+        # A step that stamps nothing must not pass on the previous one's
+        # stamp: the replay would apply that transform twice.
+        for k in ("replay_kind", "replay_params"):
+            (buf.meta or {}).pop(k, None)
         try:
             result = proc.run(buf)  # run(): carries coordinate meta (#139)
         except Exception as e:
@@ -274,85 +280,49 @@ class _PreviewWorker(QThread):
             # state, not its own stamp. Replay would then anchor on the
             # wrong node and replay arbitrary later transforms onto
             # what's already a post-MarginSetter result.
-            meta_snapshot = dict(out.meta) if out.meta else {}
-            buffer_snapshot = out.buffer.copy()
-            sub_lineage = lineage + [{
-                "step_idx": idx + 1,
-                "meta": meta_snapshot,
-                "buffer": buffer_snapshot,
-            }]
+            sub_lineage = lineage + [self._trail_node(
+                len(lineage), idx + 1, el.instance_name, el.processor_name,
+                out)]
             if is_last:
                 if self._doc.get("replay", True):
                     self._add_replay_frame(sub_lineage, len(processors),
-                                           out.branch_path, frames)
+                                           out.branch_path,
+                                           float(out.dpi or 300.0), frames)
             else:
                 self._walk(out, processors, elements, idx + 1, frames,
                            sub_lineage)
 
+    @staticmethod
+    def _trail_node(i: int, step_idx: int, step_name: str,
+                    processor_name: Optional[str], buf: ImageBuffer) -> dict:
+        """What `replay_trail` needs of one step; `image_id` is the node's
+        position in the lineage."""
+        return {"id": i, "image_id": i, "step_idx": step_idx,
+                "step_name": step_name, "processor_name": processor_name,
+                "meta": copy.deepcopy(buf.meta or {}),
+                "buffer": buf.buffer.copy()}
+
     def _add_replay_frame(self, lineage: list, n_steps: int,
-                          branch_path: str,
+                          branch_path: str, dpi: float,
                           frames: dict[str, np.ndarray]) -> None:
-        """Apply the same replay pass the runtime adds to every leaf:
-        fuse the geometric transforms back onto the latest non-replay
-        buffer (typically PageDetector output), then binarize once at
-        the end. Stamps the result as `NN+1_replay [· branch] ★`."""
+        """Add the leaf's final output, from the replay engine the runtime
+        uses (`replay_trail`), as `NN+1_replay [· branch] ★`. A failure costs
+        this frame only, and is reported beside the others."""
+        from aglaia.workers.Replay import NothingToReplay, replay_trail
         try:
-            from aglaia.workers.Replay import (
-                _apply_binarize, _apply_dewarp, _apply_margin,
-                _apply_perspective, _apply_rotate, _ordered_replay_steps,
-            )
-        except Exception:
+            image, _summary = replay_trail(
+                [{k: v for k, v in n.items() if k != "buffer"}
+                 for n in lineage],
+                lambda image_id: lineage[image_id]["buffer"].copy(), dpi=dpi)
+        except NothingToReplay:
             return
-        nodes: list[dict] = []
-        for entry in lineage:
-            nodes.append({
-                "step_idx": int(entry["step_idx"]),
-                "meta": entry["meta"],
-                "_buffer": entry["buffer"],
-            })
-        latest_non_replay_idx = -1
-        for i, n in enumerate(nodes):
-            if n["meta"].get("replay_kind") is None:
-                latest_non_replay_idx = i
-        if latest_non_replay_idx < 0:
-            return  # no anchor — every step participated in replay
-        candidate = nodes[latest_non_replay_idx + 1:]
-        steps = _ordered_replay_steps(candidate)
-        if not steps:
+        except Exception as e:  # noqa: BLE001 — shown in the panel
+            self.replay_error = f"{type(e).__name__}: {e}"
             return
-        source = nodes[latest_non_replay_idx]
-        src_buf = source["_buffer"].copy()
-        if src_buf.ndim == 2:
-            mask_shape = src_buf.shape
-        else:
-            mask_shape = src_buf.shape[:2]
-        roi = source["meta"].get("roi")
-        if roi:
-            mask = np.zeros(mask_shape, dtype=np.uint8)
-            pts = np.array(roi, dtype=np.int32).reshape(-1, 1, 2)
-            cv2.fillPoly(mask, [pts], 255)
-        else:
-            mask = np.full(mask_shape, 255, dtype=np.uint8)
-        for n in steps:
-            kind = n["meta"]["replay_kind"]
-            params = n["meta"]["replay_params"]
-            if kind == "rotate":
-                src_buf, mask = _apply_rotate(src_buf, mask, params)
-            elif kind == "perspective":
-                src_buf, mask = _apply_perspective(src_buf, mask, params)
-            elif kind == "dewarp":
-                src_buf, mask = _apply_dewarp(src_buf, mask, params)
-            elif kind == "margin":
-                src_buf, mask = _apply_margin(src_buf, mask, params)
-            elif kind == "binarize":
-                src_buf, mask = _apply_binarize(
-                    src_buf, mask, params, dpi=self._dpi,
-                )
         key = f"{n_steps + 1:02d}_replay"
         if branch_path:
             key += f" · {branch_path}"
-        key += " ★"
-        frames[key] = src_buf
+        frames[key + " ★"] = image
 
 
 # ── the panel itself ─────────────────────────────────────────────────
@@ -633,7 +603,6 @@ class PipelinePreviewPanel(QWidget):
         peers = self._peer_branches(current_key)
         if not peers:
             return
-        from aglaia.gui.widgets import make_icon_button
         # We need a text-only round button — reuse `make_icon_button`'s
         # styling pass for the round shape, then drop the icon and set
         # text. `text` flag bypasses the icon setter entirely.
@@ -750,6 +719,10 @@ class PipelinePreviewPanel(QWidget):
                 self._status.setText(self.tr(
                     "OK — {n_stages} stage(s), {n_leaves} final leaves."
                 ).format(n_stages=len(keys), n_leaves=n_leaves))
+            failed = getattr(self._worker, "replay_error", "")
+            if failed:
+                self._status.setText(self.tr(
+                    "Final output not shown: {err}").format(err=failed))
         if self._pending:
             # A new edit came in mid-run; chain another pass.
             QTimer.singleShot(0, self._spawn_worker)

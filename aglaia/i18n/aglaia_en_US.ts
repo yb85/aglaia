@@ -3528,6 +3528,10 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
         <source>OK — {n_stages} stage(s), {n_leaves} final leaves.</source>
         <translation></translation>
     </message>
+    <message>
+        <source>Final output not shown: {err}</source>
+        <translation></translation>
+    </message>
 </context>
 <context>
     <name>PipelineProgressBar</name>

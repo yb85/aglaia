@@ -3536,6 +3536,10 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
         <source>OK — {n_stages} stage(s), {n_leaves} final leaves.</source>
         <translation>正常 — {n_stages} 个阶段，{n_leaves} 个最终叶子。</translation>
     </message>
+    <message>
+        <source>Final output not shown: {err}</source>
+        <translation>未显示最终输出：{err}</translation>
+    </message>
 </context>
 <context>
     <name>PipelineProgressBar</name>

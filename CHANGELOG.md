@@ -66,6 +66,9 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Pipeline editor: the preview shows the final output again** (#326). The
+  `replay` frame was missing for every pipeline. It now comes from the engine
+  of a real run, and a failure is written in the status line.
 - **Debug view: the Arch and Tilt sliders start from the page's real curl.** On
   pages of the joint fit they could show values like −136 and throw the page at
   the first touch.
