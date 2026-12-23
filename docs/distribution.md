@@ -40,8 +40,9 @@ It stops at the first failure. In order:
 1. checks: Apple Silicon, clean checkout, on the tag, same tag at GitHub, a
    signing identity, no macOS file on the release page yet;
 2. `uv sync` for macOS 15 as the oldest system, in its own environment
-   (`build/release-venv`; your `.venv` is not touched). MLX ships one wheel per
-   macOS version, and this Mac's own would not load on an older one;
+   (`build/release-venv`; your `.venv` and your Aglaïa data are not touched).
+   MLX ships one wheel per macOS version, and this Mac's own would not load on
+   an older one;
 3. the test suite, then the app (PyInstaller, not signed yet);
 4. `--check-bundle` (below), and the oldest macOS each binary accepts;
 5. `sign_and_notarize.sh` (signature with the hardened runtime, notarization,
@@ -53,7 +54,7 @@ It stops at the first failure. In order:
 If you do not confirm, the files stay in `dist/`: `scripts/release_macos.sh
 --upload v1.2.3` sends them later without a new build. `--dry-run` prints the
 commands. `--replace` replaces a DMG already published; Homebrew then refuses it
-until step 5 is done again with the new checksum.
+until part 5 below is done again with the new checksum.
 
 **4. Make it the public release.** The upload ends with the list of the files on
 the page. To see it again, on any computer:
@@ -120,8 +121,8 @@ On your own Mac, the certificate is in the login keychain, the notarization
 password in a `notarytool` profile (`xcrun notarytool store-credentials
 aglaia-notary`), and a gitignored `.env` at the root of the checkout sets
 `AGLAIA_SIGN_IDENTITY` (and `AGLAIA_NOTARY_PROFILE` if the profile has another
-name). At GitHub, the cert/private key never leave GitHub's encrypted secret store; the workflow drops them into
-an ephemeral keychain that dies with the runner.
+name). At GitHub, the cert/private key never leave the encrypted secret store;
+the workflow drops them into an ephemeral keychain that dies with the runner.
 
 ## Missing libraries: `--check-bundle`
 

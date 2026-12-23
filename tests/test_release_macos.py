@@ -23,7 +23,9 @@ OTHERS = ["Aglaia-windows-x64-setup.exe", "Aglaia-windows-x64.zip",
 STUBS = {
     "uname": "echo Darwin arm64",
     "uv": """case "$*" in
-  *pytest*) exit "${TESTS_EXIT:-0}" ;;
+  *pytest*)
+    case "$AGLAIA_APP_DATA_DIR" in */build/*) ;; *) exit 8 ;; esac
+    exit "${TESTS_EXIT:-0}" ;;
   *pyinstaller*)
     [ -z "$AGLAIA_SIGN_IDENTITY" ] || exit 9
     mkdir -p dist/Aglaia.app/Contents/MacOS

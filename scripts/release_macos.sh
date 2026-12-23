@@ -174,9 +174,12 @@ export UV_PYTHON_PREFERENCE=only-managed  # Homebrew's Python needs this Mac's m
 export UV_NO_SYNC=1                       # `uv run` must not swap those wheels back
 # Its own environment: the developer's .venv keeps its wheels and its extras.
 export UV_PROJECT_ENVIRONMENT="$ROOT/build/release-venv"
+# The tests and the app get an empty data folder, never the one of this Mac's user.
+export AGLAIA_APP_DATA_DIR="$ROOT/build/release-appdata"
 
 step "Dependencies, for macOS $MACOSX_DEPLOYMENT_TARGET"
-run rm -rf "$UV_PROJECT_ENVIRONMENT" "$APP" "$DMG" "$DMG_STABLE" "$SUMS"
+run rm -rf "$UV_PROJECT_ENVIRONMENT" "$AGLAIA_APP_DATA_DIR" "$APP" "$DMG" "$DMG_STABLE" "$SUMS"
+run mkdir -p "$AGLAIA_APP_DATA_DIR"
 run uv sync --python-platform aarch64-apple-darwin \
     --extra gui --extra server --extra voice --extra macos --extra dev --extra package \
     --extra jbig2 --extra cloud --extra keyring-bitwarden --extra keyring-1password
