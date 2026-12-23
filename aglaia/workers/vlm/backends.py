@@ -62,6 +62,23 @@ def _module_installed(name: str) -> bool:
         return False
 
 
+#: First argument that turns the packaged app into the MLX server. A frozen
+#: ``sys.executable`` is Aglaïa itself, not Python: it has no ``-m``.
+FROZEN_MLX_FLAG = "--mlx-vlm-server"
+
+
+def run_frozen_server(argv: list[str]) -> bool:
+    """In the packaged app, serve a model if ``argv`` asks for it. Returns
+    False at once for a normal launch."""
+    if len(argv) < 2 or argv[1] != FROZEN_MLX_FLAG:
+        return False
+    sys.argv = ["mlx_vlm.server", *argv[2:]]
+    from mlx_vlm.server import main
+
+    main()
+    return True
+
+
 class MlxBackend:
     """Apple-Silicon MLX server (``mlx_vlm.server``)."""
 
@@ -82,8 +99,8 @@ class MlxBackend:
         # PaddleOCR-VL); without it the server exits before serving a request.
         return [
             sys.executable,
-            "-m",
-            "mlx_vlm.server",
+            *([FROZEN_MLX_FLAG] if getattr(sys, "frozen", False)
+              else ["-m", "mlx_vlm.server"]),
             "--host",
             "127.0.0.1",
             "--port",

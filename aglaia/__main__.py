@@ -53,6 +53,14 @@ _ensure_std_streams()
 def run() -> int:
     multiprocessing.freeze_support()
     multiprocessing.set_start_method("spawn", force=True)
+    if getattr(sys, "frozen", False):
+        # The packaged app starts itself again to serve a local OCR model.
+        from aglaia.workers.vlm.backends import run_frozen_server
+        if run_frozen_server(sys.argv):
+            return 0
+    if sys.argv[1:] == ["--check-bundle"]:
+        from aglaia.bundle_check import main as check_bundle
+        return check_bundle()
     # Imported lazily (after the spawn wiring) so a spawned worker re-running
     # this module doesn't pull the CLI/app graph before doing its task.
     from aglaia.cli import run as cli_run

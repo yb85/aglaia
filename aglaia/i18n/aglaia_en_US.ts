@@ -1385,43 +1385,43 @@ Once it sits still, click &lt;b&gt;Register&lt;/b&gt;. The tracker will use it a
 <context>
     <name>ImportTab</name>
     <message>
-        <location filename="../gui/sidebar/tabs/ImportTab.py" line="391"/>
-        <location filename="../gui/sidebar/tabs/ImportTab.py" line="461"/>
+        <location filename="../gui/sidebar/tabs/ImportTab.py" line="381"/>
+        <location filename="../gui/sidebar/tabs/ImportTab.py" line="451"/>
         <source>Import</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ImportTab.py" line="395"/>
+        <location filename="../gui/sidebar/tabs/ImportTab.py" line="385"/>
         <source>Receive from phone…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ImportTab.py" line="397"/>
+        <location filename="../gui/sidebar/tabs/ImportTab.py" line="387"/>
         <source>Receive a capture from aglaia-bridge on your phone (scan the QR shown on screen).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ImportTab.py" line="421"/>
+        <location filename="../gui/sidebar/tabs/ImportTab.py" line="411"/>
         <source>Nothing queued yet — drop files above or use the button to pick some.</source>
         <translation>Nothing queued yet — drop files above or use files dialog</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ImportTab.py" line="443"/>
+        <location filename="../gui/sidebar/tabs/ImportTab.py" line="433"/>
         <source>DPI tag for raw image imports. PDFs render at the page&apos;s embedded resolution; this only affects loose images.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ImportTab.py" line="449"/>
+        <location filename="../gui/sidebar/tabs/ImportTab.py" line="439"/>
         <source>Clear</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ImportTab.py" line="510"/>
+        <location filename="../gui/sidebar/tabs/ImportTab.py" line="500"/>
         <source>Images &amp; PDFs (*.png *.jpg *.jpeg *.tif *.tiff *.bmp *.webp *.pbm *.pgm *.ppm *.pdf);;All files (*)</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ImportTab.py" line="514"/>
+        <location filename="../gui/sidebar/tabs/ImportTab.py" line="504"/>
         <source>Pick images or PDFs</source>
         <translation></translation>
     </message>
@@ -2621,53 +2621,53 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 <context>
     <name>ModePickerPanel</name>
     <message>
-        <location filename="../gui/ModePicker.py" line="193"/>
+        <location filename="../gui/ModePicker.py" line="192"/>
         <source>What are you scanning?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="259"/>
-        <location filename="../gui/ModePicker.py" line="351"/>
+        <location filename="../gui/ModePicker.py" line="258"/>
+        <location filename="../gui/ModePicker.py" line="350"/>
         <source>Show details</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="263"/>
+        <location filename="../gui/ModePicker.py" line="262"/>
         <source>Customize…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="264"/>
+        <location filename="../gui/ModePicker.py" line="263"/>
         <source>Change the steps and their settings</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="321"/>
+        <location filename="../gui/ModePicker.py" line="320"/>
         <source>More…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="329"/>
+        <location filename="../gui/ModePicker.py" line="328"/>
         <source>Custom…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="351"/>
+        <location filename="../gui/ModePicker.py" line="350"/>
         <source>Hide details</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="410"/>
+        <location filename="../gui/ModePicker.py" line="409"/>
         <source>Your own processing steps.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="423"/>
+        <location filename="../gui/ModePicker.py" line="422"/>
         <source>Edit pipeline</source>
         <translation>Edit pipeline</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="446"/>
+        <location filename="../gui/ModePicker.py" line="445"/>
         <source>New pipeline</source>
         <translation>New pipeline</translation>
     </message>
@@ -2690,32 +2690,32 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/ModelDownloaderTab.py" line="1048"/>
+        <location filename="../gui/ModelDownloaderTab.py" line="1052"/>
         <source>Recommended</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/ModelDownloaderTab.py" line="1054"/>
+        <location filename="../gui/ModelDownloaderTab.py" line="1058"/>
         <source>Other</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/ModelDownloaderTab.py" line="1074"/>
+        <location filename="../gui/ModelDownloaderTab.py" line="1078"/>
         <source>Close</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/ModelDownloaderTab.py" line="1078"/>
+        <location filename="../gui/ModelDownloaderTab.py" line="1082"/>
         <source>Restart now</source>
         <translation>Restart now</translation>
     </message>
     <message>
-        <location filename="../gui/ModelDownloaderTab.py" line="1144"/>
+        <location filename="../gui/ModelDownloaderTab.py" line="1148"/>
         <source>Restart needed</source>
         <translation>Restart needed</translation>
     </message>
     <message>
-        <location filename="../gui/ModelDownloaderTab.py" line="1145"/>
+        <location filename="../gui/ModelDownloaderTab.py" line="1149"/>
         <source>New models were downloaded. Restart Aglaïa for them to be picked up by the engines.</source>
         <translation>New models were downloaded. Restart Aglaïa for them to be picked up by the engines.</translation>
     </message>
@@ -2729,7 +2729,7 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
     </message>
     <message>
         <location filename="../gui/sidebar/tabs/OcrTab.py" line="102"/>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1332"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1339"/>
         <source>Engine</source>
         <translation></translation>
     </message>
@@ -2755,13 +2755,13 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
     </message>
     <message>
         <location filename="../gui/sidebar/tabs/OcrTab.py" line="191"/>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1345"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1352"/>
         <source>OCR all branches with missing or stale text</source>
         <translation></translation>
     </message>
     <message>
         <location filename="../gui/sidebar/tabs/OcrTab.py" line="233"/>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1503"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1510"/>
         <source>Force OCR on all</source>
         <translation></translation>
     </message>
@@ -2782,310 +2782,315 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
     </message>
     <message>
         <location filename="../gui/sidebar/tabs/OcrTab.py" line="273"/>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1415"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1422"/>
         <source>Pipeline running — OCR will unlock when done.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="379"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="380"/>
         <source>{name} (missing)</source>
         <translation>{name} (missing)</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="563"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="405"/>
+        <source>Not available on this computer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="570"/>
         <source>Complement engine</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="564"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="571"/>
         <source>(non-Latin scripts)</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="600"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="607"/>
         <source>None</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="614"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="621"/>
         <source>Recognises regions Apple Vision can&apos;t (non-Latin scripts like Greek). Surya is most accurate.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="689"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="696"/>
         <source>Set API key…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="717"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="724"/>
         <source>Batch job (cheaper, async)</source>
         <translation>Batch job (cheaper, async)</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="722"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="729"/>
         <source>Mistral Batch API: ~50% cheaper, processed asynchronously. Submit now, pull results later with &apos;Check result&apos;.</source>
         <translation>Mistral Batch API: ~50% cheaper, processed asynchronously. Submit now, pull results later with &apos;Check result&apos;.</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="749"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="756"/>
         <source>Check result</source>
         <translation>Check result</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="751"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="758"/>
         <source>Cancel</source>
         <translation>Cancel</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="764"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="771"/>
         <source>Jobs</source>
         <translation>Jobs</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="767"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="774"/>
         <source>Mistral OCR jobs for all projects</source>
         <translation>Mistral OCR jobs for all projects</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="813"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="820"/>
         <source>Cancel batch job?</source>
         <translation>Cancel batch job?</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="814"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="821"/>
         <source>Cancel the pending Mistral batch job(s)? The pages they cover stay un-OCR&apos;d.</source>
         <translation>Cancel the pending Mistral batch job(s)? The pages they cover stay un-OCR&apos;d.</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="842"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="849"/>
         <source>Batch job pending ({n}) — submitted {ago}</source>
         <translation>Batch job pending ({n}) — submitted {ago}</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="848"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="855"/>
         <source>A Mistral batch job is pending — use &apos;Check result&apos; to pull it, or &apos;Cancel&apos;, before running OCR again.</source>
         <translation>A Mistral batch job is pending — use &apos;Check result&apos; to pull it, or &apos;Cancel&apos;, before running OCR again.</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="888"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="895"/>
         <source>API key set.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="892"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="899"/>
         <source>Select Cloud OCR to use a key from your keychain, or add one below.</source>
         <translation>Select Cloud OCR to use a key from your keychain, or add one below.</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="896"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="903"/>
         <source>No API key set — pages can&apos;t be sent yet.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="910"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="917"/>
         <source>Mistral API key</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="916"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="923"/>
         <source>Paste your Mistral API key. It is stored in your OS keychain. Leave empty to remove.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="921"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="928"/>
         <source>Paste your Mistral API key. No OS keychain is reachable here, so it will be stored as PLAIN TEXT. Leave empty to remove.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="955"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="962"/>
         <source>Key storage failed</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="973"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="980"/>
         <source>No OS keychain answered on this system — the key was saved as plain text in {env_path} instead.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="976"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="983"/>
         <source>API key saved</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="991"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="998"/>
         <source>Not set up</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="997"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1004"/>
         <source>Settings…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1350"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1357"/>
         <source>{name} isn&apos;t set up yet — use Settings… on the card.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1501"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1508"/>
         <source>this engine</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1504"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1511"/>
         <source>{n} page(s) already OCR&apos;d with {eng} will be erased and re-processed. Continue?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1026"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1033"/>
         <source>Install {name} model</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="471"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="478"/>
         <source>▴  Fewer engines</source>
         <extracomment>How many engine cards stay on screen before the rest fold away. Three is what fits without scrolling and covers the real choice: on macOS Apple Document, Cloud and a local VLM; elsewhere Cloud and the two local VLMs.</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="472"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="479"/>
         <source>▾  {n} more engine(s)…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="676"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="683"/>
         <source>Aglaïa could not load the component Cloud OCR needs. Reinstalling Aglaïa should fix it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="883"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="890"/>
         <source>Key set by your shell environment.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="884"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="891"/>
         <source>Key stored in your keychain.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="885"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="892"/>
         <source>Key stored as plain text. Less secure.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="935"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="942"/>
         <source>A key set in your shell environment, or stored as plain text, is used instead of this one.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="967"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="974"/>
         <source>Aglaïa could not load the component that talks to the keychain, so the key was saved as plain text in {env_path} instead. Reinstalling Aglaïa should fix it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1097"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1104"/>
         <source>speed</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1103"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1110"/>
         <source>accuracy</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1123"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1130"/>
         <source>Live OCR</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1126"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1133"/>
         <source>Auto-OCR every page ~10 s after it finishes processing. The 10 s grace window leaves time to delete a scan before OCR cost is spent on it.</source>
         <translation>Auto-OCR every page ~10 s after it finishes processing (leaves time for suppression on error)</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1181"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1188"/>
         <source>{dpi} DPI</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1196"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1203"/>
         <source>Pages get downsampled to this DPI before being sent to the engine. 72 = fastest, 150 = balanced default, 200 = sharper. Capped at the project&apos;s layout DPI — upsampling above the source DPI gains no information.</source>
         <translation>Pages get downsampled to this DPI before being sent to the engine. 72 = fastest, 150 = balanced default, 200 = sharper. 200 DPI is good enough for OCR models.</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1300"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1307"/>
         <source>batch</source>
         <translation>batch</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1300"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1307"/>
         <source>standard</source>
         <translation>standard</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1308"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1315"/>
         <source>⚠ Cloud OCR — pages are uploaded to Mistral (billed per page).</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1312"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1319"/>
         <source>⚠ ≈ ${cost:.2f} — {n} page(s) → Mistral cloud ({mode})</source>
         <translation>⚠ ≈ ${cost:.2f} — {n} page(s) → Mistral cloud ({mode})</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1318"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1325"/>
         <source>Estimate at Mistral&apos;s {mode} list price (~{ppd} pages/$, mistral-ocr-latest) — prices may change. No account-balance API; check remaining credit at {url}</source>
         <translation>Estimate at Mistral&apos;s {mode} list price (~{ppd} pages/$, mistral-ocr-latest) — prices may change. No account-balance API; check remaining credit at {url}</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1356"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1363"/>
         <source>{name} isn&apos;t installed yet — use the inline Install button on the card to fetch its weights.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1371"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1378"/>
         <source>Unavailable for cloud OCR — it would auto-spend per page. Run OCR manually.</source>
         <translation>Unavailable for cloud OCR — it would auto-spend per page. Run OCR manually.</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1417"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1424"/>
         <source>Pipeline running…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1421"/>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1432"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1428"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1439"/>
         <source>Ready.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1427"/>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1428"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1434"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1435"/>
         <source>OCR running…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1444"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1451"/>
         <source>All branches OCR&apos;d — nothing to do.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1449"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1456"/>
         <source>{n} missing</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1451"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1458"/>
         <source>{n} stale</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1453"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1460"/>
         <source>{summary} · ready.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1492"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1499"/>
         <source>OCR already complete — use “Force all” to re-run.</source>
         <translation></translation>
     </message>
@@ -5268,12 +5273,12 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
 <context>
     <name>_DropZone</name>
     <message>
-        <location filename="../gui/sidebar/tabs/ImportTab.py" line="196"/>
+        <location filename="../gui/sidebar/tabs/ImportTab.py" line="186"/>
         <source>Drop images or PDFs</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ImportTab.py" line="200"/>
+        <location filename="../gui/sidebar/tabs/ImportTab.py" line="190"/>
         <source>…or click to pick files</source>
         <translation></translation>
     </message>
@@ -5458,12 +5463,12 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
 <context>
     <name>_QueueRow</name>
     <message>
-        <location filename="../gui/sidebar/tabs/ImportTab.py" line="314"/>
+        <location filename="../gui/sidebar/tabs/ImportTab.py" line="304"/>
         <source>{n} pages</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ImportTab.py" line="326"/>
+        <location filename="../gui/sidebar/tabs/ImportTab.py" line="316"/>
         <source>Remove from queue</source>
         <translation></translation>
     </message>
@@ -5609,8 +5614,8 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StatusBarWidget.py" line="104"/>
         <location filename="../gui/sidebar/ActivityBar.py" line="193"/>
+        <location filename="../gui/StatusBarWidget.py" line="104"/>
         <source>Tip</source>
         <translation></translation>
     </message>

@@ -1042,6 +1042,10 @@ class ModelDownloaderDialog(QDialog):
         # app restart. Stale module-level `MODEL_SPECS` would otherwise hold the
         # catalogue snapshot from process startup.
         specs = _load_model_specs() or MODEL_SPECS
+        # Files this computer cannot use are not offered; one already on the
+        # disk stays listed, so that it can be deleted.
+        specs = [s for s in specs
+                 if s.runs_here() or is_model_installed(s.key)]
         rec = [s for s in specs if s.section == "recommended"]
         oth = [s for s in specs if s.section == "other"]
         if rec:

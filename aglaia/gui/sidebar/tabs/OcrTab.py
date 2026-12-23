@@ -375,7 +375,8 @@ class OcrTab(QWidget):
             # An engine with declared settings is not "missing" when unset —
             # its card says "Not set up" and offers Settings… instead.
             configurable = bool(getattr(eng, "CONFIG_FIELDS", ()))
-            title = (eng.display if eng.available or configurable
+            can_run = getattr(eng, "can_run_here", True)
+            title = (eng.display if eng.available or configurable or not can_run
                      else self.tr("{name} (missing)").format(name=eng.display))
             if len(title) > 26:
                 title = title[:25].rstrip() + "…"
@@ -399,6 +400,12 @@ class OcrTab(QWidget):
                 # Field declarations by the plugin settings dialog.
                 extras = self._build_engine_settings_widget(eng)
                 extras_always = not eng.available
+            elif not can_run:
+                # A download would not help: say so instead of offering one.
+                extras = QLabel(self.tr("Not available on this computer"))
+                extras.setStyleSheet(
+                    f"color: {COLOR_MEDAL_GOLD}; background: transparent;")
+                extras_always = True
             elif not eng.available:
                 extras = self._build_install_button(eng.display)
                 extras_always = True
