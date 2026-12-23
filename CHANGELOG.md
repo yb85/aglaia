@@ -10,6 +10,11 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **New settings**: the pipeline selected first for new projects, the keyboard
+  shortcuts (also still in the Capture tab), a button that restores the original
+  pipelines and keeps your versions, and one that shows the hidden warnings again.
+- **Supporter key**: the key in the thank-you message of a tip hides the tip buttons,
+  in the startup screen and in the sidebar. Who hid them in 1.0.1 keeps them hidden.
 - **A warning on the "Set resolution" card** when its lowest dpi is under 200 and
   the black and white step follows: small letters become coarse.
 - **A step card shows what the project changed** in its pipeline: a coloured edge and

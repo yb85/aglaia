@@ -1610,8 +1610,8 @@ Once it sits still, click &lt;b&gt;Register&lt;/b&gt;. The tracker will use it a
     </message>
     <message>
         <location filename="../gui/MainWindow.py" line="1631"/>
-        <location filename="../gui/MainWindow.py" line="5543"/>
-        <location filename="../gui/MainWindow.py" line="5544"/>
+        <location filename="../gui/MainWindow.py" line="5545"/>
+        <location filename="../gui/MainWindow.py" line="5546"/>
         <source>Settings</source>
         <translation></translation>
     </message>
@@ -2500,43 +2500,43 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5581"/>
+        <location filename="../gui/MainWindow.py" line="5583"/>
         <source>Settings applied.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5613"/>
-        <location filename="../gui/MainWindow.py" line="5656"/>
+        <location filename="../gui/MainWindow.py" line="5615"/>
+        <location filename="../gui/MainWindow.py" line="5658"/>
         <source>Worker processes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5614"/>
+        <location filename="../gui/MainWindow.py" line="5616"/>
         <source>The new worker count will apply on next startup.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5636"/>
+        <location filename="../gui/MainWindow.py" line="5638"/>
         <source>Theme</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5637"/>
+        <location filename="../gui/MainWindow.py" line="5639"/>
         <source>Will apply on next startup.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5658"/>
+        <location filename="../gui/MainWindow.py" line="5660"/>
         <source>Don&apos;t warn again</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5673"/>
+        <location filename="../gui/MainWindow.py" line="5675"/>
         <source>Log</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5674"/>
+        <location filename="../gui/MainWindow.py" line="5676"/>
         <source>Console log history</source>
         <translation></translation>
     </message>
@@ -2628,53 +2628,53 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 <context>
     <name>ModePickerPanel</name>
     <message>
-        <location filename="../gui/ModePicker.py" line="193"/>
+        <location filename="../gui/ModePicker.py" line="229"/>
         <source>What are you scanning?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="259"/>
-        <location filename="../gui/ModePicker.py" line="351"/>
+        <location filename="../gui/ModePicker.py" line="295"/>
+        <location filename="../gui/ModePicker.py" line="377"/>
         <source>Show details</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="263"/>
+        <location filename="../gui/ModePicker.py" line="299"/>
         <source>Customize…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="264"/>
+        <location filename="../gui/ModePicker.py" line="300"/>
         <source>Change the steps and their settings</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="321"/>
+        <location filename="../gui/ModePicker.py" line="347"/>
         <source>More…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="329"/>
+        <location filename="../gui/ModePicker.py" line="355"/>
         <source>Custom…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="351"/>
+        <location filename="../gui/ModePicker.py" line="377"/>
         <source>Hide details</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="413"/>
+        <location filename="../gui/ModePicker.py" line="439"/>
         <source>Your own processing steps.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="426"/>
+        <location filename="../gui/ModePicker.py" line="452"/>
         <source>Edit pipeline</source>
         <translation>Edit pipeline</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="449"/>
+        <location filename="../gui/ModePicker.py" line="475"/>
         <source>New pipeline</source>
         <translation>New pipeline</translation>
     </message>
@@ -4813,209 +4813,300 @@ Image…</source>
 <context>
     <name>SettingsTab</name>
     <message>
-        <location filename="../gui/SettingsTab.py" line="45"/>
+        <location filename="../gui/SettingsTab.py" line="52"/>
         <source>System</source>
         <extracomment>Wider, the eye loses the line between a name and its control.</extracomment>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="46"/>
+        <location filename="../gui/SettingsTab.py" line="53"/>
         <source>Light</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="47"/>
+        <location filename="../gui/SettingsTab.py" line="54"/>
         <source>Dark</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="277"/>
+        <location filename="../gui/SettingsTab.py" line="343"/>
         <source>Models</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="120"/>
+        <location filename="../gui/SettingsTab.py" line="128"/>
         <source>Cancel</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="123"/>
+        <location filename="../gui/SettingsTab.py" line="131"/>
         <source>Apply</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="217"/>
-        <source>auto ({n})</source>
+        <location filename="../gui/SettingsTab.py" line="208"/>
+        <source>Show again</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="275"/>
-        <source>Open model downloader…</source>
+        <location filename="../gui/SettingsTab.py" line="212"/>
+        <source>Hidden warnings</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="283"/>
-        <source>Register</source>
+        <location filename="../gui/SettingsTab.py" line="213"/>
+        <source>The messages for which you chose not to be asked again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="315"/>
-        <source>{name} v{ver}</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location filename="../gui/SettingsTab.py" line="308"/>
-        <source>Look for a new version once a day</source>
+        <location filename="../gui/SettingsTab.py" line="222"/>
+        <source>Show the tip buttons</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="183"/>
-        <source>General</source>
+        <location filename="../gui/SettingsTab.py" line="223"/>
+        <source>Thank you for your support!</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="188"/>
-        <source>Theme</source>
+        <location filename="../gui/SettingsTab.py" line="225"/>
+        <source>Paste the key here</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="189"/>
-        <location filename="../gui/SettingsTab.py" line="198"/>
-        <source>Changes at the next start.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../gui/SettingsTab.py" line="197"/>
-        <source>Language</source>
-        <translation type="unfinished">Language</translation>
-    </message>
-    <message>
-        <location filename="../gui/SettingsTab.py" line="203"/>
-        <source>Show the tip button</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../gui/SettingsTab.py" line="204"/>
-        <source>Tips keep Aglaïa free and ad-free.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../gui/SettingsTab.py" line="207"/>
-        <source>Scanning</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../gui/SettingsTab.py" line="209"/>
-        <source>Voice commands</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../gui/SettingsTab.py" line="210"/>
-        <source>Listens as soon as a capture project opens.</source>
+        <location filename="../gui/SettingsTab.py" line="227"/>
+        <source>Supporter key</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../gui/SettingsTab.py" line="231"/>
+        <source>You get it with a tip. It hides the tip buttons.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="238"/>
+        <source>Thank you for your support! Press Apply to hide the tip buttons.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="239"/>
+        <source>This is not a valid key.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="283"/>
+        <source>auto ({n})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="341"/>
+        <source>Open model downloader…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="349"/>
+        <source>Register</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="381"/>
+        <source>{name} v{ver}</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="374"/>
+        <source>Look for a new version once a day</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="191"/>
+        <source>General</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="196"/>
+        <source>Theme</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="197"/>
+        <location filename="../gui/SettingsTab.py" line="206"/>
+        <source>Changes at the next start.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="205"/>
+        <source>Language</source>
+        <translation type="unfinished">Language</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="253"/>
+        <source>Scanning</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="260"/>
+        <source>Pipeline for new projects</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="261"/>
+        <source>Selected first when you create a project.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="263"/>
+        <source>Restore…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="265"/>
+        <location filename="../gui/SettingsTab.py" line="399"/>
+        <location filename="../gui/SettingsTab.py" line="408"/>
+        <source>Original pipelines</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="266"/>
+        <source>Puts back the version of the app where you changed one.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="269"/>
+        <source>Edit…</source>
+        <translation type="unfinished">Edit…</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="271"/>
+        <source>Keyboard shortcuts</source>
+        <translation type="unfinished">Keyboard shortcuts</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="272"/>
+        <source>Also in the Capture tab.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="275"/>
+        <source>Voice commands</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="276"/>
+        <source>Listens as soon as a capture project opens.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="297"/>
         <source>Pages processed at the same time</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="232"/>
+        <location filename="../gui/SettingsTab.py" line="298"/>
         <source>Automatic suits most computers. Changes at the next start.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="235"/>
+        <location filename="../gui/SettingsTab.py" line="301"/>
         <source>Text recognition (OCR)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="247"/>
+        <location filename="../gui/SettingsTab.py" line="313"/>
         <source>Default engine</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="257"/>
+        <location filename="../gui/SettingsTab.py" line="323"/>
         <source>Languages of the texts</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="258"/>
+        <location filename="../gui/SettingsTab.py" line="324"/>
         <source>For the Apple engines. The others find the language.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="264"/>
+        <location filename="../gui/SettingsTab.py" line="330"/>
         <source>Files</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="267"/>
+        <location filename="../gui/SettingsTab.py" line="333"/>
         <source>Default folder</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="268"/>
+        <location filename="../gui/SettingsTab.py" line="334"/>
         <source>Folder of the models</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="278"/>
+        <location filename="../gui/SettingsTab.py" line="344"/>
         <source>Page detection, voice commands and local OCR use them.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="295"/>
+        <location filename="../gui/SettingsTab.py" line="361"/>
         <source>Project files (.agl)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="296"/>
+        <location filename="../gui/SettingsTab.py" line="362"/>
         <source>A double click on a project opens it in Aglaïa.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="298"/>
+        <location filename="../gui/SettingsTab.py" line="364"/>
         <source>Show the folder</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="300"/>
+        <location filename="../gui/SettingsTab.py" line="366"/>
         <source>Settings, pipelines and plugins</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="306"/>
+        <location filename="../gui/SettingsTab.py" line="372"/>
         <source>Updates</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="310"/>
+        <location filename="../gui/SettingsTab.py" line="376"/>
         <source>This sends the version of Aglaïa, the system and its version, and the processor type to aglaia.bibli.cc, which also records the country. Nothing is installed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="313"/>
+        <location filename="../gui/SettingsTab.py" line="379"/>
         <source>About Aglaïa…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="285"/>
+        <location filename="../gui/SettingsTab.py" line="351"/>
         <source>Unregister</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="291"/>
+        <location filename="../gui/SettingsTab.py" line="357"/>
         <source>Available only from the installed Aglaïa.app — not a CLI / source run.</source>
         <translation>Available only from the installed Aglaïa.app — not a CLI / source run.</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="359"/>
+        <location filename="../gui/SettingsTab.py" line="400"/>
+        <source>Replace these pipelines with the version of the app?
+
+{names}
+
+Your versions are kept in a folder beside them. Projects that exist do not change.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="450"/>
         <source>File-type registration</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="359"/>
+        <location filename="../gui/SettingsTab.py" line="450"/>
         <source>File-type registration failed</source>
         <translation></translation>
     </message>
@@ -5550,12 +5641,12 @@ Image…</source>
 <context>
     <name>_PathRow</name>
     <message>
-        <location filename="../gui/SettingsTab.py" line="60"/>
+        <location filename="../gui/SettingsTab.py" line="67"/>
         <source>Browse…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="66"/>
+        <location filename="../gui/SettingsTab.py" line="73"/>
         <source>Pick directory</source>
         <translation></translation>
     </message>

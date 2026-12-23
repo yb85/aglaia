@@ -5540,6 +5540,8 @@ class MainWindow(QMainWindow):
         tab.applied.connect(self._on_settings_applied)
         tab.cancel_requested.connect(self._close_settings_tab)
         tab.open_downloader_requested.connect(self._open_model_downloader)
+        # The same editor as the pencil of the Capture tab.
+        tab.edit_shortcuts_requested.connect(self._edit_shortcuts)
         idx = self.tabs.addTab(tab, _lucide_tab("settings", size=14), self.tr("Settings"))
         self.tabs.setTabToolTip(idx, self.tr("Settings"))
         self.tabs.setCurrentIndex(idx)

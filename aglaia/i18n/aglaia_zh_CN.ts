@@ -1613,8 +1613,8 @@ Once it sits still, click &lt;b&gt;Register&lt;/b&gt;. The tracker will use it a
     </message>
     <message>
         <location filename="../gui/MainWindow.py" line="1631"/>
-        <location filename="../gui/MainWindow.py" line="5543"/>
-        <location filename="../gui/MainWindow.py" line="5544"/>
+        <location filename="../gui/MainWindow.py" line="5545"/>
+        <location filename="../gui/MainWindow.py" line="5546"/>
         <source>Settings</source>
         <translation>设置</translation>
     </message>
@@ -2508,43 +2508,43 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
         <translation>逐页视图：每个单元格显示星标（选定）阶段。阶段导航已隐藏。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5581"/>
+        <location filename="../gui/MainWindow.py" line="5583"/>
         <source>Settings applied.</source>
         <translation>设置已应用。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5613"/>
-        <location filename="../gui/MainWindow.py" line="5656"/>
+        <location filename="../gui/MainWindow.py" line="5615"/>
+        <location filename="../gui/MainWindow.py" line="5658"/>
         <source>Worker processes</source>
         <translation>工作进程</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5614"/>
+        <location filename="../gui/MainWindow.py" line="5616"/>
         <source>The new worker count will apply on next startup.</source>
         <translation>新的工作进程数将在下次启动时生效。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5636"/>
+        <location filename="../gui/MainWindow.py" line="5638"/>
         <source>Theme</source>
         <translation>主题</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5637"/>
+        <location filename="../gui/MainWindow.py" line="5639"/>
         <source>Will apply on next startup.</source>
         <translation>将在下次启动时生效。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5658"/>
+        <location filename="../gui/MainWindow.py" line="5660"/>
         <source>Don&apos;t warn again</source>
         <translation>不再警告</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5673"/>
+        <location filename="../gui/MainWindow.py" line="5675"/>
         <source>Log</source>
         <translation>日志</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5674"/>
+        <location filename="../gui/MainWindow.py" line="5676"/>
         <source>Console log history</source>
         <translation>控制台日志历史</translation>
     </message>
@@ -2636,53 +2636,53 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 <context>
     <name>ModePickerPanel</name>
     <message>
-        <location filename="../gui/ModePicker.py" line="193"/>
+        <location filename="../gui/ModePicker.py" line="229"/>
         <source>What are you scanning?</source>
         <translation>您要扫描什么？</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="259"/>
-        <location filename="../gui/ModePicker.py" line="351"/>
+        <location filename="../gui/ModePicker.py" line="295"/>
+        <location filename="../gui/ModePicker.py" line="377"/>
         <source>Show details</source>
         <translation>显示详情</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="263"/>
+        <location filename="../gui/ModePicker.py" line="299"/>
         <source>Customize…</source>
         <translation>自定义设置…</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="264"/>
+        <location filename="../gui/ModePicker.py" line="300"/>
         <source>Change the steps and their settings</source>
         <translation>更改步骤及其设置</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="321"/>
+        <location filename="../gui/ModePicker.py" line="347"/>
         <source>More…</source>
         <translation>更多…</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="329"/>
+        <location filename="../gui/ModePicker.py" line="355"/>
         <source>Custom…</source>
         <translation>自定义…</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="351"/>
+        <location filename="../gui/ModePicker.py" line="377"/>
         <source>Hide details</source>
         <translation>隐藏详情</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="413"/>
+        <location filename="../gui/ModePicker.py" line="439"/>
         <source>Your own processing steps.</source>
         <translation>您自己的处理步骤。</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="426"/>
+        <location filename="../gui/ModePicker.py" line="452"/>
         <source>Edit pipeline</source>
         <translation>编辑流水线</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="449"/>
+        <location filename="../gui/ModePicker.py" line="475"/>
         <source>New pipeline</source>
         <translation>新建流水线</translation>
     </message>
@@ -4825,209 +4825,304 @@ Image…</source>
 <context>
     <name>SettingsTab</name>
     <message>
-        <location filename="../gui/SettingsTab.py" line="45"/>
+        <location filename="../gui/SettingsTab.py" line="52"/>
         <source>System</source>
         <extracomment>Wider, the eye loses the line between a name and its control.</extracomment>
         <translation>系统</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="46"/>
+        <location filename="../gui/SettingsTab.py" line="53"/>
         <source>Light</source>
         <translation>浅色</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="47"/>
+        <location filename="../gui/SettingsTab.py" line="54"/>
         <source>Dark</source>
         <translation>深色</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="277"/>
+        <location filename="../gui/SettingsTab.py" line="343"/>
         <source>Models</source>
         <translation>模型</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="120"/>
+        <location filename="../gui/SettingsTab.py" line="128"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="123"/>
+        <location filename="../gui/SettingsTab.py" line="131"/>
         <source>Apply</source>
         <translation>应用</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="217"/>
+        <location filename="../gui/SettingsTab.py" line="208"/>
+        <source>Show again</source>
+        <translation>重新显示</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="212"/>
+        <source>Hidden warnings</source>
+        <translation>已隐藏的警告</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="213"/>
+        <source>The messages for which you chose not to be asked again.</source>
+        <translation>您选择不再显示的消息。</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="222"/>
+        <source>Show the tip buttons</source>
+        <translation>显示打赏按钮</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="223"/>
+        <source>Thank you for your support!</source>
+        <translation>感谢您的支持！</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="225"/>
+        <source>Paste the key here</source>
+        <translation>在此粘贴密钥</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="227"/>
+        <source>Supporter key</source>
+        <translation>支持者密钥</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="231"/>
+        <source>You get it with a tip. It hides the tip buttons.</source>
+        <translation>打赏后即可获得。它会隐藏打赏按钮。</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="238"/>
+        <source>Thank you for your support! Press Apply to hide the tip buttons.</source>
+        <translation>感谢您的支持！点击“应用”即可隐藏打赏按钮。</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="239"/>
+        <source>This is not a valid key.</source>
+        <translation>此密钥无效。</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="283"/>
         <source>auto ({n})</source>
         <translation>自动（{n}）</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="275"/>
+        <location filename="../gui/SettingsTab.py" line="341"/>
         <source>Open model downloader…</source>
         <translation>打开模型下载器…</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="283"/>
+        <location filename="../gui/SettingsTab.py" line="349"/>
         <source>Register</source>
         <translation>关联</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="315"/>
+        <location filename="../gui/SettingsTab.py" line="381"/>
         <source>{name} v{ver}</source>
         <translation>{name} v{ver}</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="308"/>
+        <location filename="../gui/SettingsTab.py" line="374"/>
         <source>Look for a new version once a day</source>
         <translation>每天检查一次新版本</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="183"/>
+        <location filename="../gui/SettingsTab.py" line="191"/>
         <source>General</source>
         <translation>常规</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="188"/>
+        <location filename="../gui/SettingsTab.py" line="196"/>
         <source>Theme</source>
         <translation>主题</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="189"/>
-        <location filename="../gui/SettingsTab.py" line="198"/>
+        <location filename="../gui/SettingsTab.py" line="197"/>
+        <location filename="../gui/SettingsTab.py" line="206"/>
         <source>Changes at the next start.</source>
         <translation>下次启动时生效。</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="197"/>
+        <location filename="../gui/SettingsTab.py" line="205"/>
         <source>Language</source>
         <translation>语言</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="203"/>
-        <source>Show the tip button</source>
-        <translation>显示打赏按钮</translation>
-    </message>
-    <message>
-        <location filename="../gui/SettingsTab.py" line="204"/>
-        <source>Tips keep Aglaïa free and ad-free.</source>
-        <translation>打赏让 Aglaïa 保持免费且无广告。</translation>
-    </message>
-    <message>
-        <location filename="../gui/SettingsTab.py" line="207"/>
+        <location filename="../gui/SettingsTab.py" line="253"/>
         <source>Scanning</source>
         <translation>扫描</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="209"/>
+        <location filename="../gui/SettingsTab.py" line="260"/>
+        <source>Pipeline for new projects</source>
+        <translation>新项目的流水线</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="261"/>
+        <source>Selected first when you create a project.</source>
+        <translation>创建项目时默认选中。</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="263"/>
+        <source>Restore…</source>
+        <translation>恢复…</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="265"/>
+        <location filename="../gui/SettingsTab.py" line="399"/>
+        <location filename="../gui/SettingsTab.py" line="408"/>
+        <source>Original pipelines</source>
+        <translation>原始流水线</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="266"/>
+        <source>Puts back the version of the app where you changed one.</source>
+        <translation>将您修改过的流水线恢复为应用自带的版本。</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="269"/>
+        <source>Edit…</source>
+        <translation>编辑…</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="271"/>
+        <source>Keyboard shortcuts</source>
+        <translation>键盘快捷键</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="272"/>
+        <source>Also in the Capture tab.</source>
+        <translation>也可在“拍摄”选项卡中设置。</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="275"/>
         <source>Voice commands</source>
         <translation>语音命令</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="210"/>
+        <location filename="../gui/SettingsTab.py" line="276"/>
         <source>Listens as soon as a capture project opens.</source>
         <translation>打开拍摄项目后立即开始聆听。</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="231"/>
+        <location filename="../gui/SettingsTab.py" line="297"/>
         <source>Pages processed at the same time</source>
         <translation>同时处理的页数</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="232"/>
+        <location filename="../gui/SettingsTab.py" line="298"/>
         <source>Automatic suits most computers. Changes at the next start.</source>
         <translation>自动模式适合大多数电脑。下次启动时生效。</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="235"/>
+        <location filename="../gui/SettingsTab.py" line="301"/>
         <source>Text recognition (OCR)</source>
         <translation>文字识别（OCR）</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="247"/>
+        <location filename="../gui/SettingsTab.py" line="313"/>
         <source>Default engine</source>
         <translation>默认引擎</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="257"/>
+        <location filename="../gui/SettingsTab.py" line="323"/>
         <source>Languages of the texts</source>
         <translation>文本语言</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="258"/>
+        <location filename="../gui/SettingsTab.py" line="324"/>
         <source>For the Apple engines. The others find the language.</source>
         <translation>用于 Apple 引擎。其他引擎会自动识别语言。</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="264"/>
+        <location filename="../gui/SettingsTab.py" line="330"/>
         <source>Files</source>
         <translation>文件</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="267"/>
+        <location filename="../gui/SettingsTab.py" line="333"/>
         <source>Default folder</source>
         <translation>默认文件夹</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="268"/>
+        <location filename="../gui/SettingsTab.py" line="334"/>
         <source>Folder of the models</source>
         <translation>模型文件夹</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="278"/>
+        <location filename="../gui/SettingsTab.py" line="344"/>
         <source>Page detection, voice commands and local OCR use them.</source>
         <translation>页面检测、语音命令和本地 OCR 会使用它们。</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="295"/>
+        <location filename="../gui/SettingsTab.py" line="361"/>
         <source>Project files (.agl)</source>
         <translation>项目文件（.agl）</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="296"/>
+        <location filename="../gui/SettingsTab.py" line="362"/>
         <source>A double click on a project opens it in Aglaïa.</source>
         <translation>双击项目即可在 Aglaïa 中打开。</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="298"/>
+        <location filename="../gui/SettingsTab.py" line="364"/>
         <source>Show the folder</source>
         <translation>显示文件夹</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="300"/>
+        <location filename="../gui/SettingsTab.py" line="366"/>
         <source>Settings, pipelines and plugins</source>
         <translation>设置、流水线和插件</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="306"/>
+        <location filename="../gui/SettingsTab.py" line="372"/>
         <source>Updates</source>
         <translation>更新</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="310"/>
+        <location filename="../gui/SettingsTab.py" line="376"/>
         <source>This sends the version of Aglaïa, the system and its version, and the processor type to aglaia.bibli.cc, which also records the country. Nothing is installed.</source>
         <translation>这会将 Aglaïa 的版本、操作系统及其版本和处理器类型发送到 aglaia.bibli.cc，该网站还会记录所在国家/地区。不会安装任何内容。</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="313"/>
+        <location filename="../gui/SettingsTab.py" line="379"/>
         <source>About Aglaïa…</source>
         <translation>关于 Aglaïa…</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="285"/>
+        <location filename="../gui/SettingsTab.py" line="351"/>
         <source>Unregister</source>
         <translation>取消注册</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="291"/>
+        <location filename="../gui/SettingsTab.py" line="357"/>
         <source>Available only from the installed Aglaïa.app — not a CLI / source run.</source>
         <translation>仅可从已安装的 Aglaïa.app 使用 — 不适用于 CLI / 源码运行。</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="359"/>
+        <location filename="../gui/SettingsTab.py" line="400"/>
+        <source>Replace these pipelines with the version of the app?
+
+{names}
+
+Your versions are kept in a folder beside them. Projects that exist do not change.</source>
+        <translation>用应用自带的版本替换这些流水线？
+
+{names}
+
+您的版本会保存在旁边的文件夹中。现有项目不会改变。</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="450"/>
         <source>File-type registration</source>
         <translation>文件类型注册</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="359"/>
+        <location filename="../gui/SettingsTab.py" line="450"/>
         <source>File-type registration failed</source>
         <translation>文件类型注册失败</translation>
     </message>
@@ -5563,12 +5658,12 @@ Image…</source>
 <context>
     <name>_PathRow</name>
     <message>
-        <location filename="../gui/SettingsTab.py" line="60"/>
+        <location filename="../gui/SettingsTab.py" line="67"/>
         <source>Browse…</source>
         <translation>浏览…</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="66"/>
+        <location filename="../gui/SettingsTab.py" line="73"/>
         <source>Pick directory</source>
         <translation>选择目录</translation>
     </message>

@@ -59,6 +59,8 @@ KEY_KEYBINDINGS = "keybindings"        # {action: [seq, …]} — QKeySequence
                                   # for that action; absent = YAML default.
                                   # See `aglaia/gui/keybindings.py`.
 KEY_DISABLE_TIP_BUTTONS = "disable_tip_buttons"  # bool
+KEY_SUPPORTER = "supporter"            # bool — a valid supporter key was entered
+KEY_DEFAULT_PIPELINE = "default_pipeline"  # str — file name chosen for new projects; "" = the recommended one
 KEY_MODELS_DIR = "models_dir"          # str — relative → APP_DATA, absolute = override; "" = built-in cache
 KEY_LAYOUT_HEURISTIC_NO_WARN = "layout_heuristic_no_warn"  # bool
 KEY_OCR_WORKERS = "ocr_workers"   # int — 0 = auto-size to available
@@ -140,6 +142,8 @@ BUILTIN_DEFAULTS: dict[str, Any] = {
     KEY_VIEW_MODE: "grid",
     KEY_KEYBINDINGS: {},
     KEY_DISABLE_TIP_BUTTONS: False,
+    KEY_SUPPORTER: False,
+    KEY_DEFAULT_PIPELINE: "",
     KEY_MODELS_DIR: "",
     KEY_LAYOUT_HEURISTIC_NO_WARN: False,
     KEY_SIDEBAR_TAB: None,

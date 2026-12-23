@@ -124,6 +124,13 @@ and each key it writes must have a reader. The OCR tab, the Capture tab (dpi, ca
 and the toolbar (view, card size under `scan_card_width`) keep their own values.
 Voice commands start with a capture project only if `voice_at_startup` is on.
 
+The tip buttons (startup screen, sidebar) hide with a **supporter key**
+(`aglaia/app_data/supporter.py`). The source has its hash only: never write the key
+in the repository. After that, a switch replaces the field.
+
+*Original pipelines* moves the changed copies to `pipelines/replaced-<date>/` before it
+puts the shipped versions back.
+
 ## Pipeline cards and pipeline editor
 
 The **Pipeline** sidebar tab shows one card per step (`PipelineTimingView`), with

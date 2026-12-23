@@ -25,9 +25,16 @@ from PySide6.QtWidgets import (
 )
 
 from aglaia.app_data import db as cfg
+from aglaia.app_data.supporter import is_supporter_key
 from aglaia.gui.LanguageTagInput import LanguageTagInput
-from aglaia.gui.colors import COLOR_FONT_PRIMARY, COLOR_OUTLINE_SUBTLE
+from aglaia.gui.colors import (
+    COLOR_FONT_PRIMARY, COLOR_OUTLINE_SUBTLE, COLOR_SUCCESS, COLOR_WARNING,
+)
 from aglaia.gui.widgets import Switch
+
+_HIDDEN_WARNINGS = (cfg.KEY_WORKERS_RAM_WARN_DISMISSED,
+                    cfg.KEY_LAYOUT_HEURISTIC_NO_WARN,
+                    cfg.KEY_MODELS_PROMPT_DISMISSED)
 
 #: Wider, the eye loses the line between a name and its control.
 _COLUMN_MAX_PX = 760
@@ -83,6 +90,7 @@ class SettingsTab(QWidget):
     applied = Signal()
     cancel_requested = Signal()
     open_downloader_requested = Signal()
+    edit_shortcuts_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -197,14 +205,72 @@ class SettingsTab(QWidget):
         self._row(self.tr("Language"), self.language_combo,
                   self.tr("Changes at the next start."))
 
+        self.warnings_btn = QPushButton(self.tr("Show again"))
+        self.warnings_btn.setEnabled(
+            any(self._values.get(k) for k in _HIDDEN_WARNINGS))
+        self.warnings_btn.clicked.connect(self._show_warnings_again)
+        self._row(self.tr("Hidden warnings"), self.warnings_btn, self.tr(
+            "The messages for which you chose not to be asked again."))
+
+        # A tip buys the right to hide the tip buttons. Version 1.0.1 let
+        # anybody hide them: who did keeps that choice.
+        self._tips_hidden = bool(self._values.get(cfg.KEY_DISABLE_TIP_BUTTONS))
+        self.supporter_edit = QLineEdit()
         self.tip_check = Switch()
-        self.tip_check.setChecked(
-            not self._values.get(cfg.KEY_DISABLE_TIP_BUTTONS, False))
-        self._row(self.tr("Show the tip button"), self.tip_check,
-                  self.tr("Tips keep Aglaïa free and ad-free."))
+        self.tip_check.setChecked(not self._tips_hidden)
+        if self._values.get(cfg.KEY_SUPPORTER) or self._tips_hidden:
+            self._row(self.tr("Show the tip buttons"), self.tip_check,
+                      self.tr("Thank you for your support!"))
+            return
+        self.supporter_edit.setPlaceholderText(self.tr("Paste the key here"))
+        self._supporter_note = self._row(
+            self.tr("Supporter key"), self.supporter_edit, self._supporter_help())
+        self.supporter_edit.textChanged.connect(self._check_supporter_key)
+
+    def _supporter_help(self) -> str:
+        return self.tr("You get it with a tip. It hides the tip buttons.")
+
+    def _check_supporter_key(self, text: str) -> None:
+        good = is_supporter_key(text)
+        self.tip_check.setChecked(not good)
+        assert self._supporter_note is not None
+        self._supporter_note.setText(
+            self.tr("Thank you for your support! Press Apply to hide the tip buttons.")
+            if good else self.tr("This is not a valid key.") if text.strip()
+            else self._supporter_help())
+        self._supporter_note.setStyleSheet(
+            f"color: {COLOR_SUCCESS};" if good else
+            f"color: {COLOR_WARNING};" if text.strip() else "")
+
+    def _show_warnings_again(self) -> None:
+        with cfg.session() as conn:
+            for key in _HIDDEN_WARNINGS:
+                cfg.set(conn, key, False)
+        self.warnings_btn.setEnabled(False)
 
     def _build_scanning(self) -> None:
+        from aglaia.gui.ModePicker import pipeline_choices
         self._section(self.tr("Scanning"))
+        self.pipeline_combo = QComboBox()
+        for label, file_name in pipeline_choices():
+            self.pipeline_combo.addItem(label, file_name)
+        self._select_by_data(self.pipeline_combo,
+                             self._values.get(cfg.KEY_DEFAULT_PIPELINE, ""))
+        self._first_pipeline = self.pipeline_combo.currentData()
+        self._row(self.tr("Pipeline for new projects"), self.pipeline_combo,
+                  self.tr("Selected first when you create a project."))
+
+        self.restore_btn = QPushButton(self.tr("Restore…"))
+        self.restore_btn.clicked.connect(self._restore_pipelines)
+        self._row(self.tr("Original pipelines"), self.restore_btn, self.tr(
+            "Puts back the version of the app where you changed one."))
+        self._sync_restore()
+
+        keys_btn = QPushButton(self.tr("Edit…"))
+        keys_btn.clicked.connect(self.edit_shortcuts_requested)
+        self._row(self.tr("Keyboard shortcuts"), keys_btn,
+                  self.tr("Also in the Capture tab."))
+
         self.voice_check = self._switch(cfg.KEY_VOICE_AT_STARTUP, False)
         self._row(self.tr("Voice commands"), self.voice_check,
                   self.tr("Listens as soon as a capture project opens."))
@@ -317,6 +383,31 @@ class SettingsTab(QWidget):
 
     # ── actions ─────────────────────────────────────────────────
 
+    def _sync_restore(self) -> None:
+        from aglaia.app_data import bundled_pipelines_dir, pipelines_dir
+        from aglaia.app_data.pipeline_copies import changed_copies
+        self._changed = changed_copies(bundled_pipelines_dir(), pipelines_dir())
+        self.restore_btn.setEnabled(bool(self._changed))
+
+    def _restore_pipelines(self) -> None:
+        from PySide6.QtWidgets import QMessageBox
+
+        from aglaia.app_data import bundled_pipelines_dir, pipelines_dir
+        from aglaia.app_data.pipeline_copies import restore_shipped
+        names = "\n".join(p.stem for p in self._changed)
+        ask = QMessageBox.question(
+            self, self.tr("Original pipelines"), self.tr(
+                "Replace these pipelines with the version of the app?\n\n{names}\n\n"
+                "Your versions are kept in a folder beside them. Projects that "
+                "exist do not change.").format(names=names))
+        if ask != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            restore_shipped(bundled_pipelines_dir(), pipelines_dir())
+        except OSError as e:
+            QMessageBox.warning(self, self.tr("Original pipelines"), str(e))
+        self._sync_restore()
+
     def _show_data_folder(self) -> None:
         from aglaia.app_data import app_data_dir
         from aglaia.gui.path_reveal import reveal_path
@@ -378,6 +469,11 @@ class SettingsTab(QWidget):
                     self.language_combo.currentData() or "")
             cfg.set(conn, cfg.KEY_DISABLE_TIP_BUTTONS,
                     not self.tip_check.isChecked())
+            if self._tips_hidden or is_supporter_key(self.supporter_edit.text()):
+                cfg.set(conn, cfg.KEY_SUPPORTER, True)
+            if self.pipeline_combo.currentData() != self._first_pipeline:
+                cfg.set(conn, cfg.KEY_DEFAULT_PIPELINE,
+                        self.pipeline_combo.currentData())
             cfg.set(conn, cfg.KEY_VOICE_AT_STARTUP, self.voice_check.isChecked())
             cfg.set(conn, cfg.KEY_WORKERS, int(self.workers_slider.value()))
             # The OCR tab keeps its own choices under this key ("complement").
