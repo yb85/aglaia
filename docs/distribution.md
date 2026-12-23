@@ -12,8 +12,9 @@ system, linked from **aglaia.bibli.cc** (docs at **aglaia.bibli.cc/docs**).
 
 ## Make a release
 
-**1. Prepare, on `main`.** Set the version in `pyproject.toml`, close the
-`[Unreleased]` section of `CHANGELOG.md`, and run the suite.
+**1. Prepare, on `main`.** Set the version in `pyproject.toml`, add it to the
+`<releases>` of `packaging/cc.bibli.aglaia.appdata.xml`, close the `[Unreleased]`
+section of `CHANGELOG.md`, and run the suite.
 
 **2. Push the tag.**
 
@@ -205,6 +206,11 @@ older distributions can run the result). It builds the app with PyInstaller and
 wraps it with `packaging/build_appimage.sh` into `Aglaia-x86_64.AppImage`
 (`appimagetool`, `APPIMAGE_EXTRACT_AND_RUN=1` so no FUSE mount is needed on the
 runner). The page dewarp runs on the CPU.
+
+`packaging/cc.bibli.aglaia.appdata.xml` describes the app to software centres. Its
+name, its `<id>` and the name of the `.desktop` file go together. `appimagetool`
+validates it with `appstreamcli`, and stops the build on a warning; the Ubuntu
+22.04 version (0.15) refuses some tags that a newer one accepts.
 
 **There is no CUDA build target** (removed 2026-09). It existed to run the page
 dewarp on a GPU. The LM solver (#59) fits the same sheet on the CPU in about

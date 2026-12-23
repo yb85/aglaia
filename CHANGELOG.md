@@ -25,6 +25,8 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The Linux app** appears once in the applications menu, under Graphics, and
+  carries its description for software centres (#357).
 - **Voice control in the Linux app** no longer needs PortAudio installed on the
   computer: the app uses its own copy.
 

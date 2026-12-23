@@ -348,11 +348,12 @@ jobs:
 
       # libportaudio2: `sounddevice` ships no library for Linux, PyInstaller
       # copies the system's one into the app (voice control).
+      # appstream: appimagetool validates the app's metadata with it.
       - name: System libs (AppImage tooling + Qt xcb runtime + audio)
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libportaudio2 libfuse2 libxcb-cursor0 libxkbcommon-x11-0 libegl1 libgl1 \
+            appstream libportaudio2 libfuse2 libxcb-cursor0 libxkbcommon-x11-0 libegl1 libgl1 \
             libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
             libxcb-render-util0 libxcb-shape0 libxcb-xinerama0
 
