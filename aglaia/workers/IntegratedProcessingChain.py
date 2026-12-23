@@ -273,9 +273,9 @@ class IntegratedProcessingChain:
         self._rss_sampler_thread.start()
 
     def _rss_sampler_loop(self):
-        """Sample 'phys_footprint' (Activity Monitor 'Memory') via vmmap.
+        """Sample 'phys_footprint' (Activity Monitor 'Memory').
         psutil RSS excludes compressed + IOKit-mapped memory and can underreport
-        by 30×; we shell out to `vmmap -summary` and parse 'Physical footprint'."""
+        by 30×; `macos_mem` reads it through `proc_pid_rusage`."""
         try:
             import psutil
         except Exception:
@@ -311,8 +311,8 @@ class IntegratedProcessingChain:
     def _watchdog_loop(self):
         """Parent-side supervision:
           1. Respawn exited workers.
-          2. SIGKILL workers whose phys_footprint (vmmap) exceeds the budget.
-        Uses vmmap because psutil RSS underreports actual footprint on Apple Silicon."""
+          2. SIGKILL workers whose phys_footprint exceeds the budget.
+        Uses phys_footprint because psutil RSS underreports actual footprint on Apple Silicon."""
         import os as _os
 
         from aglaia.workers.macos_mem import phys_footprint_mb
@@ -731,7 +731,7 @@ class IntegratedProcessingChain:
             log_queue.put(("worker_started", "Integrated"))
 
         # Deterministic worker recycle every N top-level inputs. Floor below
-        # the vmmap-based check, which can't always read its own spawned process.
+        # the footprint-based check, which can't always read its own spawned process.
         _scans_processed = 0
         _recycle_scans = int(_os.environ.get("AGLAIA_WORKER_RECYCLE_SNAPS", "0"))
         # Set after each scan, cleared when the worker next goes idle — gates
@@ -758,7 +758,7 @@ class IntegratedProcessingChain:
         _last_rss_mb = 0.0
         _last_rss_ts = 0.0
 
-        # Recycle threshold reads the same vmmap metric as the parent watchdog
+        # Recycle threshold reads the same phys_footprint metric as the parent watchdog
         # (psutil RSS misses XLA's compressed pool on Apple Silicon).
         from aglaia.workers.macos_mem import phys_footprint_mb as _phys_footprint_for_pid
 
@@ -787,7 +787,7 @@ class IntegratedProcessingChain:
 
         def maybe_log_mem(tag: str = ""):
             """No-op stub. Memory reporting lives in `_rss_sampler_loop` /
-            `_watchdog_loop` (vmmap phys_footprint), the single source of truth."""
+            `_watchdog_loop` (phys_footprint), the single source of truth."""
             return
 
         def emit_event(buf: ImageBuffer, node_id: int, branch_id: Optional[int], event_type: str,
@@ -1460,7 +1460,7 @@ class IntegratedProcessingChain:
                     if _memray is not None and _scans_processed >= _memray_target:
                         stop_memray(_memray)   # flush after N pages
                         _memray = None
-                    # Deterministic scan-count recycle (vmmap can be flaky in spawn).
+                    # Deterministic scan-count recycle (the footprint read can be flaky in spawn).
                     if (_recycle_scans > 0
                             and _scans_processed >= _recycle_scans):
                         if log_queue is not None:
@@ -1473,7 +1473,7 @@ class IntegratedProcessingChain:
                         conn.close()
                         _os._exit(0)
                     # XLA-CPU's host pool grows per distinct input shape and
-                    # rarely releases. Once vmmap phys_footprint crosses the cap,
+                    # rarely releases. Once phys_footprint crosses the cap,
                     # exit and let the watchdog respawn — only reliable release
                     # path on macOS. psutil RSS underreports 5-10× on Apple Silicon.
                     try:

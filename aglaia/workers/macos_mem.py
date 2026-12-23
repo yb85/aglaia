@@ -7,7 +7,8 @@
 
 """macOS phys_footprint / thread-count helpers.
 
-`Physical footprint` from `vmmap -summary` is the value Activity Monitor
+`Physical footprint` (libproc's `ri_phys_footprint`, with `vmmap -summary` as
+fallback) is the value Activity Monitor
 reports as "Memory" and is the only one that reflects XLA's compressed
 pool. psutil RSS on Apple Silicon under-reports by 30× when JAX is hot,
 so the watchdog, sampler, and worker self-recycle all need this metric.
@@ -52,9 +53,9 @@ class _RUsageInfoV0(ctypes.Structure):
 
 def _load_proc_pid_rusage():
     try:
-        path = ctypes.util.find_library("proc") or "/usr/aglaia/libproc.dylib"
+        path = ctypes.util.find_library("proc") or "/usr/lib/libproc.dylib"
         lib = ctypes.CDLL(path, use_errno=True)
-        fn = aglaia.proc_pid_rusage
+        fn = lib.proc_pid_rusage
         fn.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_void_p]
         fn.restype = ctypes.c_int
         return fn

@@ -34,7 +34,7 @@ app. Key facts a new agent needs:
 - **Pipeline timing** comes from `nodes.elapsed_ms` in the project DB (the
   chain writes it per step). Run `--force-proc` to re-persist every step,
   then query, grouped by `processor_name`, scoped to non-deleted scans.
-- **Memory** comes from the chain's own `[RSS-poll]` stdout lines (vmmap
+- **Memory** comes from the chain's own `[RSS-poll]` stdout lines (macOS
   phys-footprint — accurate on Apple Silicon, unlike psutil RSS). In headless
   mode they reach stdout via the log drain; in GUI mode the log_queue feeds
   Qt, so the sampler additionally prints them under `AGLAIA_TEST`.
