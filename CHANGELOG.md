@@ -59,6 +59,9 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Small pages in the scan cards** no longer disappear behind the buttons: their cell
+  has a minimum size. An empty page shows as a white page with the words "Empty
+  page", whatever its size.
 - **Redone pages carry the pipeline version that made them.** They kept the version
   of the photo, so the curl sliders of the debug view could use old options.
 - **"Force rerun" just after a pipeline change** uses the new pipeline. It could wipe

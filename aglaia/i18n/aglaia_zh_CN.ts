@@ -4370,7 +4370,7 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
     </message>
     <message>
         <location filename="../processors/MarginSetter.py" line="148"/>
-        <location filename="../processors/PageDetector.py" line="716"/>
+        <location filename="../processors/PageDetector.py" line="851"/>
         <location filename="../processors/TrapezoidalCorrection.py" line="252"/>
         <source>Margin (mm)</source>
         <translation>页边距（毫米）</translation>
@@ -4396,28 +4396,28 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
         <translation>垂直位置</translation>
     </message>
     <message>
-        <location filename="../processors/PageDetector.py" line="694"/>
+        <location filename="../processors/PageDetector.py" line="829"/>
         <source>Find pages</source>
         <extracomment>A gap narrower than this × the median page width takes no blank page.</extracomment>
         <translation>查找页面</translation>
     </message>
     <message>
-        <location filename="../processors/PageDetector.py" line="695"/>
+        <location filename="../processors/PageDetector.py" line="830"/>
         <source>Finds each page in the photo and cuts it out.</source>
         <translation>在照片中找到每一页并裁切出来。</translation>
     </message>
     <message>
-        <location filename="../processors/PageDetector.py" line="714"/>
+        <location filename="../processors/PageDetector.py" line="849"/>
         <source>Pages per photo</source>
         <translation>每张照片的页数</translation>
     </message>
     <message>
-        <location filename="../processors/PageDetector.py" line="715"/>
+        <location filename="../processors/PageDetector.py" line="850"/>
         <source>Empty page</source>
         <translation>空白页</translation>
     </message>
     <message>
-        <location filename="../processors/PageDetector.py" line="717"/>
+        <location filename="../processors/PageDetector.py" line="852"/>
         <source>Detection model</source>
         <translation>检测模型</translation>
     </message>
@@ -4611,86 +4611,91 @@ Many bugs are already fixed upstream — filing one from an old build can waste 
 <context>
     <name>ScanItemWidget</name>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="422"/>
+        <location filename="../gui/ScanItemWidget.py" line="452"/>
         <source>Discard scan</source>
         <extracomment>Re-run this one scan from its raw capture.</extracomment>
         <translation>丢弃扫描</translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="435"/>
-        <location filename="../gui/ScanItemWidget.py" line="1451"/>
+        <location filename="../gui/ScanItemWidget.py" line="465"/>
+        <location filename="../gui/ScanItemWidget.py" line="1480"/>
         <source>Scan {idx}</source>
         <translation>扫描 {idx}</translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="457"/>
+        <location filename="../gui/ScanItemWidget.py" line="487"/>
         <source>Re-run this scan</source>
         <translation>重新运行此扫描</translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="1028"/>
+        <location filename="../gui/ScanItemWidget.py" line="918"/>
+        <source>Empty page</source>
+        <translation>空白页</translation>
+    </message>
+    <message>
+        <location filename="../gui/ScanItemWidget.py" line="1057"/>
         <source>Show page</source>
         <translation>显示页面</translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="1028"/>
+        <location filename="../gui/ScanItemWidget.py" line="1057"/>
         <source>Hide page</source>
         <translation>隐藏页面</translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="1040"/>
+        <location filename="../gui/ScanItemWidget.py" line="1069"/>
         <source>OCR up to date</source>
         <translation>OCR 已是最新</translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="1042"/>
+        <location filename="../gui/ScanItemWidget.py" line="1071"/>
         <source>OCR is stale — selected page changed since OCR ran. Re-run OCR.</source>
         <translation>OCR 已过期 — 自 OCR 运行后所选页面已更改。请重新运行 OCR。</translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="1135"/>
+        <location filename="../gui/ScanItemWidget.py" line="1164"/>
         <source>Pending
 Image…</source>
         <translation>待处理
 图像…</translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="1274"/>
+        <location filename="../gui/ScanItemWidget.py" line="1303"/>
         <source>Step disabled for this page — click to re-enable</source>
         <translation>此页面已禁用该步骤 — 点击重新启用</translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="1276"/>
+        <location filename="../gui/ScanItemWidget.py" line="1305"/>
         <source>Click to disable this step for this page</source>
         <translation>点击以为此页面禁用该步骤</translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="1291"/>
+        <location filename="../gui/ScanItemWidget.py" line="1320"/>
         <source>This step can&apos;t be disabled per page</source>
         <translation>此步骤无法按页面禁用</translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="1473"/>
+        <location filename="../gui/ScanItemWidget.py" line="1502"/>
         <source> (Input)</source>
         <translation> （输入）</translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="1478"/>
+        <location filename="../gui/ScanItemWidget.py" line="1507"/>
         <source> [{idx}/{total}]</source>
         <translation> [{idx}/{total}]</translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="1482"/>
+        <location filename="../gui/ScanItemWidget.py" line="1511"/>
         <source> ({step})</source>
         <translation> （{step}）</translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="1494"/>
+        <location filename="../gui/ScanItemWidget.py" line="1523"/>
         <source>{dpi} dpi</source>
         <translation>{dpi} dpi</translation>
     </message>
     <message>
-        <location filename="../gui/ScanItemWidget.py" line="1506"/>
+        <location filename="../gui/ScanItemWidget.py" line="1535"/>
         <source>No page detected in this scan</source>
         <translation>此扫描中未检测到页面</translation>
     </message>

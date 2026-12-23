@@ -59,6 +59,36 @@ from aglaia.gui.colors import (
 ThumbLoader = Callable[[int, int], Optional[bytes]]
 
 
+# A page cell holds a row of buttons above and one below (the arrows and the
+# step number, the eye and the marks). A page smaller than this gets room for
+# them around it.
+_MIN_CELL_W = 96
+_MIN_CELL_H = 120
+_BUTTON_ROW = 32
+
+
+def _roomy(pix: QPixmap, blank_text: str = "") -> QPixmap:
+    """`pix`, centred on a cell where the buttons do not hide it when it is
+    small. An empty page (`blank_text`) may be a placeholder of a few pixels:
+    it is drawn as a white page that says so."""
+    w, h = pix.width(), pix.height()
+    cw = max(w, _MIN_CELL_W)
+    ch = max(h, _MIN_CELL_H if blank_text else min(h + 2 * _BUTTON_ROW, _MIN_CELL_H))
+    if (cw, ch) == (w, h) and not blank_text:
+        return pix
+    cell = QPixmap(cw, ch)
+    cell.fill(Qt.GlobalColor.white if blank_text else Qt.GlobalColor.transparent)
+    p = QPainter(cell)
+    if blank_text:
+        p.setPen(QColor(Qt.GlobalColor.darkGray))
+        p.drawText(cell.rect().adjusted(4, 0, -4, 0),
+                   Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, blank_text)
+    else:
+        p.drawPixmap((cw - w) // 2, (ch - h) // 2, pix)
+    p.end()
+    return cell
+
+
 class _ClickableLabel(QLabel):
     """QLabel that emits `clicked` on left mouse press. Used so a
     thumbnail can open the debug viewer without a separate button."""
@@ -884,6 +914,9 @@ class ScanItemWidget(QWidget):
             # the global min. Parent re-emits via `set_global_zoom`.
             if is_final and fit_zoom is not None:
                 self.final_zoom_observed.emit(self.scan_id, float(fit_zoom))
+            is_blank = bool(((node_info or {}).get("meta") or {}).get("blank_page"))
+            pix = _roomy(pix, self.tr("Empty page") if is_blank else "")
+            new_w, new_h = pix.width(), pix.height()
 
             lbl = _ClickableLabel()
             lbl.setPixmap(pix)
@@ -983,17 +1016,13 @@ class ScanItemWidget(QWidget):
                 lbl.setStyleSheet(f"border: {thickness}px solid {border_color}; "
                                   f"background-color: {COLOR_BG_HINT}; border-radius: 4px;")
 
-            # Floor container at 60px tall so the bottom-left trash button
-            # never overlaps the top-row nav arrows on thin landscape
-            # crops (e.g. a single text line ~30px high).
-            container_h = max(new_h, 60)
             # Parent to thumbs_container right away. A parentless QWidget
             # whose child button gets .show()'d by `place_overlay` would
             # briefly appear as a top-level native window on macOS (the
             # tiny "popup" with traffic-light chrome the user reported
             # during processing).
             container = QWidget(self.thumbs_container)
-            container.setFixedSize(new_w, container_h)
+            container.setFixedSize(new_w, new_h)
             cont_layout = QVBoxLayout(container)
             cont_layout.setContentsMargins(0, 0, 0, 0)
             cont_layout.setSpacing(0)
@@ -1027,7 +1056,7 @@ class ScanItemWidget(QWidget):
             )
             btn_trash.setToolTip(self.tr("Show page") if is_trashed else self.tr("Hide page"))
             btn_trash.clicked.connect(lambda _checked, s=stem: self.toggle_trash(s))
-            place_overlay(btn_trash, container, 4, container_h - 28)
+            place_overlay(btn_trash, container, 4, new_h - 28)
 
             # OCR state badge — per-stem state lookup (DB-derived,
             # pushed from MainWindow). Falls back to the scan-level
@@ -1054,7 +1083,7 @@ class ScanItemWidget(QWidget):
                 ocr_badge.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
                 ocr_badge.setToolTip(tooltip)
                 place_overlay(ocr_badge, container,
-                              new_w - 24, container_h - 24)
+                              new_w - 24, new_h - 24)
 
             self.thumbs_layout.addWidget(container)
 
