@@ -36,6 +36,8 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **The camera preview costs less CPU.** Frames are rotated and flipped at the
+  preview's size; the full-size frame is prepared only for a capture.
 - **PageDetector: faster DBnet detection.** The high-resolution pass covers the
   text found by the 960 px pass and its margins instead of the whole frame, and
   the pre- and post-processing of the network is cheaper. About 38 % less CPU
