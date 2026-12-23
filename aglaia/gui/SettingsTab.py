@@ -5,20 +5,12 @@
 # Source-available under the PolyForm Shield License 1.0.0; any use except
 # building a competing product. See LICENSE or https://polyformproject.org/licenses/shield/1.0.0/
 
-"""Settings dialog backed by the per-user config DB.
+"""The Settings view: what no other place of the app can set.
 
-Tabbed layout:
-
-* **Appearance** — UI theme.
-* **View**      — list-view thumbnail target size (px).
-* **OCR**       — default engine + default language tags.
-* **Export**    — default PDF compression, default stage, image format.
-* **Pipeline**  — workers, input DPI, voice control toggle.
-* **Paths**     — last-used project dir / export dir (editable + browse).
-
-Widgets are stocked from existing reusable pieces wherever possible
-(LanguageTagInput, the thumb-size slider geometry, the PDF-compression
-combo entries) so the look stays consistent with the main window.
+One column of titled sections, one row per setting: its name and a short
+explanation on the left, its control on the right. A setting that a tab of
+the project window holds (export format, camera, capture dpi, thumbnail
+size) is not repeated here.
 """
 
 from __future__ import annotations
@@ -26,83 +18,27 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QCoreApplication, Qt, Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDoubleSpinBox,
-    QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel,
-    QLineEdit, QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox,
-    QToolButton, QVBoxLayout, QWidget,
+    QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
+    QPushButton, QScrollArea, QSlider, QVBoxLayout, QWidget,
 )
 
 from aglaia.app_data import db as cfg
+from aglaia.app_data.supporter import is_supporter_key
 from aglaia.gui.LanguageTagInput import LanguageTagInput
 from aglaia.gui.colors import (
-    COLOR_FONT_PRIMARY,
-    COLOR_FONT_SECTION_LABEL,
-    COLOR_OUTLINE_GHOST,
+    COLOR_FONT_PRIMARY, COLOR_OUTLINE_SUBTLE, COLOR_SUCCESS, COLOR_WARNING,
 )
-from aglaia.gui.widgets import Card
+from aglaia.gui.widgets import Switch
 
+_HIDDEN_WARNINGS = (cfg.KEY_WORKERS_RAM_WARN_DISMISSED,
+                    cfg.KEY_LAYOUT_HEURISTIC_NO_WARN,
+                    cfg.KEY_MODELS_PROMPT_DISMISSED)
 
-# Responsive column breakpoints (window width in px):
-#   < 900            → 1 col  (narrow side panes)
-#   900 .. 1600      → 2 cols
-#   >= 1600          → 3 cols (wide / full-screen Settings window)
-# Cards stay readable: the widest form label ("Langues par défaut (Apple
-# uniquement)") still fits in a 3-col cell at ~530 px.
-_FLEX_BREAKPOINT_PX = 900
-_FLEX_BREAKPOINT_3COL_PX = 1600
-
-
-class _FlexGrid(QWidget):
-    """Responsive grid: 1 / 2 / 3 columns by width (see breakpoints).
-
-    Stretch is split equally across the active column count so cards
-    grow / shrink in lockstep without slanting the layout."""
-
-    def __init__(self, items: list[QWidget], parent: QWidget | None = None):
-        super().__init__(parent)
-        self._items = items
-        self._grid = QGridLayout(self)
-        self._grid.setContentsMargins(0, 0, 0, 0)
-        self._grid.setHorizontalSpacing(16)
-        self._grid.setVerticalSpacing(16)
-        self._cols = 0
-        self._relayout(2)
-
-    def _relayout(self, cols: int) -> None:
-        if cols == self._cols:
-            return
-        self._cols = cols
-        # Detach every item without destroying it so we can re-add to
-        # the freshly-rebuilt grid.
-        while self._grid.count():
-            it = self._grid.takeAt(0)
-            w = it.widget()
-            if w is not None:
-                # hide() first — Qt re-shows a visible, implicitly-shown
-                # widget after reparent; with no parent that's a bare
-                # top-level window flash.
-                w.hide()
-                w.setParent(None)
-        for i, w in enumerate(self._items):
-            row, col = divmod(i, cols)
-            self._grid.addWidget(w, row, col)
-            w.show()  # undo the explicit hide() from the clear above
-        # Reset stretch — only the active columns share width.
-        for c in range(4):
-            self._grid.setColumnStretch(c, 1 if c < cols else 0)
-
-    def resizeEvent(self, ev) -> None:  # noqa: N802
-        w = self.width()
-        if w >= _FLEX_BREAKPOINT_3COL_PX:
-            cols = 3
-        elif w >= _FLEX_BREAKPOINT_PX:
-            cols = 2
-        else:
-            cols = 1
-        self._relayout(cols)
-        super().resizeEvent(ev)
+#: Wider, the eye loses the line between a name and its control.
+_COLUMN_MAX_PX = 760
+_CONTROL_PX = 300
 
 
 def QT_TRANSLATE_NOOP(context: str, text: str) -> str:  # noqa: N802 — Qt naming
@@ -117,16 +53,6 @@ THEMES = [
     (QT_TRANSLATE_NOOP("SettingsTab", "Light"), "light"),
     (QT_TRANSLATE_NOOP("SettingsTab", "Dark"), "dark"),
 ]
-COMPRESSION_OPTIONS = [
-    (QT_TRANSLATE_NOOP("SettingsTab", "Auto"), "auto"),
-    (QT_TRANSLATE_NOOP("SettingsTab", "JBIG2 (smallest)"), "jbig2"),
-    (QT_TRANSLATE_NOOP("SettingsTab", "CCITT G4"), "g4"),
-    (QT_TRANSLATE_NOOP("SettingsTab", "Native (color)"), "native"),
-]
-IMAGE_FORMATS = [
-    (QT_TRANSLATE_NOOP("SettingsTab", "JPG"), "jpg"),
-    (QT_TRANSLATE_NOOP("SettingsTab", "PNG"), "png"),
-]
 
 
 class _PathRow(QWidget):
@@ -136,11 +62,9 @@ class _PathRow(QWidget):
         super().__init__(parent)
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(4)
+        row.setSpacing(8)
         self.edit = QLineEdit(initial)
-        browse = QToolButton()
-        browse.setText("…")
-        browse.setToolTip(self.tr("Browse…"))
+        browse = QPushButton(self.tr("Browse…"))
         browse.clicked.connect(self._pick)
         row.addWidget(self.edit, 1)
         row.addWidget(browse)
@@ -158,53 +82,48 @@ class _PathRow(QWidget):
 class SettingsTab(QWidget):
     """Tab-hosted config editor. Saves on Apply, discards on Cancel.
 
-    `applied` fires after the in-memory state has been flushed to the
-    per-user config DB so the host (MainWindow) can re-read its caches;
-    `cancel_requested` fires when the user backs out without saving.
-    The host owns the tab lifecycle and removes it on either signal.
+    `applied` fires after the values are in the per-user config DB so the host
+    (MainWindow) can re-read its caches; `cancel_requested` fires when the user
+    backs out without saving. The host removes the tab on either signal.
     """
 
     applied = Signal()
     cancel_requested = Signal()
     open_downloader_requested = Signal()
+    edit_shortcuts_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setMinimumWidth(540)
-
-        # ── load current values ──────────────────────────────────
         with cfg.session() as conn:
             cfg.bootstrap(conn)
             self._values: dict[str, Any] = cfg.items(conn)
 
-        # Each section is its own Card; a responsive 2-col flex grid
-        # lays them out side-by-side above 900 px and stacks them into
-        # one column below. Recovers the vertical real estate that the
-        # full-width one-column layout was wasting on wide windows.
-        cards = [
-            self._card(self.tr("Appearance"), self._build_appearance_section()),
-            self._card(self.tr("View"),       self._build_view_section()),
-            self._card(self.tr("OCR"),        self._build_ocr_section()),
-            self._card(self.tr("Export"),     self._build_export_section()),
-            self._card(self.tr("Pipeline"),   self._build_pipeline_section()),
-            self._card(self.tr("Paths"),      self._build_paths_section()),
-            self._card(self.tr("Models"),     self._build_models_section()),
-            self._card(self.tr("About"),      self._build_about_section()),
-        ]
-        body = QWidget()
-        body_v = QVBoxLayout(body)
-        body_v.setContentsMargins(0, 0, 0, 0)
-        body_v.setSpacing(0)
-        body_v.addWidget(_FlexGrid(cards))
-        body_v.addStretch(1)
+        column = QWidget()
+        column.setMaximumWidth(_COLUMN_MAX_PX)
+        self._column = QVBoxLayout(column)
+        self._column.setContentsMargins(0, 0, 0, 0)
+        self._column.setSpacing(14)
+        self._build_general()
+        self._build_scanning()
+        self._build_ocr()
+        self._build_export()
+        self._build_files()
+        self._build_updates()
+        self._column.addStretch(1)
 
+        body = QWidget()
+        body_h = QHBoxLayout(body)
+        body_h.setContentsMargins(8, 8, 8, 8)
+        body_h.addStretch(1)
+        body_h.addWidget(column, 100)
+        body_h.addStretch(1)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setWidget(body)
 
-        # ── buttons ─────────────────────────────────────────────
         btn_row = QHBoxLayout()
         btn_row.addStretch(1)
         cancel_btn = QPushButton(self.tr("Cancel"))
@@ -221,46 +140,62 @@ class SettingsTab(QWidget):
         v.addWidget(scroll, 1)
         v.addLayout(btn_row)
 
-    # ── section chrome ──────────────────────────────────────────
-    @staticmethod
-    def _card(title: str, content: QWidget) -> Card:
-        """Card with a heading + thin underline + the section's body.
+    # ── layout ──────────────────────────────────────────────────
 
-        Same visual rhythm as before, just wrapped in a `Card` so the
-        2-col flex layout has discrete blocks to flow around."""
-        card = Card()
-        body = card.layout()
+    def _section(self, title: str) -> None:
+        if self._column.count():
+            rule = QFrame()
+            rule.setFixedHeight(1)
+            rule.setStyleSheet(f"background-color: {COLOR_OUTLINE_SUBTLE};")
+            self._column.addSpacing(6)
+            self._column.addWidget(rule)
+            self._column.addSpacing(6)
         head = QLabel(title)
-        # Section title color follows the active text palette so light
-        # mode shows dark text (not white-on-white).
         head.setStyleSheet(
-            f"color: {COLOR_FONT_PRIMARY}; font-weight: 600; font-size: 14px;"
-            " letter-spacing: 0.3px;"
-        )
-        body.addWidget(head)
-        rule = QFrame()
-        rule.setFrameShape(QFrame.Shape.HLine)
-        rule.setStyleSheet(f"color: {COLOR_OUTLINE_GHOST};"
-                           f" background-color: {COLOR_OUTLINE_GHOST};")
-        rule.setFixedHeight(1)
-        body.addWidget(rule)
-        content.setSizePolicy(QSizePolicy.Policy.Preferred,
-                              QSizePolicy.Policy.Maximum)
-        body.addWidget(content)
-        card.setSizePolicy(QSizePolicy.Policy.Expanding,
-                           QSizePolicy.Policy.Preferred)
-        return card
+            f"color: {COLOR_FONT_PRIMARY}; font-weight: 600; font-size: 15px;")
+        self._column.addWidget(head)
 
-    # ── tabs ────────────────────────────────────────────────────
+    def _row(self, name: str, control: QWidget, help_text: str = "",
+             *, width: int = _CONTROL_PX) -> QLabel | None:
+        """One setting. Returns the label of the explanation, if any."""
+        row = QHBoxLayout()
+        row.setSpacing(24)
+        text = QVBoxLayout()
+        text.setSpacing(2)
+        text.addStretch(1)
+        text.addWidget(QLabel(name))
+        note = None
+        if help_text:
+            note = QLabel(help_text)
+            note.setObjectName("HelpText")
+            note.setWordWrap(True)
+            text.addWidget(note)
+        text.addStretch(1)
+        row.addLayout(text, 1)
+        if isinstance(control, Switch):
+            control.setAccessibleName(name)
+        else:
+            control.setFixedWidth(width)
+        row.addWidget(control, 0, Qt.AlignmentFlag.AlignRight
+                      | Qt.AlignmentFlag.AlignVCenter)
+        self._column.addLayout(row)
+        return note
 
-    def _build_appearance_section(self) -> QWidget:
-        w = QWidget()
-        form = QFormLayout(w)
+    def _switch(self, key: str, default: bool) -> Switch:
+        w = Switch()
+        w.setChecked(bool(self._values.get(key, default)))
+        return w
+
+    # ── sections ────────────────────────────────────────────────
+
+    def _build_general(self) -> None:
+        self._section(self.tr("General"))
         self.theme_combo = QComboBox()
         for label, value in THEMES:
             self.theme_combo.addItem(self.tr(label), value)
         self._select_by_data(self.theme_combo, self._values.get(cfg.KEY_THEME, "system"))
-        form.addRow(self.tr("Theme:"), self.theme_combo)
+        self._row(self.tr("Theme"), self.theme_combo,
+                  self.tr("Changes at the next start."))
 
         from aglaia.i18n import SUPPORTED_LOCALES
         self.language_combo = QComboBox()
@@ -268,42 +203,123 @@ class SettingsTab(QWidget):
             self.language_combo.addItem(self.tr(label), value)
         self._select_by_data(self.language_combo,
                              self._values.get(cfg.KEY_LANGUAGE, ""))
-        self.language_combo.setToolTip(
-            self.tr("Restart Aglaïa to apply a language change.")
-        )
-        form.addRow(self.tr("Language:"), self.language_combo)
-        return w
+        self._row(self.tr("Language"), self.language_combo,
+                  self.tr("Changes at the next start."))
 
-    def _build_view_section(self) -> QWidget:
-        w = QWidget()
-        form = QFormLayout(w)
-        cur = int(self._values.get(cfg.KEY_THUMB_SIZE, 150))
-        slider_row = QHBoxLayout()
-        self.thumb_slider = QSlider(Qt.Orientation.Horizontal)
-        self.thumb_slider.setRange(80, 400)
-        self.thumb_slider.setValue(cur)
-        self.thumb_value = QLabel(self.tr("{n} px").format(n=cur))
-        self.thumb_value.setMinimumWidth(60)
-        self.thumb_slider.valueChanged.connect(
-            lambda v: self.thumb_value.setText(self.tr("{n} px").format(n=v))
-        )
-        slider_row.addWidget(self.thumb_slider, 1)
-        slider_row.addWidget(self.thumb_value)
+        self.warnings_btn = QPushButton(self.tr("Show again"))
+        self.warnings_btn.setEnabled(
+            any(self._values.get(k) for k in _HIDDEN_WARNINGS))
+        self.warnings_btn.clicked.connect(self._show_warnings_again)
+        self._row(self.tr("Hidden warnings"), self.warnings_btn, self.tr(
+            "The messages for which you chose not to be asked again."))
+
+        # A tip buys the right to hide the tip buttons. Version 1.0.1 let
+        # anybody hide them: who did keeps that choice.
+        self._tips_hidden = bool(self._values.get(cfg.KEY_DISABLE_TIP_BUTTONS))
+        self.supporter_edit = QLineEdit()
+        self.tip_check = Switch()
+        self.tip_check.setChecked(not self._tips_hidden)
+        if self._values.get(cfg.KEY_SUPPORTER) or self._tips_hidden:
+            self._row(self.tr("Show the tip buttons"), self.tip_check,
+                      self.tr("Thank you for your support!"))
+            return
+        self.supporter_edit.setPlaceholderText(self.tr("Paste the key here"))
+        self._supporter_note = self._row(
+            self.tr("Supporter key"), self.supporter_edit, self._supporter_help())
+        self.supporter_edit.textChanged.connect(self._check_supporter_key)
+
+    def _supporter_help(self) -> str:
+        return self.tr("You get it with a tip. It hides the tip buttons.")
+
+    def _check_supporter_key(self, text: str) -> None:
+        good = is_supporter_key(text)
+        self.tip_check.setChecked(not good)
+        assert self._supporter_note is not None
+        self._supporter_note.setText(
+            self.tr("Thank you for your support! Press Apply to hide the tip buttons.")
+            if good else self.tr("This is not a valid key.") if text.strip()
+            else self._supporter_help())
+        self._supporter_note.setStyleSheet(
+            f"color: {COLOR_SUCCESS};" if good else
+            f"color: {COLOR_WARNING};" if text.strip() else "")
+
+    def _show_warnings_again(self) -> None:
+        with cfg.session() as conn:
+            for key in _HIDDEN_WARNINGS:
+                cfg.set(conn, key, False)
+        self.warnings_btn.setEnabled(False)
+
+    def _build_scanning(self) -> None:
+        from aglaia.gui.ModePicker import pipeline_choices
+        self._section(self.tr("Scanning"))
+        self.pipeline_combo = QComboBox()
+        for label, file_name in pipeline_choices():
+            self.pipeline_combo.addItem(label, file_name)
+        self._select_by_data(self.pipeline_combo,
+                             self._values.get(cfg.KEY_DEFAULT_PIPELINE, ""))
+        self._first_pipeline = self.pipeline_combo.currentData()
+        self._row(self.tr("Pipeline for new projects"), self.pipeline_combo,
+                  self.tr("Selected first when you create a project."))
+
+        self.restore_btn = QPushButton(self.tr("Restore…"))
+        self.restore_btn.clicked.connect(self._restore_pipelines)
+        self._row(self.tr("Original pipelines"), self.restore_btn, self.tr(
+            "Puts back the version of the app where you changed one."))
+        self._sync_restore()
+
+        keys_btn = QPushButton(self.tr("Edit…"))
+        keys_btn.clicked.connect(self.edit_shortcuts_requested)
+        self._row(self.tr("Keyboard shortcuts"), keys_btn,
+                  self.tr("Also in the Capture tab."))
+
+        self.voice_check = self._switch(cfg.KEY_VOICE_AT_STARTUP, False)
+        self._row(self.tr("Voice commands"), self.voice_check,
+                  self.tr("Listens as soon as a capture project opens."))
+
+        from aglaia.gui import capture_sound
+        self.sound_check = self._switch(cfg.KEY_CAPTURE_SOUND, False)
+        # Hear it before you choose it.
+        self.sound_check.toggled.connect(lambda on: on and capture_sound.play())
+        self._row(self.tr("Sound at each capture"), self.sound_check, self.tr(
+            "Tells you that the page is saved, without a look at the screen."))
+
+        # Slider position 0 = AUTO (CPU-budget derived); 1..N = manual count.
+        from aglaia.worker_count import auto_workers
+        auto = auto_workers()
+
+        def shown(v: int) -> str:
+            return self.tr("auto ({n})").format(n=auto) if v == 0 else str(v)
+        cur = max(0, min(16, int(self._values.get(cfg.KEY_WORKERS, 0))))
+        self.workers_slider = QSlider(Qt.Orientation.Horizontal)
+        self.workers_slider.setRange(0, 16)
+        self.workers_slider.setValue(cur)
+        self.workers_value = QLabel(shown(cur))
+        self.workers_value.setMinimumWidth(64)
+        self.workers_slider.valueChanged.connect(
+            lambda v: self.workers_value.setText(shown(v)))
         wrap = QWidget()
-        wrap.setLayout(slider_row)
-        form.addRow(self.tr("Thumbnail size:"), wrap)
-        return w
+        h = QHBoxLayout(wrap)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.addWidget(self.workers_slider, 1)
+        h.addWidget(self.workers_value)
+        self._row(self.tr("Pages processed at the same time"), wrap, self.tr(
+            "Automatic suits most computers. Changes at the next start."))
 
-    def _build_ocr_section(self) -> QWidget:
-        w = QWidget()
-        form = QFormLayout(w)
+    def _build_ocr(self) -> None:
+        self._section(self.tr("Text recognition (OCR)"))
         from aglaia.workers.ocr import ENGINE_REGISTRY
-        self.ocr_engine_combo = QComboBox()
-        for name in ENGINE_REGISTRY.keys():
-            self.ocr_engine_combo.addItem(name, name)
+        from aglaia.workers.ocr.apple_caps import probe_apple_caps
         defaults = self._values.get(cfg.KEY_OCR_DEFAULTS) or {}
-        self._select_by_data(self.ocr_engine_combo,
-                             defaults.get("engine", "apple_vision"))
+        chosen = defaults.get("engine", "apple_vision")
+        mac = probe_apple_caps().is_macos
+        self.ocr_engine_combo = QComboBox()
+        for name, cls in ENGINE_REGISTRY.items():
+            if name.startswith("apple_") and not mac and name != chosen:
+                continue
+            self.ocr_engine_combo.addItem(getattr(cls, "display", "") or name, name)
+        self._select_by_data(self.ocr_engine_combo, chosen)
+        self._row(self.tr("Default engine"), self.ocr_engine_combo)
+
         self.ocr_langs = LanguageTagInput()
         self.ocr_langs.set_tags(list(defaults.get("languages") or ["fr-FR"]))
         # Vision's actual supported set — only the Apple engines use it.
@@ -312,151 +328,112 @@ class SettingsTab(QWidget):
             self.ocr_langs.set_allowed_languages(supported_languages())
         except Exception:
             pass
-        form.addRow(self.tr("Default engine:"), self.ocr_engine_combo)
-        form.addRow(self.tr("Default languages (Apple only):"), self.ocr_langs)
-        return w
+        self._row(self.tr("Languages of the texts"), self.ocr_langs,
+                  self.tr("For the Apple engines. The others find the language."))
 
-    def _build_export_section(self) -> QWidget:
-        w = QWidget()
-        form = QFormLayout(w)
-        defaults = self._values.get(cfg.KEY_EXPORT_DEFAULTS) or {}
-        self.export_compression = QComboBox()
-        for label, value in COMPRESSION_OPTIONS:
-            self.export_compression.addItem(self.tr(label), value)
-        self._select_by_data(self.export_compression,
-                             defaults.get("compression", "auto"))
-        self.export_format = QComboBox()
-        for label, value in IMAGE_FORMATS:
-            self.export_format.addItem(self.tr(label), value)
-        self._select_by_data(self.export_format,
-                             defaults.get("image_format", "jpg"))
-        self.export_stage = QLineEdit(defaults.get("stage") or "")
-        self.export_stage.setPlaceholderText(
-            self.tr("Leave empty for chosen-output (Selected scans)")
-        )
-        form.addRow(self.tr("Default compression:"), self.export_compression)
-        form.addRow(self.tr("Default image format:"), self.export_format)
-        form.addRow(self.tr("Default export stage:"), self.export_stage)
-        return w
+    def _build_export(self) -> None:
+        from aglaia.gui.sidebar.tabs.ExportTab import jbig2_available
+        self._section(self.tr("PDF export"))
+        self.jbig2_check = self._switch(cfg.KEY_PDF_JBIG2, True)
+        self._row(self.tr("Smallest black and white pages (JBIG2)"),
+                  self.jbig2_check, self.tr(
+            "About 30% smaller. Turn it off if another program cannot read "
+            "the PDF.") if jbig2_available() else self.tr(
+            "Not available in this version of the app."))
+        self.jbig2_check.setEnabled(jbig2_available())
+        self.ocr_layer_check = self._switch(cfg.KEY_PDF_OCR_LAYER, True)
+        self._row(self.tr("Searchable text"), self.ocr_layer_check, self.tr(
+            "Adds the OCR text to the PDF, when the project has it."))
 
-    def _build_pipeline_section(self) -> QWidget:
-        w = QWidget()
-        form = QFormLayout(w)
-        # Workers slider: 1..10 with live read-out. The hard floor is 1
-        # (no parallelism); the 10-worker ceiling matches the practical
-        # limit before SQLite contention + RSS pressure dominates gains.
-        # Slider position 0 = AUTO (CPU-budget derived); 1..N = manual count.
-        from aglaia.worker_count import auto_workers
-        self._auto_workers = auto_workers()
-        cur_workers = int(self._values.get(cfg.KEY_WORKERS, 0))
-        cur_workers = max(0, min(16, cur_workers))
-        workers_row = QHBoxLayout()
-        self.workers_slider = QSlider(Qt.Orientation.Horizontal)
-        self.workers_slider.setRange(0, 16)
-        self.workers_slider.setValue(cur_workers)
-        self.workers_slider.setTickPosition(QSlider.TickPosition.TicksBelow)
-        self.workers_slider.setTickInterval(1)
-
-        def _fmt_workers(v: int) -> str:
-            return self.tr("auto ({n})").format(n=self._auto_workers) if v == 0 else str(v)
-
-        self.workers_value = QLabel(_fmt_workers(cur_workers))
-        self.workers_value.setMinimumWidth(56)
-        self.workers_slider.valueChanged.connect(
-            lambda v: self.workers_value.setText(_fmt_workers(v))
-        )
-        self.workers_slider.setToolTip(self.tr(
-            "Pipeline worker processes. 0 = auto (sized to the CPU)."))
-        workers_row.addWidget(self.workers_slider, 1)
-        workers_row.addWidget(self.workers_value)
-        workers_wrap = QWidget()
-        workers_wrap.setLayout(workers_row)
-        self.input_dpi_spin = QDoubleSpinBox()
-        self.input_dpi_spin.setRange(50.0, 1200.0)
-        self.input_dpi_spin.setSingleStep(50.0)
-        self.input_dpi_spin.setValue(float(self._values.get(cfg.KEY_INPUT_DPI, 100.0)))
-        self.input_dpi_spin.setSuffix(" dpi")
-        self.camera_spin = QSpinBox()
-        self.camera_spin.setRange(0, 15)
-        self.camera_spin.setValue(int(self._values.get(cfg.KEY_CAMERA_ID, 0)))
-        self.voice_check = QCheckBox(self.tr("Enable voice commands at startup"))
-        self.voice_check.setChecked(bool(self._values.get(cfg.KEY_VOICE_CONTROL, False)))
-        self.tip_disable_check = QCheckBox(self.tr("Hide tip buttons"))
-        self.tip_disable_check.setChecked(
-            bool(self._values.get(cfg.KEY_DISABLE_TIP_BUTTONS, False))
-        )
-        # Tooltip mirrors what the Ko-Fi tip-jar page itself says so the
-        # user knows what they'd otherwise be clicking.
-        self.tip_disable_check.setToolTip(
-            self.tr(
-                "Hide the heart-shaped “Tip” shortcut in the status bar and "
-                "the “Tip the developer!” link on the startup screen.\n\n"
-                "What the tip button links to:\n"
-                "Buy yb85 a coffee — tips keep Aglaïa free and ad-free."
-            )
-        )
-        form.addRow(self.tr("Worker processes:"), workers_wrap)
-        form.addRow(self.tr("Input DPI:"), self.input_dpi_spin)
-        form.addRow(self.tr("Camera ID:"), self.camera_spin)
-        form.addRow("", self.voice_check)
-        form.addRow("", self.tip_disable_check)
-        return w
-
-    def _build_models_section(self) -> QWidget:
-        w = QWidget()
-        form = QFormLayout(w)
-        self.models_dir_row = _PathRow(
-            str(self._values.get(cfg.KEY_MODELS_DIR, "") or "")
-        )
-        self.models_dir_row.edit.setPlaceholderText(
-            self.tr("models  (a relative path goes inside Aglaïa's data folder)")
-        )
-        form.addRow(self.tr("ML models directory:"), self.models_dir_row)
-
-        from aglaia.app_data import models_dir as _md
+    def _build_files(self) -> None:
+        from aglaia.app_data import app_data_dir
+        from aglaia.app_data.filetype_register import filetype_registration_available
         from aglaia.gui.path_reveal import make_label_paths_clickable
-        _mdp = _md()
-        effective = QLabel(
-            self.tr('<i>Effective: <a href="{p}">{p}</a></i>').format(p=_mdp))
-        effective.setStyleSheet(f"color: {COLOR_FONT_SECTION_LABEL};")
-        effective.setTextFormat(Qt.TextFormat.RichText)
-        effective.setWordWrap(True)
-        effective.setToolTip(self.tr("Click to reveal in your file manager"))
-        make_label_paths_clickable(effective)
-        self._models_effective_label = effective
+        self._section(self.tr("Files"))
+        self.models_dir_row = _PathRow(
+            str(self._values.get(cfg.KEY_MODELS_DIR, "") or ""))
+        self.models_dir_row.edit.setPlaceholderText(self.tr("Default folder"))
+        note = self._row(self.tr("Folder of the models"), self.models_dir_row, "-")
+        assert note is not None
+        make_label_paths_clickable(note)
+        self._models_effective_label = note
         self.models_dir_row.edit.textChanged.connect(self._refresh_models_effective)
-        form.addRow(effective)
+        self._refresh_models_effective()
 
         open_btn = QPushButton(self.tr("Open model downloader…"))
         open_btn.clicked.connect(self._open_downloader)
-        form.addRow(open_btn)
-        return w
+        self._row(self.tr("Models"), open_btn, self.tr(
+            "Page detection, voice commands and local OCR use them."))
 
-    def _build_about_section(self) -> QWidget:
-        w = QWidget()
-        form = QFormLayout(w)
+        reg = QWidget()
+        h = QHBoxLayout(reg)
+        h.setContentsMargins(0, 0, 0, 0)
+        reg_btn = QPushButton(self.tr("Register"))
+        reg_btn.clicked.connect(self._register_filetype)
+        unreg_btn = QPushButton(self.tr("Unregister"))
+        unreg_btn.clicked.connect(self._unregister_filetype)
+        # A source or CLI run has no app to bind the files to.
+        if not filetype_registration_available():
+            reg_btn.setEnabled(False)
+            reg_btn.setToolTip(self.tr(
+                "Available only from the installed Aglaïa.app — not a CLI / "
+                "source run."))
+        h.addWidget(reg_btn, 1)
+        h.addWidget(unreg_btn)
+        self._row(self.tr("Project files (.agl)"), reg, self.tr(
+            "A double click on a project opens it in Aglaïa."))
+
+        show_btn = QPushButton(self.tr("Show the folder"))
+        show_btn.clicked.connect(self._show_data_folder)
+        self._row(self.tr("Settings, pipelines and plugins"), show_btn,
+                  str(app_data_dir()))
+
+    def _build_updates(self) -> None:
         from aglaia.app_data import APP_NAME
         from aglaia.gui.AboutDialog import app_version
-        ver = QLabel(self.tr("{name} v{ver}").format(
-            name=APP_NAME, ver=app_version()))
-        ver.setStyleSheet(f"color: {COLOR_FONT_SECTION_LABEL};")
-        form.addRow(ver)
-        self.update_check_box = QCheckBox(
-            self.tr("Look for a new version once a day"))
-        self.update_check_box.setChecked(
-            bool(self._values.get(cfg.KEY_UPDATE_CHECK, True)))
-        form.addRow(self.update_check_box)
-        sent = QLabel(self.tr(
+        self._section(self.tr("Updates"))
+        self.update_check_box = self._switch(cfg.KEY_UPDATE_CHECK, True)
+        self._row(self.tr("Look for a new version once a day"),
+                  self.update_check_box, self.tr(
             "This sends the version of Aglaïa, the system and its version, and "
             "the processor type to aglaia.bibli.cc, which also records the "
             "country. Nothing is installed."))
-        sent.setObjectName("HelpText")
-        sent.setWordWrap(True)
-        form.addRow(sent)
         about_btn = QPushButton(self.tr("About Aglaïa…"))
         about_btn.clicked.connect(self._open_about)
-        form.addRow(about_btn)
-        return w
+        self._row(self.tr("{name} v{ver}").format(
+            name=APP_NAME, ver=app_version()), about_btn)
+
+    # ── actions ─────────────────────────────────────────────────
+
+    def _sync_restore(self) -> None:
+        from aglaia.app_data import bundled_pipelines_dir, pipelines_dir
+        from aglaia.app_data.pipeline_copies import changed_copies
+        self._changed = changed_copies(bundled_pipelines_dir(), pipelines_dir())
+        self.restore_btn.setEnabled(bool(self._changed))
+
+    def _restore_pipelines(self) -> None:
+        from PySide6.QtWidgets import QMessageBox
+
+        from aglaia.app_data import bundled_pipelines_dir, pipelines_dir
+        from aglaia.app_data.pipeline_copies import restore_shipped
+        names = "\n".join(p.stem for p in self._changed)
+        ask = QMessageBox.question(
+            self, self.tr("Original pipelines"), self.tr(
+                "Replace these pipelines with the version of the app?\n\n{names}\n\n"
+                "Your versions are kept in a folder beside them. Projects that "
+                "exist do not change.").format(names=names))
+        if ask != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            restore_shipped(bundled_pipelines_dir(), pipelines_dir())
+        except OSError as e:
+            QMessageBox.warning(self, self.tr("Original pipelines"), str(e))
+        self._sync_restore()
+
+    def _show_data_folder(self) -> None:
+        from aglaia.app_data import app_data_dir
+        from aglaia.gui.path_reveal import reveal_path
+        reveal_path(app_data_dir())
 
     def _open_about(self) -> None:
         from aglaia.gui.AboutDialog import show_about
@@ -465,7 +442,6 @@ class SettingsTab(QWidget):
     def _refresh_models_effective(self) -> None:
         # Show what `models_dir()` *would* return given the live edit
         # (without persisting), so the user can sanity-check before Apply.
-        from pathlib import Path
         from aglaia.app_data import app_data_dir
         raw = self.models_dir_row.edit.text().strip()
         if not raw:
@@ -473,66 +449,10 @@ class SettingsTab(QWidget):
         else:
             p = Path(raw).expanduser()
             shown = p if p.is_absolute() else app_data_dir() / p
-        self._models_effective_label.setText(
-            self.tr('<i>Effective: <a href="{p}">{p}</a></i>').format(p=shown)
-        )
+        self._models_effective_label.setText(f'<a href="{shown}">{shown}</a>')
 
     def _open_downloader(self) -> None:
         self.open_downloader_requested.emit()
-
-    def _build_paths_section(self) -> QWidget:
-        w = QWidget()
-        form = QFormLayout(w)
-        self.cwd_project_row = _PathRow(str(self._values.get(cfg.KEY_CWD_PROJECT, "")))
-        self.cwd_export_row = _PathRow(str(self._values.get(cfg.KEY_CWD_EXPORT, "")))
-        form.addRow(self.tr("Project dir:"), self.cwd_project_row)
-        form.addRow(self.tr("Export dir:"), self.cwd_export_row)
-
-        # Show APP_DATA dir for transparency — clickable to reveal in the
-        # OS file manager.
-        from aglaia.app_data import app_data_dir
-        from aglaia.gui.path_reveal import make_label_paths_clickable
-        _adp = app_data_dir()
-        _db = _adp / "aglaia-config.db"
-        info = QLabel(
-            self.tr(
-                '<i>Data folder: <a href="{p}">{p}</a></i><br>'
-                '<i>Settings: <a href="{db}">aglaia-config.db</a>, '
-                "inside it</i>"
-            ).format(p=_adp, db=_db)
-        )
-        info.setStyleSheet(f"color: {COLOR_FONT_SECTION_LABEL};")
-        info.setTextFormat(Qt.TextFormat.RichText)
-        info.setWordWrap(True)
-        info.setToolTip(self.tr("Click to reveal in your file manager"))
-        make_label_paths_clickable(info)
-        form.addRow(info)
-
-        # File-type registration — best-effort per-platform binding so
-        # double-clicking a .agl in Finder/Explorer/file manager opens
-        # Aglaïa. Implementation lives in aglaia.app_data.filetype_register.
-        reg_row = QHBoxLayout()
-        reg_btn = QPushButton(self.tr("Open .agl files with this app"))
-        reg_btn.clicked.connect(self._register_filetype)
-        unreg_btn = QPushButton(self.tr("Unregister"))
-        unreg_btn.clicked.connect(self._unregister_filetype)
-        # Only meaningful when there's a real app to bind to — disable for a
-        # CLI / `python -m aglaia` / source run (no .app → would bind .agl to
-        # the Python process).
-        from aglaia.app_data.filetype_register import (
-            filetype_registration_available)
-        if not filetype_registration_available():
-            reg_btn.setEnabled(False)
-            reg_btn.setToolTip(self.tr(
-                "Available only from the installed Aglaïa.app — not a CLI / "
-                "source run."))
-        reg_row.addWidget(reg_btn)
-        reg_row.addWidget(unreg_btn)
-        reg_row.addStretch(1)
-        reg_wrap = QWidget()
-        reg_wrap.setLayout(reg_row)
-        form.addRow(reg_wrap)
-        return w
 
     def _register_filetype(self) -> None:
         from aglaia.app_data.filetype_register import register_filetype
@@ -569,35 +489,26 @@ class SettingsTab(QWidget):
             cfg.set(conn, cfg.KEY_THEME, self.theme_combo.currentData())
             cfg.set(conn, cfg.KEY_LANGUAGE,
                     self.language_combo.currentData() or "")
-            cfg.set(conn, cfg.KEY_THUMB_SIZE, int(self.thumb_slider.value()))
-            # Preserve the apple_docs complement choice (owned by the OCR
-            # tab dropdown) — Settings doesn't surface it but must not
-            # clobber it.
-            _prev_ocr = cfg.get(conn, cfg.KEY_OCR_DEFAULTS, {}) or {}
-            _ocr_defaults = {
+            cfg.set(conn, cfg.KEY_DISABLE_TIP_BUTTONS,
+                    not self.tip_check.isChecked())
+            if self._tips_hidden or is_supporter_key(self.supporter_edit.text()):
+                cfg.set(conn, cfg.KEY_SUPPORTER, True)
+            if self.pipeline_combo.currentData() != self._first_pipeline:
+                cfg.set(conn, cfg.KEY_DEFAULT_PIPELINE,
+                        self.pipeline_combo.currentData())
+            cfg.set(conn, cfg.KEY_VOICE_AT_STARTUP, self.voice_check.isChecked())
+            cfg.set(conn, cfg.KEY_CAPTURE_SOUND, self.sound_check.isChecked())
+            cfg.set(conn, cfg.KEY_PDF_JBIG2, self.jbig2_check.isChecked())
+            cfg.set(conn, cfg.KEY_PDF_OCR_LAYER, self.ocr_layer_check.isChecked())
+            cfg.set(conn, cfg.KEY_WORKERS, int(self.workers_slider.value()))
+            # The OCR tab keeps its own choices under this key ("complement").
+            cfg.set(conn, cfg.KEY_OCR_DEFAULTS, {
+                **(cfg.get(conn, cfg.KEY_OCR_DEFAULTS, {}) or {}),
                 "engine": self.ocr_engine_combo.currentData(),
                 "languages": self.ocr_langs.tags(),
-            }
-            if _prev_ocr.get("complement"):
-                _ocr_defaults["complement"] = _prev_ocr["complement"]
-            cfg.set(conn, cfg.KEY_OCR_DEFAULTS, _ocr_defaults)
-            stage = self.export_stage.text().strip() or None
-            cfg.set(conn, cfg.KEY_EXPORT_DEFAULTS, {
-                "compression": self.export_compression.currentData(),
-                "image_format": self.export_format.currentData(),
-                "stage": stage,
             })
-            cfg.set(conn, cfg.KEY_WORKERS, int(self.workers_slider.value()))
-            cfg.set(conn, cfg.KEY_INPUT_DPI, float(self.input_dpi_spin.value()))
-            cfg.set(conn, cfg.KEY_CAMERA_ID, int(self.camera_spin.value()))
-            cfg.set(conn, cfg.KEY_VOICE_CONTROL, bool(self.voice_check.isChecked()))
-            cfg.set(conn, cfg.KEY_DISABLE_TIP_BUTTONS,
-                    bool(self.tip_disable_check.isChecked()))
-            cfg.set(conn, cfg.KEY_CWD_PROJECT, self.cwd_project_row.value())
-            cfg.set(conn, cfg.KEY_CWD_EXPORT, self.cwd_export_row.value())
             cfg.set(conn, cfg.KEY_MODELS_DIR, self.models_dir_row.value())
-            cfg.set(conn, cfg.KEY_UPDATE_CHECK,
-                    bool(self.update_check_box.isChecked()))
+            cfg.set(conn, cfg.KEY_UPDATE_CHECK, self.update_check_box.isChecked())
         from aglaia.gui.UpdateNotice import notifier
         notifier().changed.emit()
         self.applied.emit()

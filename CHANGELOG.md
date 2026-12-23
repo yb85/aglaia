@@ -10,6 +10,15 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **New settings**: the pipeline selected first for new projects, the keyboard
+  shortcuts (also still in the Capture tab), a button that restores the original
+  pipelines and keeps your versions, and one that shows the hidden warnings again.
+- **A sound at each capture**, if you turn it on in Settings: it tells you that the
+  page is saved. It is off by default.
+- **PDF defaults** in Settings: JBIG2 compression and searchable text. The Export tab
+  starts with your choice.
+- **Supporter key**: the key in the thank-you message of a tip hides the tip buttons,
+  in the startup screen and in the sidebar. Who hid them in 1.0.1 keeps them hidden.
 - **A warning on the "Set resolution" card** when its lowest dpi is under 200 and
   the black and white step follows: small letters become coarse.
 - **A step card shows what the project changed** in its pipeline: a coloured edge and
@@ -29,6 +38,10 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **A simpler Settings view**: one column, one line per setting with a short
+  explanation. Settings without any effect are gone (project and export folder,
+  export compression, image format and stage, camera number), and so are the copies
+  of what the toolbar and the Capture tab already keep (thumbnail size, capture dpi).
 - **Pipeline editor in three columns**: steps, parameters, preview. The parameters
   have the full height, and the editor shows the few main ones first, with plain
   names. "All parameters" shows the others (#376).
@@ -66,6 +79,9 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Settings that did nothing now work**: voice commands at startup (off until you
+  turn it on, whatever the old setting said) and the tip button of the sidebar. The
+  size of the scan cards is kept for the next start.
 - **Small pages in the scan cards** no longer disappear behind the buttons: their cell
   has a minimum size. An empty page shows as a white page with the words "Empty
   page", whatever its size.

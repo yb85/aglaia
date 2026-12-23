@@ -139,6 +139,13 @@ def build_about_html() -> str:
 {stack_items}
   </ul>
 
+  <h2>Sound</h2>
+  <p class="kv">Capture sound adapted from
+    <a href="https://freesound.org/s/656026/">Vintage camera shutter firing .wav</a>
+    by jacko4526,
+    <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
+    (cut, mono, quieter)</p>
+
   <h2>Runtime</h2>
   <p class="kv">
     Python {py}<br>

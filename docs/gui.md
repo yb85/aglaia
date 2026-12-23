@@ -116,6 +116,32 @@ indexes shift when devices come and go. An explicit `--transform` on the
 command line wins for that session; setting the transform back to identity
 forgets the entry. (`aglaia/gui/camera_memory.py`)
 
+## Settings
+
+`SettingsTab` is one column of titled sections, one row per setting (name and short
+explanation, then the control). It holds only what no other place of the app sets,
+and each key it writes must have a reader. The OCR tab, the Capture tab (dpi, camera)
+and the toolbar (view, card size under `scan_card_width`) keep their own values.
+Voice commands start with a capture project only if `voice_at_startup` is on.
+
+The tip buttons (startup screen, sidebar) hide with a **supporter key**
+(`aglaia/app_data/supporter.py`). The source has its hash only: never write the key
+in the repository. After that, a switch replaces the field.
+
+The **capture sound** (`gui/capture_sound.py`, `capture_sound`, off by default) plays
+at the end of `MainWindow.capture`, when the page is in the project. The player is the
+system's own (`afplay`, `winsound`, `pw-play` / `paplay` / `aplay`), because the app
+ships without QtMultimedia. Without a player there is no sound and no error.
+The sound is under CC BY 4.0: keep its credit in `ABOUT.md`, in the About window and
+beside the file.
+
+The **PDF defaults** (`pdf_jbig2`, `pdf_ocr_layer`) are how the Export tab starts. A
+change made in that tab counts for the session only. The page size options are
+different: the Export tab itself remembers them.
+
+*Original pipelines* moves the changed copies to `pipelines/replaced-<date>/` before it
+puts the shipped versions back.
+
 ## Pipeline cards and pipeline editor
 
 The **Pipeline** sidebar tab shows one card per step (`PipelineTimingView`), with
@@ -812,7 +838,7 @@ the next camera may be at a different distance (#174).
 
 That fallback is the **last DPI the user set**, not a bare 100 (#208). Every
 `_apply_dpi()` (card, measure-a-distance, typed value) stores the value in the
-app-data config DB under `input_dpi` — the same key as Settings → *Input DPI* —
+app-data config DB under `input_dpi`,
 and `app.py` seeds `options.general.input_dpi` from it when the session was
 given no DPI (`--input-dpi` or the start window win). The rig often has not
 moved, so the old value is the best guess; but it was not measured in this

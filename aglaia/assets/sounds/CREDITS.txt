@@ -1,0 +1,6 @@
+capture.wav is adapted from:
+"Vintage camera shutter firing .wav" by jacko4526
+https://freesound.org/s/656026/
+License: Creative Commons Attribution 4.0
+https://creativecommons.org/licenses/by/4.0/
+Changes: cut to the shutter, mixed to mono, resampled, made quieter.

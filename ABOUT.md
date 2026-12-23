@@ -58,6 +58,10 @@ Transitive sub-dependencies are not listed.
 | PDFium (PDF rendering, page → image) | `pypdfium2` | https://pdfium.googlesource.com/pdfium/ | BSD-3-Clause |
 | MLX (Metal-backed array ops) | `mlx` | https://github.com/ml-explore/mlx | MIT |
 
+### Sound
+
+The capture sound is adapted from **[Vintage camera shutter firing .wav](https://freesound.org/s/656026/)** by **jacko4526**, licensed under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: cut to the shutter, mixed to mono, resampled, and made quieter.
+
 ### License
 
 Aglaïa is released under the **[PolyForm Shield License 1.0.0](https://polyformproject.org/licenses/shield/1.0.0)**. The full text lives in [`LICENSE`](LICENSE) at the project root.

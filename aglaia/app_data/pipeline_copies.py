@@ -108,6 +108,36 @@ def _same_pipeline(a: bytes, b: bytes) -> bool:
         return False
 
 
+def changed_copies(bundled: Path, user: Path) -> list[Path]:
+    """The copies in `user` whose settings differ from the shipped ones."""
+    out = []
+    for src in sorted(bundled.glob("*.yaml")):
+        copy = user / src.name
+        try:
+            if copy.exists() and not _same_pipeline(copy.read_bytes(), src.read_bytes()):
+                out.append(copy)
+        except OSError:
+            continue
+    return out
+
+
+def restore_shipped(bundled: Path, user: Path) -> Path | None:
+    """Put the shipped version of every changed copy back. The changed files
+    go to a dated folder in `user`, which is returned. Pipelines that the user
+    created are not touched."""
+    from datetime import datetime
+    changed = changed_copies(bundled, user)
+    if not changed:
+        return None
+    kept = user / f"replaced-{datetime.now():%Y%m%d-%H%M%S}"
+    kept.mkdir()
+    for copy in changed:
+        _write_atomic(kept / copy.name, copy.read_bytes())
+        copy.unlink()       # `refresh` creates the missing copy again
+    refresh(bundled, user)
+    return kept
+
+
 def newer_shipped(copy: Path) -> Literal["newer", "maybe"] | None:
     """Does the app ship a newer version of this changed copy?
 

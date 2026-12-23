@@ -299,6 +299,9 @@ class ActivityBar(QWidget):
         btn = _TipButton(on_click, self._mid_container)
         self._add_centered(btn, self._mid_layout)
 
+    def set_tip_visible(self, on: bool) -> None:
+        self._mid_container.setVisible(on)
+
     def add_activity(self, name: str, icon_name: str, tooltip: str,
                      *, bottom: bool = False,
                      on_click: Optional[Callable[[], None]] = None) -> None:

@@ -76,6 +76,42 @@ def _summary_line(doc: dict) -> str:
         html.escape(t).replace(" ", "&nbsp;") for t in titles)
 
 
+def _own_pipelines() -> list[tuple[str, Path]]:
+    """`(name, file)` of the pipelines the user created."""
+    skip = ({m.pipeline for m in modes()}
+            | {p.name for p in bundled_pipelines_dir().glob("*.yaml")})
+    out = []
+    for p in sorted(pipelines_dir().glob("*.yaml")):
+        if p.name in skip:
+            continue
+        try:
+            name = parse_yaml(p.read_text(encoding="utf-8")).get("name") or p.stem
+        except OSError:
+            name = p.stem
+        out.append((str(name), p))
+    return out
+
+
+def pipeline_choices() -> list[tuple[str, str]]:
+    """`(name, file name)` of what a new project can start from, in the order
+    of the picker."""
+    return ([(_mode_text(m.name), m.pipeline) for m in modes() if not m.more]
+            + [(name, p.name) for name, p in _own_pipelines()]
+            + [(_mode_text(m.name), m.pipeline) for m in modes() if m.more])
+
+
+def _default_key() -> Optional[str]:
+    """The card of the pipeline chosen in Settings for new projects."""
+    from aglaia.app_data import db as cfg
+    try:
+        with cfg.session() as conn:
+            file_name = str(cfg.get(conn, cfg.KEY_DEFAULT_PIPELINE, "") or "")
+    except Exception:
+        return None
+    mode = mode_for_pipeline(file_name) if file_name else None
+    return mode.key if mode else (f"file:{file_name}" if file_name else None)
+
+
 def _logical(pix: QPixmap) -> QPixmap:
     """`lucide_pixmap` rasterises at 2x and leaves the ratio to the caller.
     Without it a fixed-size label shows only the centre of the glyph. Copy
@@ -289,7 +325,7 @@ class ModePickerPanel(QWidget):
     # ── strip construction ─────────────────────────────────────────────
     def _rebuild_strip(self, select_key: Optional[str] = None) -> None:
         # remember selection
-        select_key = select_key or self._current_key
+        select_key = select_key or self._current_key or _default_key()
         while self._list.count() > 1:  # keep trailing stretch
             item = self._list.takeAt(0)
             w = item.widget()
@@ -297,22 +333,12 @@ class ModePickerPanel(QWidget):
                 w.deleteLater()
         self._cards.clear()
 
-        mode_pipelines = {m.pipeline for m in modes()}
         for m in modes():
             if not m.more:
                 self._add_mode(m)
 
-        # user-created pipelines: in APP_DATA but neither a mode nor a
-        # shipped extra (those stay reachable via the Properties editor).
-        bundled = {p.name for p in bundled_pipelines_dir().glob("*.yaml")}
-        for p in sorted(pipelines_dir().glob("*.yaml")):
-            if p.name in mode_pipelines or p.name in bundled:
-                continue
-            try:
-                nm = parse_yaml(p.read_text(encoding="utf-8")).get("name") or p.stem
-            except OSError:
-                nm = p.stem
-            self._add_card(f"file:{p.name}", str(nm), None, p, lucide="layers")
+        for name, p in _own_pipelines():
+            self._add_card(f"file:{p.name}", name, None, p, lucide="layers")
 
         more = [m for m in modes() if m.more]
         for m in more:
