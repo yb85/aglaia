@@ -265,13 +265,6 @@ class PageRectifier(PageDewarper):
             ctx.anchors, ctx.anchor_init = self._merge_anchors(
                 ctx.auto_anchors, ctx.traced_anchors)
 
-    @staticmethod
-    def _cost_unit(ctx) -> float:
-        """One unit of evidence in cost: the objective sums squared residuals
-        in pix2norm units, so it is the keypoint noise variance (≈ 0.5
-        analysis px)."""
-        return (0.5 * 2.0 / max(ctx.small.shape[:2])) ** 2
-
     def _glyph_scale(self, ctx):
         """The page's letter sizes (#321), measured on the full-resolution
         crop along the detected text lines, in the solver's units — or None

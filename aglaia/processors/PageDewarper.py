@@ -2556,7 +2556,9 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             fit = _fit(None, seed)
             if best is None or fit.fun < best.fun:
                 best, x_seed = fit, seed
-        if not weak and self.multistart_grid:
+        if (not weak and self.multistart_grid
+                and best.fun > (self._GRID_MIN_COST * self._cost_unit(ctx)
+                                * sum(ctx.span_counts))):
             best, x_seed = self._grid_start(ctx, best, x_seed,
                                             _objective, _minimize)
         # No spine term on a weak page (#248): with a few short lines any γ
@@ -2602,6 +2604,17 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
     _GRID_DIMS = (0.5, 2.0)
     _GRID_ASPECT = 1.25
     _GRID_ITERATIONS = 15
+    #: The screen runs only on a fit that costs more than this per keypoint,
+    #: in noise variances (`_cost_unit`): the stuck pages it is for sit above
+    #: 20. Of 1,009 real pages 1 % are above 4, and it released none of all.
+    _GRID_MIN_COST = 4.0
+
+    @staticmethod
+    def _cost_unit(ctx) -> float:
+        """One unit of evidence in cost: the objective sums squared residuals
+        in pix2norm units, so it is the keypoint noise variance (≈ 0.5
+        analysis px)."""
+        return (0.5 * 2.0 / max(ctx.small.shape[:2])) ** 2
 
     def _grid_start(self, ctx, best, x_seed, objective, minimize):
         """Escape a poor optimum with the candidate gallery's seeds (#275).
