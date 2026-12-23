@@ -6,17 +6,6 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Changed
-
-- **PageDetector: faster DBnet detection.** The high-resolution pass covers the
-  text found by the 960 px pass and its margins instead of the whole frame, and
-  the pre- and post-processing of the network is cheaper. About 38 % less CPU
-  per capture, with the same pages, titles and page numbers.
-- **PageDetector: 0.8 input scale for ordinary print.** The high-resolution
-  pass uses fewer pixels unless the print is small. With the change above, about
-  57 % less CPU per capture; page crops move by 0.3 mm (median).
-- **Binarizer: `wolf++` takes a third less CPU**, same pixels out.
-
 ### Added
 
 - **Geometry harness: glyph ruler** (#320). Reports how evenly the letters of
@@ -25,7 +14,7 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **New default pipeline: `book_curved_joint`** (#322). New projects fit the
   camera and the page surface together (`PageRectifier`) and fall back to
   keystone + dewarp on pages that cannot carry it. On 178 real pages the median
-  horizontal error goes from 0.28 to 0.10 mm, for about 0.5 s more per page.
+  horizontal error goes from 0.28 to 0.10 mm.
   The earlier pipeline is still there: `-p book_curved_x2`, or "Book — curved
   pages (classic)".
 - **`aglaia run project.agl` keeps the project's own pipeline** (#322) when
@@ -47,6 +36,14 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **PageDetector: faster DBnet detection.** The high-resolution pass covers the
+  text found by the 960 px pass and its margins instead of the whole frame, and
+  the pre- and post-processing of the network is cheaper. About 38 % less CPU
+  per capture, with the same pages, titles and page numbers.
+- **PageDetector: 0.8 input scale for ordinary print.** The high-resolution
+  pass uses fewer pixels unless the print is small. With the change above, about
+  57 % less CPU per capture; page crops move by 0.3 mm (median).
+- **Binarizer: `wolf++` takes a third less CPU**, same pixels out.
 - **Debug view: larger page images.** The controls moved from under the image
   to a panel beside it, so the page uses the full height of the window. "Large
   image" hides the step list and the controls.
