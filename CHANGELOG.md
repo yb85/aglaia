@@ -45,6 +45,12 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   default. The explicit `mlx-lm` dependency of the `macos` extra went with it
   (only this engine imported it); `mlx-vlm` stays for `glm` and `surya`.
 
+### Fixed
+
+- **macOS: an open project no longer keeps a CPU core busy while idle.** The
+  worker memory check ran `vmmap` on every process every few seconds, because a
+  typo disabled the fast system call it is meant to use.
+
 ## [0.1.0rc12] — 2026-11-11
 
 Every page of a book at the same size, and the blank pages of a spread kept.
