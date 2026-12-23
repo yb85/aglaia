@@ -170,23 +170,62 @@ def project_xy_model(xy_coords: np.ndarray, pvec: np.ndarray, *,
     this model does not have, and `canonical_model` has already rejected the
     stamps where they meant anything.
     """
-    from cv2 import projectPoints
-
     canonical_model(model)
     xy_coords = np.asarray(xy_coords, dtype=np.float64).reshape((-1, 2))
-    z_coords = cylindrical_z(xy_coords[:, 0], pvec[6], pvec[7], spine,
-                             x_support, cubic_w=cubic_w, soft_clip=soft_clip)
+    x, y = xy_coords[:, 0], xy_coords[:, 1]
+    z = cylindrical_z(x, pvec[6], pvec[7], spine, x_support, cubic_w=cubic_w,
+                      soft_clip=soft_clip)
+    return np.stack(_pinhole(x, y, z, pvec, focal_length, n_cam),
+                    axis=-1).reshape((-1, 1, 2))
 
-    objpoints = np.hstack((xy_coords, z_coords.reshape((-1, 1))))
-    cx = float(pvec[8]) if int(n_cam) > 8 else 0.0
-    cy = float(pvec[9]) if int(n_cam) > 9 else 0.0
-    K = np.array([[focal_length, 0, cx],
-                  [0, focal_length, cy],
-                  [0, 0, 1]], dtype=np.float32)
-    rvec = np.asarray(pvec[0:3], dtype=np.float64)
-    tvec = np.asarray(pvec[3:6], dtype=np.float64)
-    image_points, _ = projectPoints(objpoints, rvec, tvec, K, np.zeros(5))
-    return image_points
+
+def project_grid_model(page_x: np.ndarray, page_y: np.ndarray,
+                       pvec: np.ndarray, *, focal_length: float,
+                       n_cam: int = 8, spine=None, x_support=None,
+                       cubic_w=None, soft_clip: bool = False
+                       ) -> tuple[np.ndarray, np.ndarray]:
+    """`project_xy_model` on a lattice: columns at `page_x` (W,), rows at
+    `page_y` (H, 1), or (H, W) where the rows bend. Returns the image x and y,
+    (H, W) each — the same floats as point by point, but the sheet's height is
+    computed once per column."""
+    x = np.asarray(page_x, dtype=np.float64)
+    z = cylindrical_z(x, pvec[6], pvec[7], spine, x_support, cubic_w=cubic_w,
+                      soft_clip=soft_clip)
+    return _pinhole(x, np.asarray(page_y, dtype=np.float64), z, pvec,
+                    focal_length, n_cam)
+
+
+def _pinhole(x, y, z, pvec, focal_length: float, n_cam: int):
+    """The image of page points under the camera of `pvec`.
+
+    The arithmetic of `cv2.projectPoints` without distortion, in its order —
+    a stamped page must replay to the same floats. The OpenCV function also
+    builds the (2N, 15) derivatives on every call, ten times the work."""
+    from cv2 import Rodrigues
+    R, _ = Rodrigues(np.asarray(pvec[0:3], dtype=np.float64))
+    t = np.asarray(pvec[3:6], dtype=np.float64)
+    # float32: the precision the camera matrix always had here
+    f = float(np.float32(focal_length))
+    c = [float(np.float32(pvec[8 + k])) if int(n_cam) > 8 + k else 0.0
+         for k in (0, 1)]
+
+    def axis(k):
+        v = R[k, 0] * x + R[k, 1] * y
+        v += R[k, 2] * z
+        v += t[k]
+        return v
+
+    inv = axis(2)
+    np.divide(1.0, inv, out=inv, where=inv != 0.0)
+    inv[inv == 0.0] = 1.0
+    out = []
+    for k in (0, 1):
+        v = axis(k)
+        v *= inv
+        v *= f
+        v += c[k]
+        out.append(v)
+    return out[0], out[1]
 
 
 def project_keypoints_model(pvec: np.ndarray, keypoint_index: np.ndarray, *,
