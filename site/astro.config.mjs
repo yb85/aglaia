@@ -40,6 +40,7 @@ export default defineConfig({
             { label: 'Overview', slug: 'docs' },
             { label: 'Install', slug: 'docs/install' },
             { label: 'Quickstart', slug: 'docs/reference/quickstart' },
+            { label: 'Privacy', slug: 'docs/privacy' },
           ],
         },
         {
