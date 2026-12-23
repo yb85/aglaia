@@ -3632,7 +3632,7 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
     <message>
         <location filename="../gui/PipelineEditorWidget.py" line="1111"/>
         <source>Replace pipeline</source>
-        <translation>替换流程</translation>
+        <translation>替换流水线</translation>
     </message>
     <message>
         <location filename="../gui/PipelineEditorWidget.py" line="1112"/>
