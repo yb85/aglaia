@@ -555,7 +555,15 @@ Waiting on %s:%d…
     </message>
     <message>
         <location filename="../gui/DebugViewerTab.py" line="582"/>
-        <source>Force dewarp (bypass the span-count and out-of-bounds guards)</source>
+        <source>Force dewarp</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Large image</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hide the step list and the controls to give the image all the room.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

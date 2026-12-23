@@ -34,6 +34,12 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   everywhere on the page, which gives the page's tilt without margins: centred
   and ragged pages now get the joint fit instead of the trap + dewarp pair.
 
+### Changed
+
+- **Debug view: larger page images.** The controls moved from under the image
+  to a panel beside it, so the page uses the full height of the window. "Large
+  image" hides the step list and the controls.
+
 ### Removed
 
 - **The `unlimited` OCR engine** (#261), Baidu Unlimited-OCR in an
