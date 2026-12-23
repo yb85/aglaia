@@ -12,7 +12,7 @@ Two concerns, both spawn-specific:
 
 * **Parent-death cleanup (issue #23).** A `multiprocessing` spawn child does
   NOT die when its parent does — it reparents to launchd/init and keeps
-  running (each carries ~40 threads + the chain's 5 s `vmmap` RSS sampler).
+  running (each carries ~40 threads + the chain's 5 s memory sampler).
   So a crash, OOM-kill, GUI force-quit, `kill -9 <main>`, or a `timeout`
   wrapper orphans the whole worker pool, which then piles up and swamps the
   machine. The graceful path is covered by `chain._reap_workers`
