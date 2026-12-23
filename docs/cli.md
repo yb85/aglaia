@@ -187,6 +187,11 @@ aglaia ocr ~/scans/clean.pdf --project-name clean --export pdf:g4+md
 aglaia ocr ~/pages/*.png --ocr surya --ocr-lang fr-FR --export md
 ```
 
+**Exit status** (`run`): `1` when a page failed in the pipeline. The run lists
+the missing pages, still does the OCR and the exports of the others, and then
+exits with `1`. Pages flagged for review are not failures. Opening the project
+again with `aglaia run project.agl` retries a scan that has no finished page.
+
 **Exit status** (`run` and `ocr`): non-zero when OCR left any page pending —
 a page whose engine failed, or one a whole-document engine (Cloud OCR) dropped
 because the upload went over the provider's cap (`meta.truncated`). Those pages

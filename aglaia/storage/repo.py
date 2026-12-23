@@ -528,6 +528,25 @@ class BranchRepo:
         """).fetchall()
 
 
+    def unfinished_pages(self) -> list[dict]:
+        """Pages the pipeline started and never finished, in scan order:
+        ``idx`` and ``branch_path``-style ``label`` ("" for a whole scan) of
+        each node nothing follows and no branch ends on. A page that failed
+        on a step leaves one; a finished page never does (its last node is
+        the branch's terminal), nor does a trashed one (its branch stays)."""
+        rows = self.conn.execute("""
+            SELECT s.idx, n.branch_label
+            FROM nodes n JOIN scans s ON s.id = n.scan_id
+            WHERE s.deleted_at IS NULL
+              AND NOT EXISTS (SELECT 1 FROM nodes c WHERE c.parent_id = n.id)
+              AND NOT EXISTS (SELECT 1 FROM branches b
+                              WHERE b.scan_id = n.scan_id
+                                AND n.id IN (b.terminal_node_id, b.chosen_node_id))
+            ORDER BY s.idx ASC, n.branch_label ASC
+        """).fetchall()
+        return [{"idx": int(r["idx"]), "label": r["branch_label"] or ""}
+                for r in rows]
+
     def review_pages(self) -> list[dict]:
         """Pages flagged for review (#249), in export order: one dict per
         live layout — ``scan_id``, ``idx``, ``branch_path``, ``filestem``,

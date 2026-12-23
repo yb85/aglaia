@@ -529,6 +529,28 @@ def _print_review_pages(db_path: str) -> None:
         print(f"  {where}: {', '.join(p['reasons'])}")
 
 
+def _report_failed_pages(db_path: str) -> int:
+    """List the pages the pipeline did not finish. Returns 1 if there are any
+    (the exit status of a partial run, as for OCR), else 0."""
+    try:
+        conn = open_db(db_path)
+        try:
+            pages = BranchRepo(conn).unfinished_pages()
+        finally:
+            conn.close()
+    except Exception as e:  # noqa: BLE001 — a summary must not fail the run
+        print(f"WARN: failed-page check unavailable ({e})", file=sys.stderr)
+        return 0
+    if not pages:
+        return 0
+    print(f"ERROR: {len(pages)} page(s) failed and are missing from the result:",
+          file=sys.stderr)
+    for p in pages:
+        print(f"  scan {p['idx']}" + (f" {p['label']}" if p["label"] else ""),
+              file=sys.stderr)
+    return 1
+
+
 def _run_exports(
     db_path: str,
     project_dir: Path,
@@ -1343,6 +1365,8 @@ def run(cfg: CliConfig) -> int:
             pass
 
     _print_review_pages(str(project_file))
+    # A partial result is still exported; the exit status says it is partial.
+    pages_rc = _report_failed_pages(str(project_file))
 
     # OCR
     ocr_rc = 0
@@ -1356,7 +1380,7 @@ def run(cfg: CliConfig) -> int:
                 engine_name=cfg.ocr_engine,
                 languages=cfg.ocr_languages,
             )
-            return 0
+            return pages_rc
         ocr_rc = _run_ocr(
             str(project_file),
             engine_name=cfg.ocr_engine,
@@ -1388,6 +1412,7 @@ def run(cfg: CliConfig) -> int:
         compact_db(str(project_file))
     except Exception:
         pass
-    # Pages left pending by OCR (failed, or truncated by the provider) make
-    # the run exit non-zero, after the exports of what did come back (#195).
-    return ocr_rc
+    # Pages that failed in the pipeline, or left pending by OCR (failed, or
+    # truncated by the provider), make the run exit non-zero, after the
+    # exports of what did come back (#195).
+    return ocr_rc or pages_rc
