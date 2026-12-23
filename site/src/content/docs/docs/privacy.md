@@ -15,7 +15,7 @@ The app contacts the network in these cases only:
 
 | When | Who receives it | What is sent |
 |---|---|---|
-| You open **Report a bug** | aglaia.bibli.cc | The version of Aglaïa, the system and the processor type, to know if a newer version exists. The country of the connection is recorded with them. No identifier. |
+| It looks for a new version: when you open **Report a bug** and, from version 1.0.2, once a day at startup | aglaia.bibli.cc | The version of Aglaïa, the system and its version, and the processor type. The country of the connection is recorded with them. No identifier. From version 1.0.2 a switch in the Settings turns this off. |
 | You download a model | Hugging Face or GitHub | The download request |
 | You open the **Plugins** tab or install a plugin | GitHub | The download request |
 | You run OCR with a cloud engine, such as Mistral or an endpoint that you set | The provider that you chose | The page images, with your key for that provider |
