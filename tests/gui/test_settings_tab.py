@@ -237,6 +237,14 @@ def test_the_export_tab_starts_with_the_pdf_defaults(tab, monkeypatch):
     assert not fresh.chk_jbig2.isChecked() and not fresh.chk_ocr_layer.isChecked()
 
 
+def test_the_author_of_the_sound_is_credited():
+    from aglaia.assets import asset_path
+    from aglaia.gui.AboutDialog import build_about_html
+    for text in (build_about_html(),
+                 asset_path("sounds", "CREDITS.txt").read_text(encoding="utf-8")):
+        assert "jacko4526" in text and "creativecommons.org/licenses/by/4.0" in text
+
+
 def test_a_capture_sounds_only_when_a_page_was_saved(tab, monkeypatch):
     import sys
     from unittest.mock import MagicMock

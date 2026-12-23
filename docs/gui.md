@@ -132,6 +132,8 @@ The **capture sound** (`gui/capture_sound.py`, `capture_sound`, off by default) 
 at the end of `MainWindow.capture`, when the page is in the project. The player is the
 system's own (`afplay`, `winsound`, `pw-play` / `paplay` / `aplay`), because the app
 ships without QtMultimedia. Without a player there is no sound and no error.
+The sound is under CC BY 4.0: keep its credit in `ABOUT.md`, in the About window and
+beside the file.
 
 The **PDF defaults** (`pdf_jbig2`, `pdf_ocr_layer`) are how the Export tab starts. A
 change made in that tab counts for the session only. The page size options are
