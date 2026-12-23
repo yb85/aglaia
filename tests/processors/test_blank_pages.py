@@ -95,3 +95,13 @@ def test_1px_adds_a_one_pixel_placeholder():
 def test_max_pages_is_capped_at_three(saved, cap):
     det = PageDetector(PageOption(backend="heuristic", max_pages=saved))
     assert det.max_pages == cap
+
+
+def test_overlapping_pages_never_give_an_empty_crop():
+    """Three columns that merge into two overlapping pages: the crease fell
+    left of the inner one, and its crop had no width."""
+    cols = [(440, 590, 224, 425), (820, 1030, 197, 851), (1070, 1650, 294, 581)]
+    boxes = [(x1, y, x2, y + 16) for x1, x2, top, end in cols
+             for y in range(top, end, 30)]
+    kids = _run("delete", boxes)
+    assert kids and all(min(k.buffer.shape[:2]) > 20 for k in kids)
