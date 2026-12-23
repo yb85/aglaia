@@ -29,7 +29,7 @@ from aglaia.storage.debug_renderers import dewarp_grid_lattice
 
 FIX = Path(__file__).parent / "fixtures"
 BASE = {"baseline_source": "bottom", "cubic_cost": 0.0, "focal_length": 1.3,
-        "backend": "lm", "principal_point": True}
+        "principal_point": True}
 
 
 def _lines(n_lines=16, per=30, bump=0.0, noise=0.0, seed=0):

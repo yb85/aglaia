@@ -14,8 +14,8 @@ Layout
    ``NN  StepName`` glyph; right side is empty until samples arrive,
    then fills with ``p5 · median · p95`` (centered dots, median
    coloured by share of total pipeline time).
-3. **Backends** footer — what's available at runtime (JAX devices,
-   MLX, Apple Vision, Surya, EAST / DBNet weights).
+3. **Backends** footer — what's available at runtime (MLX,
+   Apple Vision, Surya, EAST / DBNet weights).
 
 MainWindow wires the two buttons to its existing slots
 (``open_pipeline_editor`` / ``_on_force_rerun_clicked``) and forwards

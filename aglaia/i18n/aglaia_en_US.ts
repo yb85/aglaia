@@ -4300,23 +4300,23 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../processors/PageDetector.py" line="690"/>
+        <location filename="../processors/PageDetector.py" line="694"/>
         <source>Find pages</source>
         <extracomment>A gap narrower than this × the median page width takes no blank page.</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../processors/PageDetector.py" line="691"/>
+        <location filename="../processors/PageDetector.py" line="695"/>
         <source>Finds each page in the photo and cuts it out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../processors/PageDewarper.py" line="798"/>
+        <location filename="../processors/PageDewarper.py" line="731"/>
         <source>Uncurl page</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../processors/PageDewarper.py" line="799"/>
+        <location filename="../processors/PageDewarper.py" line="732"/>
         <source>Flattens the curve of the page near the spine.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4794,64 +4794,39 @@ Image…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="403"/>
-        <source>Auto (GPU only)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../gui/SettingsTab.py" line="403"/>
-        <source>On</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../gui/SettingsTab.py" line="403"/>
-        <source>Off</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../gui/SettingsTab.py" line="409"/>
-        <source>Batch the page-dewarp optimisation on the GPU across pages — a big speedup for bulk reprocessing on NVIDIA hardware. &apos;Auto&apos; enables it only on a CUDA build.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../gui/SettingsTab.py" line="412"/>
-        <source>Batched GPU dewarp:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../gui/SettingsTab.py" line="426"/>
         <source>models  (a relative path goes inside Aglaïa&apos;s data folder)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="434"/>
-        <location filename="../gui/SettingsTab.py" line="479"/>
+        <location filename="../gui/SettingsTab.py" line="420"/>
+        <location filename="../gui/SettingsTab.py" line="465"/>
         <source>&lt;i&gt;Effective: &lt;a href=&quot;{p}&quot;&gt;{p}&lt;/a&gt;&lt;/i&gt;</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="438"/>
-        <location filename="../gui/SettingsTab.py" line="509"/>
+        <location filename="../gui/SettingsTab.py" line="424"/>
+        <location filename="../gui/SettingsTab.py" line="495"/>
         <source>Click to reveal in your file manager</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="444"/>
+        <location filename="../gui/SettingsTab.py" line="430"/>
         <source>Open model downloader…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="454"/>
+        <location filename="../gui/SettingsTab.py" line="440"/>
         <source>{name} v{ver}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="458"/>
+        <location filename="../gui/SettingsTab.py" line="444"/>
         <source>About Aglaïa…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="517"/>
+        <location filename="../gui/SettingsTab.py" line="503"/>
         <source>Open .agl files with this app</source>
         <translation></translation>
     </message>
@@ -4899,52 +4874,52 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="413"/>
+        <location filename="../gui/SettingsTab.py" line="399"/>
         <source>Input DPI:</source>
         <translation>Default input DPI:</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="414"/>
+        <location filename="../gui/SettingsTab.py" line="400"/>
         <source>Camera ID:</source>
         <translation>Default camera ID:</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="428"/>
+        <location filename="../gui/SettingsTab.py" line="414"/>
         <source>ML models directory:</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="490"/>
+        <location filename="../gui/SettingsTab.py" line="476"/>
         <source>Project dir:</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="491"/>
+        <location filename="../gui/SettingsTab.py" line="477"/>
         <source>Export dir:</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="501"/>
+        <location filename="../gui/SettingsTab.py" line="487"/>
         <source>&lt;i&gt;Data folder: &lt;a href=&quot;{p}&quot;&gt;{p}&lt;/a&gt;&lt;/i&gt;&lt;br&gt;&lt;i&gt;Settings: &lt;a href=&quot;{db}&quot;&gt;aglaia-config.db&lt;/a&gt;, inside it&lt;/i&gt;</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="519"/>
+        <location filename="../gui/SettingsTab.py" line="505"/>
         <source>Unregister</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="529"/>
+        <location filename="../gui/SettingsTab.py" line="515"/>
         <source>Available only from the installed Aglaïa.app — not a CLI / source run.</source>
         <translation>Available only from the installed Aglaïa.app — not a CLI / source run.</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="554"/>
+        <location filename="../gui/SettingsTab.py" line="540"/>
         <source>File-type registration</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="554"/>
+        <location filename="../gui/SettingsTab.py" line="540"/>
         <source>File-type registration failed</source>
         <translation></translation>
     </message>
@@ -5614,8 +5589,8 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/ActivityBar.py" line="193"/>
         <location filename="../gui/StatusBarWidget.py" line="104"/>
+        <location filename="../gui/sidebar/ActivityBar.py" line="193"/>
         <source>Tip</source>
         <translation></translation>
     </message>

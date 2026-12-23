@@ -18,7 +18,7 @@ OFF = dict(weak_min_spans=0, weak_min_cover=0.0)
 
 
 def _lm(**kw):
-    return PageDewarper(DewarpOption(**{**BASE, "backend": "lm",
+    return PageDewarper(DewarpOption(**{**BASE,
                                         "spine_gammas": "0.02, 0.05, 0.10",
                                         "slope_emphasis": 1.0, **kw}))
 

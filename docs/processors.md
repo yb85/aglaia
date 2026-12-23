@@ -66,8 +66,6 @@ snapshots the input's meta and size; after `process()` it asks the class for
   …) — what its `_CARRIED_META` allow-list did by hand. Geometric records
   (`column_quad`, `H`, …) and undeclared keys are not inherited.
 
-A path that bypasses `run()` takes the snapshot itself: PageDewarper's batched
-`to_request` / `apply_result` call `carry_snapshot` / `carry_meta`.
 ROI-trait steps (PageDetector, MarginSetter) crop and branch and are not
 carried by this mechanism.
 
@@ -528,33 +526,31 @@ known failure modes in §6.
 |---|---|---|
 | Model | single rotation angle | 3-D cylindrical sheet (cubic + spine curl) |
 | Fixes | whole-page tilt | curvature **and** perspective |
-| Cost | cheap | optimisation (LM; MLX / JAX / Powell available) |
+| Cost | cheap | optimisation (LM) |
 | When | flat sheets, light skew | bound books, curled pages |
 
-Sheet-model dewarping built on the `page-dewarp` library. Optimizer backend
-(`backend: auto`) resolves to **LM**.
+Sheet-model dewarping built on the `page-dewarp` library.
 
-### Optimizer backends
+### The solver
 
-| backend | what it is | models | notes |
-|---|---|---|---|
-| `lm` | Levenberg-Marquardt, analytic Jacobians, Schur complement over per-span *arrowhead* blocks (`aglaia/processors/lm_solver.py`) | cylindrical | CPU, no GPU pool to babysit. ~10-60 iterations replace Powell's 10⁴-10⁵ objective evaluations — measured 28 s → 0.25 s per page on the test fixture at a *better* final objective. The only backend carrying the camera upgrades below. |
-| `mlx` | MLX value+grad, Apple Metal | cylindrical | Needs `clear_pool()` between pages (unified-memory allocator). |
-| `jax` | padded JAX L-BFGS-B (fixed shapes, batchable) | cylindrical | Unresolved host-pool growth on Apple silicon; prefer MLX. The CUDA build batches through it. |
-| `powell` | SciPy Powell, derivative-free | cylindrical | Reference oracle. Slowest by ~100×. |
+One solver: Levenberg-Marquardt with analytic Jacobians and a Schur complement
+over per-span *arrowhead* blocks (`aglaia/processors/lm_solver.py`), on the CPU.
+It needs ~10-60 iterations where the derivative-free Powell solver it replaced
+needed 10⁴-10⁵ objective evaluations: 28 s → 0.25 s per page on the test fixture,
+at a *better* final objective. The JAX, MLX and Powell solvers, the `backend`
+option and the batched GPU solve were removed in #362. An old pipeline that says
+`backend: auto` or `lm` loads as before; any other value is ignored with a
+warning.
 
 The LM problem is bipartite: 8 (or 10) *global* camera params against S span
 heights `y_i` and N per-keypoint abscissae `x_ij`. Points in a span share only
 `y_i`, so each local Hessian block is an **arrowhead** matrix eliminated in
 O(nᵢ) by Sherman-Morrison; the Schur complement leaves one `n_cam × n_cam`
-solve per iteration. Env override `AGLAIA_DEWARP_LM=0` keeps `auto` on the
-pre-#59 GPU chain.
+solve per iteration.
 
-### Camera and objective upgrades (LM only)
+### Camera and objective upgrades
 
-Three findings from the iOS port's on-device debugging (issue #60), all
-cylindrical + LM only — the MLX/JAX/Powell objectives are the plain centred
-pinhole, so these options are forced off on those backends:
+Three findings from the iOS port's on-device debugging (issue #60):
 
 - **`principal_point`** (default on) — fit (cx, cy) alongside the pose, camera
   block 8 → 10. A homography composed with a perspective view of a *curled*
@@ -618,8 +614,7 @@ pinhole, so these options are forced off on those backends:
   (`_CURL_SEEDS`, the corpus medians of the solved (α, β) per binding side);
   the lowest robust cost wins (a tie keeps flat), and the γ grid then starts
   from the winning seed — one extra solve per page, not one per γ. Without a
-  resolvable binding side only the flat seed runs. The single-start backends
-  (Powell / MLX / padded JAX) take the curled seed directly. A page's result
+  resolvable binding side only the flat seed runs. A page's result
   depends on the page alone: it replaced a worker-local ring of recent
   same-side fits, whose seed changed with the worker count, the page order and
   a lone reprocess (#211). Measured on the review's 20-page set plus 84
@@ -768,11 +763,6 @@ Above `flat_below_spans`, a weak page still runs the deterministic multi-start
 
 A hand-set curl (`manual_overrides.curl`) is never weak. Set
 `weak_min_spans: 0` and `weak_min_cover: 0` to turn the rule off.
-
-**Backends.** The weak flag and the slope-emphasis switch apply on every
-backend; the priors and the flat fit live in the LM objective, so they apply
-only when the backend is `lm` — which is what `auto` resolves to. On `mlx`,
-`jax` and `powell` a weak page is flagged but fitted as before.
 
 Measured on the review's page set (production trap → dewarp, rule off → on),
 p98/p2 ratio of the remap's local horizontal scale (≈ 1.0–1.3 on a healthy
@@ -1063,7 +1053,7 @@ Pipeline:
 2. Downscale to `processing_dpi` (default 150) for span analysis; the remap reads full-res pixels.
 3. Build a text mask (mm-sized MORPH_CLOSE, char-scale adaptive); assemble spans; fall back to line-mask morphology if <3 text spans.
 4. Sample span curves via robust span-level fits (`fit_span_baseline`: IRLS Tukey cubic over each text line's ink profile — descenders/dashes rejected by the loss, keypoints reach line ends). `baseline_source` selects what feeds the model: `bottom` (baselines), `top` (x-height toplines), `average` (midlines), or `both` (baseline + topline as separate spans, doubling vertical constraints); the default is `bottom`. Toplines are validated to sit 0.3–2.5 x-heights above the baseline.
-5. Optimize the sheet + per-span/per-point coords. With `use_huber` (default on) the reprojection loss is pseudo-Huber (`huber_delta`, normalized units) on the LM (via IRLS — the Gauss-Newton weight `1/√(1+r²/δ²)` recomputed each Jacobian pass) and MLX/padded-JAX backends — stray spans (footers, captions) can't drag the sheet. `cubic_cost` regularizes the shape params against phantom curl on flat input (α/β L2 for cylindrical; bending energy for the twist models: Σ(k²c_k)² for sine_twist, second differences of the control polygon for bspline_twist — γ unpenalised). The whole geometry path (solvePnP init, optimise, page dims, remap) runs under the configured `focal_length`.
+5. Optimize the sheet + per-span/per-point coords. With `use_huber` (default on) the reprojection loss is pseudo-Huber (`huber_delta`, normalized units) (via IRLS — the Gauss-Newton weight `1/√(1+r²/δ²)` recomputed each Jacobian pass) — stray spans (footers, captions) can't drag the sheet. `cubic_cost` regularizes the shape params against phantom curl on flat input (α/β L2 for cylindrical; bending energy for the twist models: Σ(k²c_k)² for sine_twist, second differences of the control polygon for bspline_twist — γ unpenalised). The whole geometry path (solvePnP init, optimise, page dims, remap) runs under the configured `focal_length`.
 6. Remap with an **arc-length-uniform x grid** (`sheet_models.arclength_x`, mid-row profile): output width sized from the sheet's arc length, so text near the steep gutter side keeps its true width instead of stretching by √(1+z′²). Output **height** is sized from the page height measured in the image (`rough_dims`, stamped as `model_dims`), not from the fitted `page_dims`: the remap runs at `zoom = rough_h / page_h` (clamped to 0.5–2). The fit trades camera depth against page size, so `page_dims` drifts page to page while the image scale does not — with `zoom = 1.0` two facing pages of one book came out 11 % smaller and 9 % larger than their input, both still stamped at the input DPI (#202). Stamps before #202 carry `zoom: 1.0` and replay at that scale. One function builds that grid — `PageDewarper._sample_grid`, shared by the live remap, by replay (`_replay_sample_map`) and by the debug overlay (`storage/debug_renderers.dewarp_grid_lattice`), so all three describe the same surface. Replay params carry `page_dims` / `focal_length` / `zoom` / `decimate` / `pad_px` / `src_shape` / `slope_emphasis` / `x_support` / `cubic_w` / `soft_clip`, plus `camera_np` (8, or 10 when pvec[8:10] is the fitted principal point) and `spine` (the winning `SpineCurl`, or null). Those last two are load-bearing: the sampling grid derives from them, so a consumer that ignores either draws — or remaps — a different sheet. Pre-#60 stamps carry neither and default to the 8-param pinhole with no spine term, exactly the surface they were fitted on.
    **Bounded extrapolation (#252, `bound_extrapolation`, default on).** The sheet is fitted on the span keypoints only, but the remap samples it over the whole crop. Outside the spans' page-x range the cubic (and the spine term) used to extrapolate freely: a side column of short lines — dates, marginalia, which `min_span_width_ratio` drops — came out shifted and squeezed (D08 of the Dec 2026 review, once its keystone is corrected: x-scale non-uniformity jx 1.69 → 1.11 with the bound). The remap now uses the fitted profile only over `x_support` = the spans' fitted x-range ± `support_margin` (fraction of the page width, default 0) and continues it along its **tangent** beyond (`sheet_models.cylindrical_z`: C0 + C1 at the boundary, so no seam; a plane outside; the arc-length grid holds the slope constant there). The fit itself is untouched — its keypoints all lie inside the support — and so is the remap inside it, up to the arc-length offset of the side region. `get_page_dims_model` fits the crop corner on the same bounded surface. In y there is nothing to bound: the sheet is a cylinder ruled along y, so below the last line it is already a plane. `x_support` is stamped into the replay params; replay and the debug overlay rebuild the same surface, and stamps without the key (pre-#252, or the option off) replay the unbounded cubic **bit-identically**. Side effect: a fit whose unbounded remap tripped `max_oob` only in the blank extrapolated margin is now kept instead of walking the failure ladder (G6 keeps its γ = −0.1 spine fit; output as straight).
 7. **Output size** comes from `page_dims`, which lives in `norm2pix` units — scale `0.5 · max(h, w)` of the *padded* input. So the output height is measured against the longer reference side, never against `ref_h`: upstream page-dewarp used `img.shape[0]` there, which is the same number only on a portrait crop. On a landscape one (a chapter opening, a part-title, any short page whose text block is wider than tall) that scaled the whole remap by `ref_h / ref_w` while the node stayed stamped 300 dpi — a 1289×533 page landed at 520×224. Portrait crops are unaffected, so already-stamped projects replay to the size they have today.
@@ -1071,30 +1061,29 @@ Pipeline:
 
 ```yaml
 options:
-  backend: auto                 # auto | lm | mlx | jax | powell
-  principal_point: true         # LM: fit (cx, cy) — the keystone-composed camera
-  spine_weight_boost: 4.0       # LM: residual weight at the binding (1 = off)
-  spine_weight_zone: 0.25       # LM: width of the up-weighted spine zone
-  spine_gammas: 0.02, 0.05, 0.10  # LM: spine-curl γ grid ("" = off)
-  spine_search: continuous      # LM: γ, s fitted + BIC (#256) | grid
+  principal_point: true         # fit (cx, cy) — the keystone-composed camera
+  spine_weight_boost: 4.0       # residual weight at the binding (1 = off)
+  spine_weight_zone: 0.25       # width of the up-weighted spine zone
+  spine_gammas: 0.02, 0.05, 0.10  # spine-curl γ grid ("" = off)
+  spine_search: continuous      # γ, s fitted + BIC (#256) | grid
   spine_sign: 1.0               #   favoured sign of γ (0 = no prior)
   spine_sign_cost: 4.0          #   BIC units for |γ| = 0.05 of the other sign
   spine_s_cost: 1.0             #   BIC units per unit of ln(s/s0)
   spine_gamma_max: 0.1          #   refuse a larger fitted |γ|
-  spine_gamma_scale: 0.15       # LM: spine-curl decay length, fraction of page width
+  spine_gamma_scale: 0.15       # spine-curl decay length, fraction of page width
   binding_side: auto            # LM spine features: auto | left | right
-  multistart_grid: true         # LM: frozen-curl grid starts, kept if 2× better (#275)
+  multistart_grid: true         # frozen-curl grid starts, kept if 2× better (#275)
   bound_extrapolation: true     # tangent continuation outside the lines' x-range (#252)
-  margin_weight: 0.0            # LM: justified-margin constraints (#254); 64 = measured
+  margin_weight: 0.0            # justified-margin constraints (#254); 64 = measured
   margin_tol_char: 0.6          #   line end within this × char height of the margin
   margin_min_lines: 8           #   lines per margin (and ≥ margin_min_frac of the page's)
   margin_min_full: 5            #   of them also on a margin of the other side
   margin_min_frac: 0.3
   margin_shear_cost: 4.0        #   pitch prior on a page with margins
-  trace_weight: 8.0             # LM: weight of a hand-traced text line (#279)
-  trace_edge_weight: 64.0       # LM: anchor weight of a hand-traced edge (#280)
-  cubic_normalised: false       # LM: cubic on x / page width (#259)
-  soft_clip: true               # LM: tanh bound on α, β instead of a hard clip
+  trace_weight: 8.0             # weight of a hand-traced text line (#279)
+  trace_edge_weight: 64.0       # anchor weight of a hand-traced edge (#280)
+  cubic_normalised: false       # cubic on x / page width (#259)
+  soft_clip: true               # tanh bound on α, β instead of a hard clip
   support_margin: 0.0           # widen that range, fraction of page width
   baseline_source: both         # bottom | top | average | both
   use_huber: true               # robust pseudo-Huber reprojection loss
@@ -1106,14 +1095,14 @@ options:
   shear_cost: 40.0
   cubic_cost: 0.0               # shape regularizer (α/β or spline bending); 0 = off
   focal_length: 1.3             # crop-normalised focal (docs/calibration.md)
-  focal_from_calibration: false # LM: calibrated focal in crop units instead (#255)
+  focal_from_calibration: false # calibrated focal in crop units instead (#255)
   processing_dpi: 150.0         # Span analysis downscale
   min_spans: 3
   weak_min_spans: 10            # fewer spans → weak page (priors below)
   weak_min_cover: 0.45          # mean span width / x-range below → weak page
-  weak_cubic_cost: 0.002        # LM: curl prior on a weak page
-  weak_pose_cost: 40.0          # LM: yaw²+roll² prior on a weak page
-  flat_below_spans: 6           # LM: fewer spans → flat sheet (curl frozen)
+  weak_cubic_cost: 0.002        # curl prior on a weak page
+  weak_pose_cost: 40.0          # yaw²+roll² prior on a weak page
+  flat_below_spans: 6           # fewer spans → flat sheet (curl frozen)
   min_span_width_ratio: 0.5     # drop partial-width spans (footers, page numbers)
   kernel_char_mult: 2.0
   thickness_char_mult: 3.0
@@ -1126,8 +1115,6 @@ When `debug: true` or `--debug`, writes intermediate visualizations to `<workspa
 - `<stem>_0_spans.jpg` — colored span overlays.
 - `<stem>_1_initial.jpg` — keypoint projection from initial params (side-by-side with input).
 - `<stem>_2_optimized.jpg` — initial vs. optimized keypoint projection.
-
-JAX cache lives at `./.jax_cache/` (auto-created). Persisting compilation across runs saves ~5s startup.
 
 ## PageRectifier (`aglaia/processors/PageRectifier.py`, #257)
 

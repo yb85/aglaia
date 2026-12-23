@@ -131,7 +131,7 @@ def test_live_dewarp_stamps_the_span_support_and_the_option_turns_it_off():
 
     def run(**kw):
         opt = DewarpOption(baseline_source="bottom", cubic_cost=0.0,
-                           focal_length=1.3, backend="lm", **kw)
+                           focal_length=1.3, **kw)
         return PageDewarper(opt).process(_fixture_page()).meta["replay_params"]
     rp = run()
     lo, hi = rp["x_support"]

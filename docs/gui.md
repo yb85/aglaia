@@ -228,7 +228,7 @@ the old preview was 47 px off it, 100 px at worst). Solves are debounced
 position waits, so a fast drag cannot pile up work. A solve takes 40–150 ms. The note under the sliders gives
 the result's size, and warns when the curl would fail the `max_oob` gate, so
 the rerun would fall back to a gray page unless **Force dewarp** is on. A
-page the dewarp passed through (too few spans), or a non-LM backend, has no
+page the dewarp passed through (too few spans) has no
 live solve. The grid then falls back to the sheet drawn with the last fit's
 pose, and the note says so. Magenta deliberately, not the renderer's green:
 green is what was fitted, magenta is what the sliders are asking for.

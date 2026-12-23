@@ -123,7 +123,7 @@ def test_stretch_ratio_reads_a_non_uniform_horizontal_scale():
 def _dewarper(**kw):
     from aglaia.processors.PageDewarper import DewarpOption, PageDewarper
     from tests.processors.test_dewarp_lm_backend import BASE
-    return PageDewarper(DewarpOption(**{**BASE, "backend": "lm", **kw}))
+    return PageDewarper(DewarpOption(**{**BASE, **kw}))
 
 
 def test_a_dense_page_is_not_flagged_and_records_its_stretch():

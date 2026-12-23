@@ -64,7 +64,6 @@ pipeline:
 - name: page_dewarp
   processor: PageDewarper
   options:
-    backend: auto
     binding_side: auto
     principal_point: true
     spine_weight_boost: 4.0

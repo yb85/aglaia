@@ -45,7 +45,7 @@ def install_parent_death_watch(poll_s: float = 1.0) -> None:
       returns ``1`` the parent has died and we've been reparented to
       launchd/init, so we ``os._exit``. This is the only option on macOS (no
       PDEATHSIG), and it has a known limitation: a worker stuck in a
-      **GIL-holding native call** (JAX/XLA) can't run the watch thread until
+      **GIL-holding native call** can't run the watch thread until
       that call returns, so its exit is bounded by the in-flight op rather
       than instant. Still bounds an orphan's life to ~one op instead of
       forever. See issue #23.

@@ -17,7 +17,7 @@ ON = {"margin_weight": 64.0, "margin_min_lines": 4, "margin_min_full": 3}
 
 
 def _lm(**kw):
-    return PageDewarper(DewarpOption(**{**BASE, "backend": "lm", **kw}))
+    return PageDewarper(DewarpOption(**{**BASE, **kw}))
 
 
 def _ends(lefts, rights, dy=30.0):

@@ -144,9 +144,9 @@ class PageRectifier(PageDewarper):
         **TrapezoidalCorrection.EDITABLE, **PageDewarper.EDITABLE}
     EDIT_MODE: ClassVar[str | None] = "joint"
     OPTIONS = {
-        # backend and principal_point are forced (LM, the held axis).
+        # principal_point is forced (the held axis).
         **{k: v for k, v in PageDewarper.OPTIONS.items()
-           if k not in ("backend", "principal_point")},
+           if k != "principal_point"},
         "focal_from_calibration": _b(True,
                                      "Centre the focal prior on the camera "
                                      "calibration when there is one (tight); "
@@ -200,7 +200,6 @@ class PageRectifier(PageDewarper):
     _ESSENTIAL_PARAMS = ("camera_distance_mm", "margin_weight", "fallback_pipeline")
 
     def __init__(self, options: RectifierOption):
-        options.backend = "lm"
         options.principal_point = True
         super().__init__(options)
         self.opt = options

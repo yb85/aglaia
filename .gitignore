@@ -38,8 +38,6 @@ misc/
 model/
 models/
 
-#JAX persistent compilation cache
-.jax_cache/
 
 #system files
 ._*

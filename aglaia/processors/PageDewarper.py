@@ -15,78 +15,23 @@ from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Optional, Any, ClassVar, Dict
 
-# CRITICAL: must be set BEFORE `import jax`. XLA reads these at backend init;
-# without `platform` allocator, the worker leaks past 30 GB across distinct
-# input shapes (each shape allocates its own unreleased pool buffer).
-os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
-os.environ.setdefault("XLA_PYTHON_CLIENT_ALLOCATOR", "platform")
-os.environ.setdefault("ENABLE_PJRT_COMPATIBILITY", "1")
-# The slim-CUDA Linux AppImage ships only the CUDA libs the L-BFGS-B dewarp
-# actually loads (cuBLAS/nvrtc/nvjitlink/cupti/nvcc/cudart) and DROPS the
-# ~2.6 GB of dead weight (cuDNN/NCCL/nvshmem/cuFFT/cuSPARSE/cuSOLVER) to fit
-# GitHub's 2 GiB release cap. JAX's CUDA plugin version-probes EVERY lib at
-# init and, finding one absent, hard-raises and silently falls back to CPU —
-# so the GPU bundle would secretly run on CPU. This bypasses that probe; the
-# bundled libs are the exact pinned wheels JAX was built against, so the
-# version check it skips would always have passed anyway. Source `--extra cuda`
-# installs (full CUDA present) are unaffected. setdefault → user-overridable.
-os.environ.setdefault("JAX_SKIP_CUDA_CONSTRAINTS_CHECK", "1")
-
 from aglaia.tr_noop import QT_TRANSLATE_NOOP
 from aglaia.processors import text_metrics as _tm
 from aglaia.ImageBuffer import ImageBuffer, ImageType
 from aglaia.meta_schema import MetaKind
 from aglaia.processors.abstraction import AbstractImageProcessor, AbstractProcessorOption, ReplayTrait
-from aglaia.processors.batching import BatchableTrait, BatchItem
 from aglaia.processors import utils
 from aglaia.processors.manual import manual_value, stamp_manual
 from aglaia.Status import Status, flag_for_review
 
-# Global JAX status
-HAS_JAX = False
-try:
-    import jax
-    import jax.numpy as jnp
-    HAS_JAX = True
-except ImportError:
-    pass
-
-def setup_jax():
-    if not HAS_JAX:
-        return
-
-    # Persistent Cache Setup
-    cache_dir = os.path.join(os.getcwd(), ".jax_cache")
-    try:
-        os.makedirs(cache_dir, exist_ok=True)
-        jax.config.update("jax_compilation_cache_dir", cache_dir)
-        jax.config.update("jax_persistent_cache_min_compile_time_secs", 0.5)
-    except:
-        pass  # Fallback to no-cache if dir creation fails
-
-    # Platform allocator: buffers freed by jax.clear_caches() actually return
-    # to the OS. Must be set before backend init.
-    os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
-    os.environ.setdefault("XLA_PYTHON_CLIENT_ALLOCATOR", "platform")
-    os.environ["ENABLE_PJRT_COMPATIBILITY"] = "1"
-    jax.config.update("jax_enable_x64", False)
-    # NVIDIA GPUs run float32 matmuls as TF32 (19-bit mantissa) by default.
-    # That reduced precision makes the L-BFGS sheet optimiser converge to a
-    # different — and visibly worse — dewarp than the CPU backend, so output
-    # geometry mismatches across CPU/GPU. Pin highest precision for parity.
-    jax.config.update("jax_default_matmul_precision", "highest")
-    # JAX Metal bindings incomplete on macOS; CUDA / CPU picked automatically.
-
 # Import page-dewarp library components
 try:
     from page_dewarp.options import Config
-    from page_dewarp.optimise import optimise_params
     from page_dewarp.spans import assemble_spans, keypoints_from_samples, sample_spans
     from page_dewarp.solve import get_default_params
     from page_dewarp.mask import Mask
     from page_dewarp.options import cfg as pd_cfg
     from page_dewarp.dewarp import round_nearest_multiple, norm2pix
-    from page_dewarp.keypoints import make_keypoint_index, project_keypoints
     from page_dewarp.normalisation import pix2norm
     HAS_LIBRARY = True
 except ImportError:
@@ -332,6 +277,10 @@ def _text_mask_dpi(small_rgb: np.ndarray, pagemask: np.ndarray,
 
 @dataclass
 class DewarpOption(AbstractProcessorOption):
+    # Options that no longer exist → the values that need no word about it.
+    # `backend` chose the solver until #362: LM is the only one.
+    RETIRED: ClassVar[dict[str, tuple]] = {"backend": ("auto", "lm")}
+
     max_oob: float = 400.0
     # Mask outside this margin (mm) when searching for text spans.
     page_margin_mm: float = 5.0
@@ -344,21 +293,7 @@ class DewarpOption(AbstractProcessorOption):
     # inputs is handled by the divergence guard + bspline fallback instead.
     cubic_cost: float = 0.0
     focal_length: float = 1.3
-    # Backend switch:
-    #   auto   – LM for cylindrical; MLX (Apple Metal) → padded JAX → SciPy
-    #            Powell for the spline models (LM is cylindrical-only).
-    #   lm     – Levenberg-Marquardt with analytic Jacobians + Schur/arrowhead
-    #            sparsity (aglaia/processors/lm_solver.py, issue #59). CPU,
-    #            ~70x faster than Powell at an equal-or-better objective, and
-    #            the only backend carrying the principal-point / spine-curl
-    #            camera upgrades of #60. Cylindrical model only.
-    #   mlx    – force MLX value+grad over JAX padded path; falls back to Powell on install error.
-    #   jax    – padded JAX L-BFGS-B.
-    #   powell – SciPy Powell only (safest, slowest).
-    # Env overrides: AGLAIA_MLX=0 disables MLX, AGLAIA_JAX_PAD=0 disables
-    # padded JAX, AGLAIA_DEWARP_LM=0 disables LM in `auto`.
-    backend: str = "auto"
-    # --- LM-backend camera / objective upgrades (issue #60) ----------------
+    # --- camera / objective upgrades (issue #60) ---------------------------
     # Principal-point DOF: fit (cx, cy) alongside the pose, camera block
     # 8 -> 10. A homography composed with a perspective view of a CURLED page
     # is a general projective camera, which the centred square-pixel pinhole
@@ -410,7 +345,7 @@ class DewarpOption(AbstractProcessorOption):
     # homography leaves a general projective camera, and in that frame the
     # true focal measured WORSE than the tuned 1.3 (harness: mean 0.496 →
     # 0.58 mm at f = 3.7; glyph widths on G1–G6 too). It becomes the right
-    # model once the fit runs in the camera frame (joint step, #257). LM only.
+    # model once the fit runs in the camera frame (joint step, #257).
     focal_from_calibration: bool = False
     # Horizontal MORPH_CLOSE kernel for line bridging, in mm on the page.
     # Used as a fallback when text-scale auto-estimation gathers < 30
@@ -443,7 +378,7 @@ class DewarpOption(AbstractProcessorOption):
     # Floor on the span count before the sheet fit is allowed to run.
     # The number this guard was tuned for belongs to the retired Powell
     # optimizer, which wandered for OPT_MAX_ITER iterations on a noisy
-    # 2-3-baseline problem, ballooned MLX/JAX memory, and usually returned
+    # 2-3-baseline problem, ballooned memory, and usually returned
     # something worse than its input. `lm_solver` (#59/#60) does not: with
     # analytic Jacobians and the arrowhead/Schur structure it converges from
     # far fewer baselines, so the old floor was refusing pages it fits well.
@@ -465,8 +400,7 @@ class DewarpOption(AbstractProcessorOption):
     # spans the curl is frozen at 0: the page is fitted as a flat sheet. The
     # review measured it on the prototype: horizontal scale ratio 2.65 → 1.20
     # (D09), 1.43 → 1.00 (D10), 1.63 → 1.00 (D11); no dense page is weak.
-    # The priors live in the LM objective; on mlx / jax / powell only the
-    # flag and the slope-emphasis switch apply. 0 / 0.0 disable each test.
+    # 0 / 0.0 disable each test.
     weak_min_spans: int = 10
     weak_min_cover: float = 0.45
     weak_cubic_cost: float = 2e-3
@@ -520,8 +454,7 @@ class DewarpOption(AbstractProcessorOption):
     # Pseudo-Huber transition scale for the keypoint reprojection loss,
     # in pix2norm units (2/max(h,w) per analysis px → 0.005 ≈ 3-8 px).
     # Bounds the pull of any stray span that survived the width filter
-    # (footers, captions). Applied by the LM backend (as IRLS weights) and
-    # by MLX / padded JAX; the library's own Powell path keeps plain L2.
+    # (footers, captions). Applied as IRLS weights.
     huber_delta: float = 0.005
     # Slope-based x decompression (iOS #86): weight the output-grid measure
     # by (1+z'^2)^(k/2) so the steep, foreshortened gutter zone claims more
@@ -541,7 +474,7 @@ class DewarpOption(AbstractProcessorOption):
     # along its tangent beyond (C1 at the boundary, a plane outside). Stamped
     # into replay_params as `x_support`; stamps without it replay unbounded.
     bound_extrapolation: bool = True
-    # Grid multi-start (#275, LM only). The two curl seeds of #250 leave some
+    # Grid multi-start (#275). The two curl seeds of #250 leave some
     # pages in a basin whose objective is 15-30x a reachable point (D12). On:
     # the sheet is also solved FROZEN at the candidate gallery's (α, β) grid,
     # the cheapest of those released, and that fit kept only if it at least
@@ -550,7 +483,7 @@ class DewarpOption(AbstractProcessorOption):
     # Margin added on each side of the spans' x-range before the tangent
     # continuation starts, as a fraction of the page width.
     support_margin: float = 0.0
-    # Residual straightening mesh (#276, LM only). The sheet (cubic + spine
+    # Residual straightening mesh (#276). The sheet (cubic + spine
     # term) cannot represent a lifted corner or a bend that changes down the
     # page, so what is left after the fit stays bent (D12: the last words
     # before the gutter still rise). On: a smooth y-only field D(x, Y) is
@@ -571,7 +504,7 @@ class DewarpOption(AbstractProcessorOption):
     residual_mesh: bool = True
     residual_lambda: float = 1e-3
     residual_min_gain: float = 0.25
-    # Justified-margin constraints (#254, LM only). A text line's end that
+    # Justified-margin constraints (#254). A text line's end that
     # sits on a justified margin lies on a vertical line of the PAGE (a
     # ruling of the sheet); the fit otherwise only knows that each line is an
     # iso-y curve, which leaves the horizontal foreshortening weakly
@@ -600,14 +533,14 @@ class DewarpOption(AbstractProcessorOption):
     # input (`manual_overrides.lines`, kind "text") joins the fit as one more
     # span, its keypoints' residuals weighted by `trace_weight` — the user
     # looked, the detector did not find it, so it counts for more than one
-    # detected line. LM only (the other backends take no weights).
+    # detected line.
     trace_weight: float = 8.0
     # A traced vertical edge (#280: a margin, a column rule, the page edge;
     # kind "vertical") is a margin anchor (#254) on every text line that
     # ends near it, whatever `margin_weight` says; `trace_edge_weight` is
     # their weight (64 is the setting measured for detected margins).
     trace_edge_weight: float = 64.0
-    # Small geometric fixes (#259, LM only). `cubic_normalised`: the cubic
+    # Small geometric fixes (#259). `cubic_normalised`: the cubic
     # z = W·c(x / W), whose zeros and edge slopes α, β sit at the page edges
     # x = 0 and x = W (W = model page width ≈ 1.2) — the raw-x cubic put its
     # second root at x = 1, inside the page. `soft_clip`: α, β pass through
@@ -793,13 +726,12 @@ class _DewarpCtx:
         return {"cubic_w": self.cubic_w, "soft_clip": self.soft_clip}
 
 
-class PageDewarper(AbstractImageProcessor, BatchableTrait):
+class PageDewarper(AbstractImageProcessor):
     name: str = "PageDewarper"
     LABEL = QT_TRANSLATE_NOOP("ProcessingBlock", "Uncurl page")
     SUMMARY = QT_TRANSLATE_NOOP(
         "ProcessingBlock",
         "Flattens the curve of the page near the spine.")
-    batcher_key = "dewarp"
     REPLAY_TRAIT = ReplayTrait.COORDINATE  # nonlinear sheet remap
     OPTION_CLASS = DewarpOption
     PROVIDES_META = frozenset({
@@ -846,7 +778,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
     def render_debug(cls, img, parent, meta, siblings=None):
         from aglaia.storage import debug_renderers as _dr
         return _dr._dewarp_renderer(img, parent, meta)
-    _ESSENTIAL_PARAMS = ("backend", "focal_length", "principal_point")
+    _ESSENTIAL_PARAMS = ("focal_length", "principal_point")
 
     @classmethod
     def summary(cls, meta: dict) -> str:
@@ -864,12 +796,6 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         if meta.get("oob_forced"):
             parts.append("OOB forced")
         return " · ".join(parts)
-    # jax.clear_caches() cadence: per-process counter, flush every N
-    # dewarps. Per-image clears defeat the padded fixed-shape compile
-    # cache (issue #39); N=10 keeps residual XLA pool growth well under
-    # the 3 GB watchdog cap.
-    JAX_CLEAR_EVERY = 10
-    _dewarps_since_clear = 0
     OPTIONS = {
         "slope_emphasis": _f(1.0, 0.0, 3.0, 0.25,
                              "Slope-based x decompression: weight the output "
@@ -891,7 +817,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                                   "curvature extrapolated from the cubic.",
                                   advanced=True),
         "multistart_grid": _b(True,
-                              "LM only: also start the fit from a grid of "
+                              "Also start the fit from a grid of "
                               "frozen curls and keep that fit if it halves "
                               "the objective without changing the page's "
                               "aspect — escapes the poor optimum some "
@@ -902,7 +828,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                              "continuation, as a fraction of the page width.",
                              advanced=True),
         "residual_mesh": _b(True,
-                            "LM only: straighten the bends the sheet model "
+                            "Straighten the bends the sheet model "
                             "leaves (a lifted corner, a curl at the gutter "
                             "tip) with a smooth vertical correction fitted "
                             "to the text lines. Applied only where it also "
@@ -923,45 +849,37 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                            "for single-page scans. Unresolved auto turns the "
                            "spine-zone weighting and spine-curl search off for "
                            "that page."),
-        "backend": _e("auto", ["auto", "lm", "mlx", "jax", "powell"],
-                      "Optimizer backend. auto = LM (cylindrical) or "
-                      "MLX → padded JAX → Powell (spline models). "
-                      "lm = Levenberg-Marquardt with analytic Jacobians and "
-                      "Schur/arrowhead sparsity — CPU, ~70× faster than "
-                      "Powell, cylindrical only. "
-                      "WARNING: jax has unresolved issue on Apple hardware "
-                      "(memory cache fills up); prefer MLX."),
         "principal_point": _b(True,
-                              "LM only: fit the camera principal point "
+                              "Fit the camera principal point "
                               "(cx, cy) as well as the pose. Absorbs the "
                               "projective camera that a keystone homography "
                               "composed with a curled page produces — "
                               "measured −57% output line curvature after "
                               "TrapezoidalCorrection."),
         "spine_weight_boost": _f(4.0, 1.0, 20.0, 0.5,
-                                 "LM only: residual weight AT the binding, "
+                                 "Residual weight AT the binding, "
                                  "ramping to 1 at the edge of the spine zone. "
                                  "The spine tail is a least-squares minority, "
                                  "so an unweighted fit under-curls there. "
                                  "1 = off (also off when the binding side is "
                                  "unknown)."),
         "spine_weight_zone": _f(0.25, 0.05, 1.0, 0.05,
-                                "LM only: width of the up-weighted spine zone "
+                                "Width of the up-weighted spine zone "
                                 "as a fraction of the keypoint x-range.",
                                 advanced=True),
         "spine_gammas": _s("0.02, 0.05, 0.10",
-                           "LM only: comma-separated γ grid for the "
+                           "Comma-separated γ grid for the "
                            "spine-localized curl term z += γ·exp(−|x−x_bind|/s). "
                            "Each value is fitted and the best objective wins "
                            "(γ = 0, the plain cubic, is always a candidate). "
                            "Needs principal_point to be identifiable. Empty "
                            "disables the search."),
         "spine_gamma_scale": _f(0.15, 0.02, 1.0, 0.01,
-                                "LM only: decay length s of the spine curl "
+                                "Decay length s of the spine curl "
                                 "term, as a fraction of the model page width.",
                                 advanced=True),
         "spine_search": _e("continuous", ["continuous", "grid"],
-                           "LM only: how the spine term is chosen. continuous = γ "
+                           "How the spine term is chosen. continuous = γ "
                            "and s fitted, kept only if they win by BIC; grid = the "
                            "spine_gammas search at fixed s.", advanced=True),
         "spine_sign": _f(1.0, -1.0, 1.0, 1.0,
@@ -977,7 +895,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                               "Refuse a fitted |γ| above this (a stronger spine "
                               "broke good pages).", advanced=True),
         "margin_weight": _f(0.0, 0.0, 1000.0, 4.0,
-                            "LM only: weight of the justified-margin constraints "
+                            "Weight of the justified-margin constraints "
                             "(line ends on a margin share one page-x). 0 = off; "
                             "64 is the measured setting.", advanced=True),
         "margin_tol_char": _f(0.6, 0.1, 3.0, 0.1,
@@ -997,19 +915,19 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                                 "Pitch prior on a page with margin constraints "
                                 "(they make pitch observable).", advanced=True),
         "trace_weight": _f(8.0, 1.0, 100.0, 1.0,
-                           "LM only: residual weight of a text line traced by "
+                           "Residual weight of a text line traced by "
                            "hand on the debug view (#279), against 1 for a "
                            "detected line.", advanced=True),
         "trace_edge_weight": _f(64.0, 0.0, 1000.0, 4.0,
-                                "LM only: weight of a margin anchor from a "
+                                "Weight of a margin anchor from a "
                                 "vertical edge traced by hand (#280).",
                                 advanced=True),
         "cubic_normalised": _b(False,
-                               "LM only: fit the cubic on x / page width, so "
+                               "Fit the cubic on x / page width, so "
                                "its zeros sit at the page edges (#259).",
                                advanced=True),
         "soft_clip": _b(True,
-                        "LM only: soft (tanh) bound on the cubic's slopes "
+                        "Soft (tanh) bound on the cubic's slopes "
                         "instead of a hard clip (#259).", advanced=True),
         "max_oob": _f(500.0, 0.0, 5000.0, 10.0,
                       "Reject the dewarp if remap goes more than this many "
@@ -1032,14 +950,14 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                              "columns, centred lines). 0 = never weak by "
                              "width.", advanced=True),
         "weak_cubic_cost": _f(2e-3, 0.0, 1.0, 1e-3,
-                              "LM only: cubic_cost used on a weak page.",
+                              "Cubic_cost used on a weak page.",
                               advanced=True),
         "weak_pose_cost": _f(40.0, 0.0, 1000.0, 1.0,
-                             "LM only: penalty on yaw² + roll² on a weak page "
+                             "Penalty on yaw² + roll² on a weak page "
                              "(shear_cost does the same for pitch).",
                              advanced=True),
         "flat_below_spans": _i(6, 0, 50,
-                               "LM only: a page with fewer spans than this is "
+                               "A page with fewer spans than this is "
                                "fitted as a flat sheet (curl frozen at 0). "
                                "0 = off.", advanced=True),
         "review_flags": _b(True,
@@ -1095,7 +1013,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                            "longer side. Tuned for the post-keystone frame.",
                            advanced=True),
         "focal_from_calibration": _b(False,
-                                     "LM only: use the calibrated focal, converted to this "
+                                     "Use the calibrated focal, converted to this "
                                      "crop's units, instead of focal_length. Measured worse "
                                      "after TrapezoidalCorrection; see docs/calibration.md.",
                                      advanced=True),
@@ -1125,7 +1043,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
     @classmethod
     def inject_step_options(cls, step_opts: dict, args) -> dict:
         """Inject calibration's camera_matrix only when real. Identity /
-        placeholder matrices collapse focal_length to ~0.001 → Powell wanders → leak."""
+        placeholder matrices collapse focal_length to ~0.001."""
         from aglaia.workers.Initializer import _is_real_calibration  # local import
         K = args.options.get("calibration", {}).get("camera_matrix")
         res = args.options.get("calibration", {}).get("camera_matrix_resolution")
@@ -1346,7 +1264,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         super().__init__(options)
 
         if not HAS_LIBRARY:
-            raise ImportError("page-dewarp library not found. Install with: uv pip install 'page-dewarp[jax]'")
+            raise ImportError("page-dewarp library not found. Install with: uv pip install page-dewarp")
 
         self.use_huber = bool(getattr(options, "use_huber", True))
         self.huber_delta = (float(getattr(options, "huber_delta", 0.005))
@@ -1359,8 +1277,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                   flush=True)
             self.baseline_source = "bottom"
 
-        # LM camera/objective knobs (issue #60) — LM only, so they are
-        # neutralised on the other backends below.
+        # Camera/objective knobs (issue #60).
         self.slope_emphasis = max(
             float(getattr(options, "slope_emphasis", 1.0) or 0.0), 0.0)
         self.bound_extrapolation = bool(
@@ -1412,96 +1329,6 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         #: option — it is the bottom rung of the failure ladder, not a model.
         self._flat_fit = False
 
-        # Resolve backend (auto / lm / mlx / jax / powell). Env overrides:
-        # AGLAIA_MLX=0 disables MLX, AGLAIA_JAX_PAD=0 disables padded JAX,
-        # AGLAIA_DEWARP_LM=0 keeps `auto` on the pre-#59 GPU chain.
-        requested = str(getattr(options, "backend", "auto") or "auto").lower()
-        if requested not in ("auto", "lm", "mlx", "jax", "powell"):
-            print(f"[PageDewarper] unknown backend={requested!r}; "
-                  f"falling back to 'auto'.", flush=True)
-            requested = "auto"
-
-        env_mlx = os.environ.get("AGLAIA_MLX")
-        env_pad = os.environ.get("AGLAIA_JAX_PAD")
-        env_lm = os.environ.get("AGLAIA_DEWARP_LM")
-        mlx_allowed = (env_mlx is None
-                       or env_mlx.lower() not in ("0", "false", "no", ""))
-        pad_allowed = (env_pad is None
-                       or env_pad.lower() not in ("0", "false", "no", ""))
-        lm_allowed = (env_lm is None
-                      or env_lm.lower() not in ("0", "false", "no", ""))
-
-        # LM is the default (issue #59 — ~100x faster than Powell at a better
-        # objective, and no JAX/MLX allocator pool to babysit).
-        if requested == "lm" or (requested == "auto" and lm_allowed):
-            requested = "lm"
-
-        # Resolve to one of: "lm" | "mlx" | "jax" | "powell".
-        active = "powell"
-        if requested == "lm":
-            active = "lm"
-        elif requested == "powell" or not HAS_JAX:
-            active = "powell"
-        else:
-            # Both auto and mlx try MLX first; jax explicitly skips it.
-            try_mlx = requested in ("auto", "mlx") and mlx_allowed
-            setup_jax()
-            if try_mlx:
-                try:
-                    from aglaia.processors.page_dewarp_mlx import (
-                        install as _install_mlx,
-                        set_cubic_cost as _set_mlx_cubic,
-                        set_huber_delta as _set_mlx_huber,
-                    )
-                    if _install_mlx():
-                        active = "mlx"
-                        _set_mlx_cubic(float(getattr(options, "cubic_cost", 0.0)))
-                        _set_mlx_huber(self.huber_delta)
-                        print("[PageDewarper] MLX backend active "
-                              "(bypasses JAX-CPU host-pool leak).",
-                              flush=True)
-                    elif requested == "mlx":
-                        print("[PageDewarper] MLX install returned False; "
-                              "falling back to padded JAX.", flush=True)
-                except Exception as e:
-                    if requested == "mlx":
-                        print(f"[PageDewarper] MLX install failed: {e}; "
-                              "falling back to padded JAX.", flush=True)
-            if active != "mlx":
-                if pad_allowed:
-                    try:
-                        from aglaia.processors.page_dewarp_padded import (
-                            install as _install_pad,
-                            set_cubic_cost as _set_pad_cubic,
-                            set_huber_delta as _set_pad_huber,
-                        )
-                        _install_pad()
-                        _set_pad_cubic(float(getattr(options, "cubic_cost", 0.0)))
-                        _set_pad_huber(self.huber_delta)
-                        active = "jax"
-                    except Exception as e:
-                        print(f"[PageDewarper] padded JAX install failed: "
-                              f"{e}; falling back to Powell.", flush=True)
-                        active = "powell"
-                else:
-                    active = "jax"  # raw, unpadded JAX
-        self.backend = active
-        if active != "lm":
-            # The #60 camera upgrades live in the LM assembly only — the
-            # MLX/JAX/Powell objectives are the plain 8-param pinhole.
-            self.margin_weight = 0.0
-            self.cubic_normalised = self.soft_clip = False
-            self.principal_point = False
-            self.spine_weight_boost = 1.0
-            self.spine_gammas = ()
-        self.use_jax = active in ("mlx", "jax")
-        self.uses_gpu = False
-        if self.use_jax:
-            try:
-                self.uses_gpu = jax.default_backend() != "cpu"
-            except Exception:
-                self.uses_gpu = False
-        
         self.max_oob = options.max_oob
         self.page_margin_mm = options.page_margin_mm
         self.dewarp_margin = options.dewarp_margin
@@ -1536,21 +1363,9 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         self.cfg.REMAP_DECIMATE = options.remap_decimate
         self.cfg.SHEAR_COST = options.shear_cost
         
-        # Powell = SciPy fallback; JAX L-BFGS-B only when use_jax.
-        if self.use_jax:
-            self.cfg.OPT_METHOD = "L-BFGS-B"
-            try:
-                self.cfg.DEVICE = jax.default_backend()
-            except Exception:
-                self.cfg.DEVICE = "cpu"
-        else:
-            self.cfg.OPT_METHOD = "Powell"
-        # Cap optimizer iterations — 8-param cubic sheet converges <100 iters;
-        # cap only bites on a degenerate objective. (Library default: 600_000.)
-        self.cfg.OPT_MAX_ITER = 2000
 
         # Focal length (#255). `focal_length` is the crop-normalised focal of
-        # every page; with `focal_from_calibration` (LM only) a real
+        # every page; with `focal_from_calibration` a real
         # calibration replaces it per page, converted by `crop_focal` in
         # `_build_dewarp_problem`. The pre-#255 code converted it here with the
         # FRAME size — wrong units — and built a `self.K` nothing read.
@@ -1560,7 +1375,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         K = options.camera_matrix
         cam_dpi = getattr(options, "camera_dpi", None)
         if (bool(getattr(options, "focal_from_calibration", False))
-                and self.backend == "lm" and K is not None and cam_dpi):
+                and K is not None and cam_dpi):
             K = np.asarray(K, dtype=np.float64)
             self._calib_focal_px = float((K[0, 0] + K[1, 1]) / 2.0)
             self._camera_dpi = float(cam_dpi)
@@ -1607,7 +1422,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         run (see #64), so a Powell retry loses the very page it is meant to
         save. Measured: Powell retry 25.4 s, γ = 0 retry 0.125 s, both
         recovering the page."""
-        if self.backend != "lm" or not self.spine_gammas:
+        if not self.spine_gammas:
             return None
         saved = self.spine_gammas
         print("[PageDewarper] LM fit rejected (out of bounds) — retrying this "
@@ -1633,7 +1448,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         The page comes out perspective- and pose-corrected but NOT
         curl-corrected — worse than a good fit, much better than the grayscale
         passthrough it replaces. ~6 ms. Returns None when already flat."""
-        if self.backend != "lm" or self._flat_fit:
+        if self._flat_fit:
             return None
         print("[PageDewarper] still out of bounds — falling back to a flat "
               "(zero-curl) fit for this page.", flush=True)
@@ -1677,7 +1492,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
 
     def process(self, img_buf: ImageBuffer) -> ImageBuffer:
         """
-        Dewarp using JAX-accelerated cubic sheet model.
+        Dewarp with the cubic sheet model.
         Modifies img_buf in-place.
 
         Structured as build -> solve (inline) -> finish. Geometry/IO is
@@ -1735,92 +1550,10 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             res_1 = np.hstack([draw_points(small, params), small])
             self.debug_save(res_1, "1_initial", img_buf)
 
-        # 4. JAX Optimization
+        # 4. Solve
         params_initial = params.copy()
-
-        try:
-            with SuppressOutput():
-                if self.backend == "lm":
-                    params = self._solve_lm(ctx)
-                else:
-                    params = optimise_params("dewarp", small, dstpoints, span_counts, params, self.cfg.DEBUG_LEVEL)
-        finally:
-            # Drop per-shape compiled programs every N dewarps. The
-            # padded backend always traces on one fixed shape, so a
-            # per-image clear would force a pointless re-trace/compile
-            # (~0.3-1 s) on every page; the residual XLA pool growth
-            # only needs an occasional flush to stay under the 3 GB
-            # watchdog cap.
-            if self.use_jax:
-                PageDewarper._dewarps_since_clear += 1
-                if PageDewarper._dewarps_since_clear >= PageDewarper.JAX_CLEAR_EVERY:
-                    PageDewarper._dewarps_since_clear = 0
-                    try:
-                        jax.clear_caches()
-                    except Exception:
-                        pass
-            # MLX clings to its allocator pool across calls (unified
-            # memory). After ~10 dewarps the per-worker phys_footprint
-            # hits the 3 GB watchdog cap → SIGKILL → scan dropped.
-            # clear_pool() frees the Metal buffers (the actual leak)
-            # but keeps the compiled value_and_grad closure so the
-            # next page skips re-tracing.
-            if self.backend == "mlx":
-                try:
-                    from aglaia.processors.page_dewarp_mlx import (
-                        clear_pool as _mlx_clear_pool,
-                    )
-                    _mlx_clear_pool()
-                except Exception:
-                    pass
-                # Optional JAX device-memory profile dump (env-gated).
-                # View with `pprof --web <file.prof>`.
-                _prof_dir = os.environ.get("AGLAIA_JAX_PROFILE_DIR")
-                if _prof_dir:
-                    try:
-                        import time as _t
-                        os.makedirs(_prof_dir, exist_ok=True)
-                        _path = os.path.join(
-                            _prof_dir,
-                            f"dewarp_pid{os.getpid()}_{int(_t.time()*1000)}.prof",
-                        )
-                        jax.profiler.save_device_memory_profile(_path)
-                    except Exception as e:
-                        print(f"[PageDewarper] jax memory profile dump failed: {e}",
-                              flush=True)
-
-        # Polish pass for Powell only — MLX/padded-JAX fold cubic_cost into
-        # their main pass. For Powell we re-optimise the 8 global params
-        # (rvec+tvec+α+β); per-span y/x stay frozen at lib's optimum.
-        if self.cubic_cost > 0.0 and self.backend == "powell":
-            from scipy.optimize import minimize
-            kpidx = make_keypoint_index(span_counts)
-            target_pts = dstpoints.reshape((-1, 2))
-            shear_w = float(self.cfg.SHEAR_COST)
-            lam = float(self.cubic_cost)
-            full = np.asarray(params, dtype=np.float64).copy()
-            head0 = full[:8].copy()
-
-            def _cubic_obj(head):
-                full[:8] = head
-                ppts = project_keypoints(full, kpidx).reshape((-1, 2))
-                err = float(np.sum((ppts - target_pts) ** 2))
-                err += shear_w * float(head[0]) ** 2
-                err += lam * (float(head[6]) ** 2 + float(head[7]) ** 2)
-                return err
-
-            try:
-                with SuppressOutput():
-                    polish = minimize(
-                        _cubic_obj, head0, method="Powell",
-                        options={"maxiter": 2000,
-                                 "xtol": 1e-6, "ftol": 1e-7},
-                    )
-                full[:8] = polish.x
-                params = full.astype(np.float32)
-            except Exception as e:
-                print(f"[PageDewarper] cubic polish failed: {e}; "
-                      "keeping lib params.", flush=True)
+        with SuppressOutput():
+            params = self._solve_lm(ctx)
 
         if self.debug_enabled():
             res_2 = np.hstack([draw_points(small, params_initial), draw_points(small, params)])
@@ -1828,63 +1561,6 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
 
         ctx.params_initial = params_initial
         return self._finish_dewarp(img_buf, params, ctx)
-
-    # ── BatchableTrait: split the SOLVE out so the chain can batch it on the
-    # GPU (see aglaia/processors/batching.py + dewarp_batcher.py). to_request ==
-    # the build half, apply_result == the finish half; in between, the chain
-    # (or a test) runs the optimiser via the DewarpBatcher. The inline process()
-    # above is unchanged — this is a parallel entry for the batched path.
-    def make_batcher(self):
-        from aglaia.processors.dewarp_batcher import DewarpBatcher
-        return DewarpBatcher(cubic_cost=self.cubic_cost,
-                             huber=self.huber_delta)
-
-    def to_request(self, img_buf: ImageBuffer):
-        """Build the dewarp problem and return a BatchItem, or None when this
-        page isn't batchable (non-JAX backend, a build short-circuit, or over
-        the largest bucket) — the caller then solves it inline. The build
-        context is stashed on the buffer for apply_result to finish from."""
-        # Only the padded-JAX path has a batched solver; Powell/MLX solve inline.
-        if self.backend != "jax":
-            return None
-        import time as _t
-        _t0 = _t.perf_counter()
-        # This path bypasses run(), so it takes the meta-carry snapshot itself
-        # (#139) and applies it to whatever it finally hands back.
-        snap = self.carry_snapshot(img_buf)
-        ctx, early_buf = self._build_dewarp_problem(img_buf)
-        # Build (CPU) is one of the three parts of a batched dewarp's time; the
-        # chain sums build + solve (GPU) + remap (CPU) for the step's timing.
-        img_buf.meta["_dewarp_build_ms"] = (_t.perf_counter() - _t0) * 1000.0
-        if early_buf is not None:
-            # Passthrough / degenerate page: nothing to optimise. Stash the
-            # finished buffer so apply_result can hand it straight back.
-            img_buf.meta["_dewarp_early"] = self.carry_meta(snap, early_buf)
-            return None
-        payload = {
-            "dstpoints": ctx.dstpoints,
-            "keypoint_index": make_keypoint_index(ctx.span_counts),
-            "params": ctx.params,
-            "model_dims": ctx.model_dims,
-        }
-        bucket = self.make_batcher().bucket_key_for(payload)
-        if bucket is None:
-            # Over the largest bucket → the chain solves it inline through
-            # run(), which builds again: hand it back unpadded, or it is
-            # padded twice and its coordinate meta lands one pad off.
-            img_buf.buffer = ctx.orig_buffer
-            return None
-        img_buf.meta["_dewarp_ctx"] = ctx     # local resume state (never sent)
-        img_buf.meta["_dewarp_carry"] = snap  # likewise, for apply_result
-        return BatchItem(bucket_key=bucket, payload=payload)
-
-    def apply_result(self, img_buf: ImageBuffer, result):
-        """Finish the dewarp from the solved param vector (the remap half),
-        returning the output ImageBuffer exactly as inline process() would."""
-        ctx = img_buf.meta.pop("_dewarp_ctx")
-        snap = img_buf.meta.pop("_dewarp_carry", None)
-        result = np.asarray(result)
-        return self.carry_meta(snap, self._finish_dewarp(img_buf, result, ctx))
 
     # Deterministic curl seeds (#250), keyed by the binding side (the page
     # edge carrying the gutter). The cold seed cubic_slopes = [0, 0] is a flat
@@ -1909,9 +1585,8 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         (`params` as built, curl 0), then — when the binding side is known —
         the same pose and keypoints with the curl seeded toward the spine.
         Only the global shape (params[6:8]) differs; pose and per-span
-        keypoints stay page-specific. The LM path solves from each and keeps
-        the lowest robust cost (a tie keeps the earlier, i.e. flat); the
-        single-start backends take the last one."""
+        keypoints stay page-specific. The solve runs from each and keeps the
+        lowest robust cost (a tie keeps the earlier, i.e. flat)."""
         seeds = [params]
         curl = self._CURL_SEEDS.get(binding_side)
         if curl is not None:
@@ -2155,32 +1830,26 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             binding_side = self._resolve_binding_side(img_buf)
             # Principal-point DOF (#60): (cx, cy) are inserted right after
             # α/β, so the camera block grows 8 -> 10 and every span/keypoint
-            # index shifts with it. Only the LM path understands that
-            # layout — the library's make_keypoint_index hardcodes 8.
-            n_cam = 10 if (self.backend == "lm" and self.principal_point) else 8
+            # index shifts with it.
+            n_cam = 10 if self.principal_point else 8
             if n_cam > 8:
                 params = np.concatenate(
                     [params[:8], np.zeros(2, dtype=params.dtype), params[8:]])
-            # Curl seed (#250). LM keeps the flat seed here and multi-starts
-            # from `_curl_seeds` in `_solve_lm`; the single-start backends
-            # (Powell / MLX / padded JAX, inline AND batched — both read
-            # ctx.params) take the spine-curled seed directly, which escapes
-            # the flat-[0,0] local optimum that leaves some pages undewarped.
-            if self.backend != "lm":
-                params = self._curl_seeds(params, binding_side)[-1]
+            # Curl seed (#250): the flat one here, `_solve_lm` multi-starts from
+            # `_curl_seeds`.
             dstpoints = np.vstack((corners[0].reshape((1, 1, 2)),) + tuple(span_points)).astype(np.float32)
 
             # Spine-zone residual weights (#60): the binding-side tail is a
             # least-squares minority, so an unweighted fit under-curls there.
             weights = None
-            if self.backend == "lm" and binding_side is not None:
+            if binding_side is not None:
                 from aglaia.processors.lm_solver import spine_weights
                 weights = spine_weights(
                     dstpoints.reshape((-1, 2))[:, 0],
                     self.spine_weight_boost, self.spine_weight_zone,
                     spine_right=(binding_side == "right"))
             n_traced = int(sum(len(sp) for sp in text_spans))
-            if self.backend == "lm" and n_traced and self.trace_weight > 1.0:
+            if n_traced and self.trace_weight > 1.0:
                 weights = (np.ones(len(dstpoints)) if weights is None
                            else np.asarray(weights, dtype=np.float64).copy())
                 weights[-n_traced:] *= self.trace_weight
@@ -2198,12 +1867,11 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
                 corners=corners, rough_dims=rough_dims,
                 span_counts=span_counts, params=params, model_dims=model_dims,
                 dstpoints=dstpoints, spans=spans, span_points=span_points)
-            ctx.soft_clip = self.backend == "lm" and self.soft_clip
-            if self.backend == "lm" and (manual_curl is None
-                                         or self.EDIT_MODE is not None):
+            ctx.soft_clip = self.soft_clip
+            if manual_curl is None or self.EDIT_MODE is not None:
                 ctx.auto_anchors = self._margin_anchors(
                     span_ends, h_med, small.shape, params, n_cam, span_counts)
-            if self.backend == "lm" and traced["vertical"]:
+            if traced["vertical"]:
                 ctx.traced_anchors = self._edge_anchors(
                     traced["vertical"], span_ends, pad_px, small.shape,
                     img.shape, params, n_cam, span_counts)
@@ -2290,7 +1958,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         # A hand-set curl was picked on the surface its page was stamped
         # with; keep that cubic unless it says otherwise.
         ctx.cubic_w = None
-        if self.backend == "lm" and self.cubic_normalised and (
+        if self.cubic_normalised and (
                 manual_curl is None or (isinstance(manual_curl, dict)
                                         and manual_curl.get("cubic_w"))):
             ctx.cubic_w = float(ctx.model_dims[0])
@@ -2782,8 +2450,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
     def _robust_cost(self, params, ctx) -> float | None:
         """Final reprojection cost of the fitted sheet, per keypoint (#248).
 
-        Evaluated with the LM objective whatever backend fitted the page (the
-        8-param layout is shared), with the page's own robust loss, spine-zone
+        Evaluated with the page's own robust loss, spine-zone
         weights and spine term, but WITHOUT the priors — it measures how well
         the surface explains the text, not how hard the priors pulled."""
         from aglaia.processors import lm_solver
@@ -2844,7 +2511,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             manual = None
         if manual is not None:
             stamp_manual(img_buf, "residual")
-        if (self.backend != "lm" or ctx.flat or self._flat_fit
+        if (ctx.flat or self._flat_fit
                 or (manual is not None and not manual["on"])
                 or (manual is None and (not self.residual_mesh
                                         or ctx.manual_curl is not None))):

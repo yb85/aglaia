@@ -30,7 +30,7 @@ from aglaia.processors.PageDewarper import DewarpOption, PageDewarper
 
 FIX = Path(__file__).parent / "fixtures"
 BASE = {"baseline_source": "bottom", "cubic_cost": 0.0, "focal_length": 1.3,
-        "backend": "lm", "principal_point": True, "spine_weight_boost": 4.0}
+        "principal_point": True, "spine_weight_boost": 4.0}
 
 
 def _buf(page_side, mirrored=False):
@@ -74,8 +74,8 @@ def test_output_is_independent_of_worker_and_page_order():
     assert reversed_ == fresh
 
 
-def _d(backend="lm"):
-    return PageDewarper(DewarpOption(**{**BASE, "backend": backend}))
+def _d():
+    return PageDewarper(DewarpOption(**BASE))
 
 
 def test_seeds_are_flat_then_curled_toward_the_spine():
@@ -97,7 +97,7 @@ def test_unknown_binding_side_gets_the_flat_seed_only():
 
 def test_lm_keeps_the_lowest_cost_start(monkeypatch):
     """Both seeds are solved and the cheaper one wins — the flat seed is not
-    simply overwritten, as the single-start backends do."""
+    simply overwritten."""
     from aglaia.processors import lm_solver
     real = lm_solver.minimize
     starts = []
@@ -117,15 +117,6 @@ def test_lm_keeps_the_lowest_cost_start(monkeypatch):
     assert len(starts) == 2
     assert np.allclose(starts[0], [0.0, 0.0])
     assert np.allclose(starts[1], PageDewarper._CURL_SEEDS["right"])  # left page → gutter right
-
-
-@pytest.mark.parametrize("side", ["left", "right"])
-def test_single_start_backends_take_the_curled_seed(side):
-    d = _d("powell")
-    binding = {"left": "right", "right": "left"}[side]
-    ctx, early = d._build_dewarp_problem(_buf(side))
-    assert early is None
-    assert np.allclose(ctx.params[6:8], PageDewarper._CURL_SEEDS[binding])
 
 
 # ── #275: the candidate gallery's frozen-curl grid as extra starts ──────────

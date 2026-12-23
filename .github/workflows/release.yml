@@ -6,13 +6,8 @@ name: release
 #   * Windows → Inno Setup installer (.agl association) + portable ZIP
 #   * Linux   → AppImage (x86_64)
 #
-# There is no CUDA build target. It existed to batch the JAX page-dewarp on a
-# GPU; `backend: auto` resolves to the LM solver (#59), which fits the same
-# sheet on CPU in ~0.25 s/page — ~100x faster than the Powell path the GPU was
-# racing — so the CUDA AppImage carried a slim CUDA payload for no gain. Its
-# job had also been failing since 2026-07 (`xgrammar` ships no wheel for the
-# runner), so every release since rc2 published without it anyway. The `cuda`
-# extra and `Aglaia.spec`'s slim-CUDA block remain for a local build.
+# There is no CUDA build target: the page dewarp runs on the CPU (#59, #362).
+#
 # Version flows: git tag → AGLAIA_VERSION → Aglaia.spec → artifact names.
 #
 # Required repository secrets (Settings → Secrets and variables → Actions):
@@ -84,7 +79,7 @@ jobs:
       - name: Sync deps (everything but cuda — the shipped app must be full-featured)
         # MUST include `gui` (PySide6) or the bundled .app crashes on launch with
         # ModuleNotFoundError: No module named 'PySide6'. Ship every extra except
-        # `cuda` (Linux-GPU JAX wheels, irrelevant on the macOS arm64 target).
+        # `cuda` (Linux-GPU vLLM, irrelevant on the macOS arm64 target).
         # surya + paddle are the OCR engines (now extras, not base deps). They
         # have conflicting huggingface-hub pins; `uv sync` reconciles them via
         # [tool.uv] override-dependencies (a loose pip install can't — hence

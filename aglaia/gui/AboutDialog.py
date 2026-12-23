@@ -96,7 +96,7 @@ def build_about_html() -> str:
     stack = [
         "PySide6 — GUI",
         "OpenCV · NumPy · SciPy · Pillow — image processing",
-        "page-dewarp + JAX / MLX — cubic-sheet dewarp",
+        "page-dewarp — cubic-sheet dewarp",
         "doxapy — binarization (Wolf / Sauvola)",
         "pikepdf · pypdfium2 — PDF I/O",
         "aglaia_jbig2 — JBIG2 compression",

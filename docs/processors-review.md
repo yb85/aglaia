@@ -20,7 +20,6 @@ The typing surface that exists is real and load-bearing:
 |---|---|---|
 | `REPLAY_TRAIT` — `COORDINATE` / `PIXEL_VALUE` / `ROI` | `Replay._ordered_replay_steps` fuses by trait; the chain decides "skippable" and "hand it the whole override map" by trait; the replay **anchor** is found by trait (`_node_trait == "roi"`), not by name | **good** — the comments say "PageDetector", the code says `ROI` |
 | `replay_transform(params, in_wh)` → `AffineTransform \| SampleMapTransform` | the replay engine composes them; `Replay._anchor_erase` inverts them | **good**, and under-used (§3) |
-| `BatchableTrait` | the chain's dewarp batcher | good |
 | `inject_step_options(step_opts, args)` | `Initializer` at chain build | fine |
 | `PROVIDES_META` | **nobody** | declared, unread, and wrong (§2.3) |
 | `MetaKind` schema (`aglaia/meta_schema.py`, 710f003) | `Meta` on every write; `transform_geometry` | new; enforced by tests |

@@ -224,7 +224,7 @@ The calibration DPI overrides `--input-dpi` when both are present.
 
 ## Camera matrix into PageDewarper
 
-`PageDewarper.inject_step_options` pulls calibration from `args.options["calibration"]` into each `PageDewarper` step's options — but **only when the matrix is real** (`Initializer._is_real_calibration`); an identity / placeholder matrix is rejected (it underflows `focal_length` to ~0.001 and sends Powell wandering):
+`PageDewarper.inject_step_options` pulls calibration from `args.options["calibration"]` into each `PageDewarper` step's options — but **only when the matrix is real** (`Initializer._is_real_calibration`); an identity / placeholder matrix is rejected (it underflows `focal_length` to ~0.001):
 
 ```python
 K   = args.options.get("calibration", {}).get("camera_matrix")

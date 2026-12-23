@@ -37,23 +37,8 @@ from typing import Dict, List, Optional, Type
 from aglaia.ImageBuffer import ImageBuffer, ImageType
 from aglaia.Status import Status
 from aglaia.processors.abstraction import AbstractImageProcessor, ReplayTrait
-from aglaia.processors.batching import BatchableTrait
 from aglaia.workers.chain_abstraction import SimpleChainElement
 
-
-class _ParkedDewarp:
-    """A pipeline suspended at a BatchableTrait step: its SOLVE was shipped to
-    the GPU solver process. run_pipeline returns one of these instead of
-    finishing; the worker keeps it (with the buffer + build context) until the
-    solved params come back, then resumes via apply_result. Heavy state stays
-    here — only the small payload crossed to the solver."""
-    __slots__ = ("buf", "resume_idx", "request_id", "counted")
-
-    def __init__(self, buf, resume_idx, request_id):
-        self.buf = buf
-        self.resume_idx = resume_idx
-        self.request_id = request_id
-        self.counted = False      # its queue item is on the work ledger
 
 # Auto-discovered registry — adding a processor only needs its file in `aglaia/processors/`.
 from aglaia.processors import registry as _proc_registry
@@ -150,72 +135,6 @@ class IntegratedProcessingChain:
 
         self._build_chain()
 
-    @staticmethod
-    def _batched_dewarp_enabled() -> bool:
-        """Resolve whether to GPU-batch the dewarp: env override
-        (AGLAIA_DEWARP_BATCH=0/1) wins; else the KEY_DEWARP_BATCH setting
-        ("auto"/"on"/"off"); "auto" → on iff a CUDA JAX plugin is installed (the
-        GPU build) — so CPU-only installs stay on the inline path."""
-        import os as _os
-        env = _os.environ.get("AGLAIA_DEWARP_BATCH")
-        if env is not None:
-            return env.strip().lower() not in ("0", "false", "no", "")
-        mode = "auto"
-        try:
-            from aglaia.app_data import db as _cfg
-            with _cfg.session() as conn:
-                _cfg.bootstrap(conn)
-                mode = str(_cfg.get(conn, _cfg.KEY_DEWARP_BATCH, "auto")
-                           or "auto").lower()
-        except Exception:
-            mode = "auto"
-        if mode == "on":
-            return True
-        if mode == "off":
-            return False
-        try:
-            import importlib.util
-            return importlib.util.find_spec("jax_cuda12_plugin") is not None
-        except Exception:
-            return False
-
-    def _setup_batching(self):
-        """GPU-batched solve for the first BatchableTrait step (see
-        _batched_dewarp_enabled). Creates the request queue, a per-worker result
-        queue, and a stop event; the solver process is spawned in start().
-        No-op (default path unchanged) when disabled or nothing is batchable."""
-        self._batch_element = None
-        self._batch_request_q = None
-        self._batch_result_qs = {}
-        self._batch_stop = None
-        self._batch_proc = None
-        if not self._batched_dewarp_enabled():
-            return
-        registry = processor_registry()
-        for el in self.elements:
-            cls = registry.get(el.processor_name)
-            if cls is not None and issubclass(cls, BatchableTrait):
-                self._batch_element = el
-                break
-        if self._batch_element is None:
-            return
-        self._batch_request_q = self._mgr.Queue()
-        self._batch_result_qs = {f"Worker-Integrated-{i}": self._mgr.Queue()
-                                 for i in range(self.num_workers)}
-        self._batch_stop = multiprocessing.Event()
-        # Park only above this backlog depth (below it, inline solve keeps small
-        # / interactive jobs fast). Importing DewarpBatcher here is cheap — it
-        # defers JAX to its solve methods.
-        try:
-            from aglaia.processors.dewarp_batcher import DewarpBatcher
-            self._batch_min_queue = int(DewarpBatcher.min_queue)
-        except Exception:
-            self._batch_min_queue = 0
-        if self.log_queue is not None:
-            self.log_queue.put(("log_info",
-                f"batched dewarp ENABLED for {self._batch_element.processor_name} "
-                f"(GPU solver process)"))
-
     def _build_chain(self):
         # Bounded input queue — put() blocks naturally where qsize() is N/A.
         try:
@@ -227,17 +146,13 @@ class IntegratedProcessingChain:
         # sibling's get_nowait() forever. Manager.Queue lives in the manager
         # process — worker death only drops the RPC connection.
         self.routed_queue = self._mgr.Queue()
-        self._setup_batching()
         for w_idx in range(self.num_workers):
             w_name = f"Worker-Integrated-{w_idx}"
             p = multiprocessing.Process(
                 target=IntegratedProcessingChain._worker_loop,
                 args=(self.elements, self.input_queue, self.routed_queue,
                       self.log_queue, self.db_path, self._inflight,
-                      self.replay_enabled, self._batch_request_q,
-                      self._batch_result_qs.get(w_name), w_name,
-                      getattr(self, "_batch_min_queue", 0),
-                      self._ledger, w_idx),
+                      self.replay_enabled, w_name, self._ledger, w_idx),
                 name=w_name,
                 daemon=True,
             )
@@ -245,17 +160,6 @@ class IntegratedProcessingChain:
 
     def start(self):
         self.running = True
-        # GPU-owner solver process (opt-in batched dewarp) — start before the
-        # workers so it's draining requests as soon as they park.
-        if getattr(self, "_batch_request_q", None) is not None:
-            from aglaia.workers.dewarp_solver import dewarp_solver_loop
-            self._batch_proc = multiprocessing.Process(
-                target=dewarp_solver_loop,
-                args=(self._batch_request_q, self._batch_result_qs,
-                      self._batch_element, self._batch_stop, self.log_queue),
-                name="Dewarp-Solver", daemon=True,
-            )
-            self._batch_proc.start()
         for p in self.workers:
             p.start()
         if self.log_queue is not None:
@@ -353,10 +257,7 @@ class IntegratedProcessingChain:
                         args=(self.elements, self.input_queue,
                               self.routed_queue, self.log_queue, self.db_path,
                               self._inflight, self.replay_enabled,
-                              getattr(self, "_batch_request_q", None),
-                              getattr(self, "_batch_result_qs", {}).get(p.name),
-                              p.name, getattr(self, "_batch_min_queue", 0),
-                              self._ledger, idx),
+                              p.name, self._ledger, idx),
                         name=p.name,
                         daemon=True,
                     )
@@ -430,9 +331,8 @@ class IntegratedProcessingChain:
                     f"reenqueue: put() failed: {e}"))
 
     def _reenqueue_inflight(self, worker_name: str) -> None:
-        """Push the killed worker's in-flight item — AND any pipelines it had
-        parked on the batched-dewarp solver (keys ``worker::p<rid>``) — back so
-        no scan is lost. Each entry is a small DB ref (node_id + start_idx); the
+        """Push the killed worker's in-flight item back so no scan is
+        lost. Each entry is a small DB ref (node_id + start_idx); the
         consuming worker re-decodes from the project DB. Retry-capped."""
         try:
             # The busy marker is bookkeeping, not resumable work — drop it so a
@@ -443,21 +343,6 @@ class IntegratedProcessingChain:
             entry = None
         if entry is not None:
             self._reenqueue_one(entry, worker_name)
-        # Parked-dewarp recovery: re-enqueue from the pre-dewarp node so a fresh
-        # worker re-runs (and re-batches) the dewarp the dead one was waiting on.
-        prefix = f"{worker_name}::p"
-        try:
-            keys = [k for k in list(self._inflight.keys())
-                    if isinstance(k, str) and k.startswith(prefix)]
-        except Exception:
-            keys = []
-        for k in keys:
-            try:
-                e = self._inflight.pop(k, None)
-            except Exception:
-                e = None
-            if e is not None:
-                self._reenqueue_one(e, worker_name)
 
     def stop(self):
         self.running = False
@@ -476,27 +361,9 @@ class IntegratedProcessingChain:
             pass
         self._reap_workers()
 
-    def _reap_solver(self) -> None:
-        """Stop the batched-dewarp solver process: signal flush-and-exit, then
-        escalate SIGTERM → SIGKILL like the workers. No-op when batching is off."""
-        proc = getattr(self, "_batch_proc", None)
-        if proc is None:
-            return
-        try:
-            if self._batch_stop is not None:
-                self._batch_stop.set()
-            proc.join(timeout=3.0)
-            if proc.is_alive():
-                proc.terminate(); proc.join(timeout=2.0)
-            if proc.is_alive():
-                proc.kill(); proc.join(timeout=2.0)
-        except Exception:
-            pass
-        self._batch_proc = None
-
     def _reap_workers(self, term_wait: float = 2.0) -> None:
         """Terminate every worker and GUARANTEE it's gone. A worker wedged in
-        a native call (a JAX/XLA hang, or a `vmmap` shell-out on a stuck pid)
+        a native call (or a `vmmap` shell-out on a stuck pid)
         ignores SIGTERM, so a plain terminate()+join leaves it alive — and
         once the parent exits it's orphaned (reparented to launchd), the
         "leaked worker after a clean run" symptom. So we escalate: SIGTERM →
@@ -536,8 +403,6 @@ class IntegratedProcessingChain:
             if p.is_alive() and self.log_queue is not None:
                 self.log_queue.put(("log_warning",
                     f"worker {p.name} (pid={p.pid}) survived SIGKILL join"))
-        # Workers are gone (no more parking/submitting) → stop the solver.
-        self._reap_solver()
 
     def hard_stop(self) -> int:
         """Cancel all in-flight work: stop watchdog, terminate workers,
@@ -651,8 +516,7 @@ class IntegratedProcessingChain:
         callers should debounce across a few checks before treating the
         pipeline as finished. ``_inflight`` (a Manager dict the workers update
         as they pick up / finish items — including a ``::busy`` marker held for
-        the whole of a page's processing, and ``::p`` entries for pipelines
-        parked on the batched solver) is the authoritative "a worker is busy"
+        the whole of a page's processing) is the authoritative "a worker is busy"
         signal; the queue checks catch work that's queued but not yet picked
         up. Headless completion gates on this (#64)."""
         try:
@@ -683,10 +547,7 @@ class IntegratedProcessingChain:
                      db_path: str,
                      inflight=None,
                      replay_enabled: bool = True,
-                     batch_request_q=None,
-                     batch_result_q=None,
                      worker_id=None,
-                     batch_min_queue: int = 0,
                      ledger=None,
                      slot: int = 0):
         # Lazy imports inside worker (spawn-safe)
@@ -781,14 +642,12 @@ class IntegratedProcessingChain:
         # Set after each scan, cleared when the worker next goes idle — gates
         # the one-shot idle memory release so it runs once per work burst.
         _dirty_since_idle = False
-        # Deferred idle recycle: malloc_trim can't free the JAX/CUDA resident
-        # stack (loaded native libs + CUDA context, ~1.5 GB on Linux GPU).
+        # Deferred idle recycle: malloc_trim can't free loaded native libs.
         # After a work burst we've been idle this many seconds, exit so the
-        # watchdog respawns a fresh light worker — releasing it fully (verified
-        # 1.6 GB → 0.75 GB per worker). OPT-IN (default 0/off): the recycle's
+        # watchdog respawns a fresh light worker. OPT-IN (default 0/off): the recycle's
         # respawn-during-shutdown traffic currently stalls the headless
         # grace-drain / clean exit, so it's behind an env flag until the
-        # shutdown path is made recycle-aware. Next job pays a cold JAX import.
+        # shutdown path is made recycle-aware.
         _idle_recycle_s = float(_os.environ.get("AGLAIA_WORKER_IDLE_RECYCLE_S", "0"))
         _recycle_armed = False
         _idle_at = 0.0
@@ -803,7 +662,7 @@ class IntegratedProcessingChain:
         _last_rss_ts = 0.0
 
         # Recycle threshold reads the same phys_footprint metric as the parent watchdog
-        # (psutil RSS misses XLA's compressed pool on Apple Silicon).
+        # (psutil RSS misses compressed memory on Apple Silicon).
         from aglaia.workers.macos_mem import phys_footprint_mb as _phys_footprint_for_pid
 
         def _phys_footprint_mb() -> float:
@@ -814,11 +673,7 @@ class IntegratedProcessingChain:
 
             glibc on Linux keeps freed heap in the malloc arena (RSS stays
             high) until ``malloc_trim``; macOS frees eagerly, which is why
-            idle workers only looked leaky on Linux. (We deliberately do NOT
-            call ``jax.clear_caches()`` here — it leaves the XLA/CUDA runtime
-            unable to exit cleanly, hanging chain shutdown, and freed little.
-            The big resident JAX/CUDA stack is reclaimed by the idle recycle
-            below, not by trimming.)"""
+            idle workers only looked leaky on Linux."""
             import gc as _gc
             _gc.collect()
             import sys as _sys
@@ -901,75 +756,7 @@ class IntegratedProcessingChain:
             )
             return node_id, image_id
 
-        # ── batched-dewarp plumbing (opt-in) ─────────────────────────────
-        # When the chain spawned a solver process, ship batchable solves to it
-        # and keep the suspended pipelines here until the params come back.
-        _parked: dict = {}            # request_id -> _ParkedDewarp
-        _req_seq = [0]
-
-        def _batch_submit(item):
-            _req_seq[0] += 1
-            rid = _req_seq[0]
-            batch_request_q.put((worker_id, rid, item.bucket_key, item.payload))
-            return rid
-
-        _batch_submit = _batch_submit if batch_request_q is not None else None
-
-        # Activation: only batch (park) when there's a backlog deep enough to
-        # fill batches — below it, the solver round-trip + fill latency isn't
-        # worth it, so solve inline (keeps a single capture / tiny book fast).
-        # Hysteresis: once a burst arms it, stay armed for this work burst
-        # (cleared when the worker next goes idle). qsize() is unavailable on
-        # some platforms → treat as "no backlog" (mac uses the MLX dewarp, which
-        # isn't batchable anyway). min_queue 0 == always-on.
-        _batch_armed = [False]
-
-        def _batch_should_park() -> bool:
-            if batch_min_queue <= 0:
-                return True
-            if _batch_armed[0]:
-                return True
-            depth = 0
-            for q in (input_queue, routed_queue):
-                try:
-                    depth += q.qsize()
-                except Exception:
-                    pass
-            if depth > batch_min_queue:
-                _batch_armed[0] = True
-                return True
-            return False
-
-        def _park_register(parked) -> None:
-            """Record a parked pipeline in `inflight` (keyed worker::p<rid>) so
-            the watchdog re-enqueues it from the pre-dewarp node if this worker
-            is SIGKILLed before the result comes back."""
-            if inflight is None or worker_id is None:
-                return
-            b = parked.buf
-            if b.parent_node_id is None:
-                return
-            try:
-                inflight[f"{worker_id}::p{parked.request_id}"] = _pickle.dumps({
-                    "node_id": int(b.parent_node_id),
-                    "start_idx": int(parked.resume_idx),
-                    "branch_path": b.branch_path or "",
-                    "scan_id": b.scan_id,
-                    "parent_stem": b.parent_stem,
-                }, protocol=_pickle.HIGHEST_PROTOCOL)
-            except Exception:
-                pass
-
-        def _park_unregister(rid) -> None:
-            if inflight is None or worker_id is None:
-                return
-            try:
-                inflight.pop(f"{worker_id}::p{rid}", None)
-            except Exception:
-                pass
-
-        def run_pipeline(buf: ImageBuffer, start_idx: int, precomputed=None,
-                         precomputed_elapsed_ms=None):
+        def run_pipeline(buf: ImageBuffer, start_idx: int):
             current = buf
             # Per-page processor disable: the layout's skip set, keyed
             # (branch_path, step_idx). A disabled step is bypassed with a
@@ -1061,59 +848,16 @@ class IntegratedProcessingChain:
                 except Exception:
                     in_h, in_w = 0, 0
                 in_dpi = float(getattr(current, "dpi", 0) or 0)
-                # ── batched GPU dewarp (opt-in, AGLAIA_DEWARP_BATCH) ──────────
-                # Resume: a parked step's SOLVE was done off-process; splice the
-                # solved output back in (apply_result already ran in the worker).
-                if precomputed is not None and i == start_idx:
-                    result = precomputed
-                    precomputed = None
-                    # `current` IS the freshly-solved dewarp output (apply_result
-                    # already stamped replay_kind/params on it), so the snapshot
-                    # above read THIS step's own stamp. Clear it, or the
-                    # "drop inherited stamp" guard below would strip the dewarp's
-                    # replay_params → replay then skips the dewarp. (Bug: replay
-                    # broke whenever batching was active.)
-                    old_replay_kind = None
-                # Park: ship a BatchableTrait step's solve to the GPU solver and
-                # suspend — the worker keeps going on other items meanwhile.
-                elif (_batch_submit is not None
-                      and isinstance(processor, BatchableTrait)
-                      and _batch_should_park()):
-                    item = processor.to_request(current)
-                    if item is not None:
-                        rid = _batch_submit(item)
-                        return _ParkedDewarp(current, i, rid)
-                    # to_request declined: a finished passthrough (use it) or
-                    # over-cap / non-jax (fall through to the inline solve).
-                    early = (current.meta or {}).pop("_dewarp_early", None)
-                    if early is not None:
-                        result = early
-                    else:
-                        try:
-                            result = processor.run(current)
-                        except Exception as e:
-                            if log_queue is not None:
-                                log_queue.put(("error",
-                                    f"[{current.filestem}] {config.processor_name}: {e}\n{traceback.format_exc()}"))
-                            return
-                else:
-                    # No per-call timeout: parent watchdog SIGKILLs over-budget
-                    # workers instead (a per-call thread leak hits ~500 MB per hang).
-                    try:
-                        result = processor.run(current)
-                    except Exception as e:
-                        if log_queue is not None:
-                            log_queue.put(("error",
-                                f"[{current.filestem}] {config.processor_name}: {e}\n{traceback.format_exc()}"))
-                        return
-                # On a batched resume the real work was build+solve+remap across
-                # processes; the caller passes the summed time so the step shows
-                # its true cost instead of ~0 for the instant splice.
-                if precomputed_elapsed_ms is not None and i == start_idx:
-                    elapsed_ms = float(precomputed_elapsed_ms)
-                    precomputed_elapsed_ms = None
-                else:
-                    elapsed_ms = (time.time() - start_t) * 1000.0
+                # No per-call timeout: parent watchdog SIGKILLs over-budget
+                # workers instead (a per-call thread leak hits ~500 MB per hang).
+                try:
+                    result = processor.run(current)
+                except Exception as e:
+                    if log_queue is not None:
+                        log_queue.put(("error",
+                            f"[{current.filestem}] {config.processor_name}: {e}\n{traceback.format_exc()}"))
+                    return
+                elapsed_ms = (time.time() - start_t) * 1000.0
 
                 if result is None:
                     if log_queue is not None:
@@ -1350,77 +1094,25 @@ class IntegratedProcessingChain:
                         log_queue.put(("log_warning",
                             f"[{current.filestem}] replay failed: {e}"))
 
-        def _drain_results() -> int:
-            """Resume any parked pipelines whose solved params have arrived.
-            Returns how many finished (for the scan counter)."""
-            if batch_result_q is None or not _parked:
-                return 0
-            done = 0
-            while True:
-                try:
-                    rid, params, solve_ms = batch_result_q.get_nowait()
-                except queue.Empty:
-                    break
-                parked = _parked.pop(rid, None)
-                if parked is None:
-                    continue
-                _park_unregister(rid)            # leaving the parked state
-                proc = processors[parked.resume_idx]
-                # Step timing = build (CPU) + solve (GPU, amortised) + remap (CPU).
-                build_ms = float((parked.buf.meta or {}).pop("_dewarp_build_ms", 0.0))
-                try:
-                    _t0 = time.time()
-                    out = proc.apply_result(parked.buf, params)
-                    finish_ms = (time.time() - _t0) * 1000.0
-                except Exception as e:
-                    if log_queue is not None:
-                        log_queue.put(("error",
-                            f"[{parked.buf.filestem}] dewarp apply_result: "
-                            f"{e}\n{traceback.format_exc()}"))
-                    continue
-                total_ms = build_ms + float(solve_ms) + finish_ms
-                # Resume at the dewarp step with the solved output spliced in;
-                # may park again at a later batchable step (none today).
-                r = run_pipeline(out, parked.resume_idx, precomputed=out,
-                                 precomputed_elapsed_ms=total_ms)
-                if isinstance(r, _ParkedDewarp):
-                    r.counted = parked.counted
-                    _parked[r.request_id] = r
-                    _park_register(r)
-                else:
-                    done += 1
-                    if parked.counted:
-                        _count(done=True)
-            return done
-
         # Drain routed (branch) queue first; clearing children before pulling
         # another raw input keeps memory bounded.
         while True:
             try:
-                # Resume any parked dewarps whose params arrived (cheap no-op
-                # when batching is off / nothing parked).
-                _scans_processed += _drain_results()
                 item = None
                 try:
                     item = routed_queue.get_nowait()
                 except queue.Empty:
                     pass
                 if item is None:
-                    # Poll faster while pipelines are parked so results resume
-                    # promptly; otherwise the normal half-second idle wait.
-                    _wait = 0.05 if _parked else 0.5
                     try:
-                        item = input_queue.get(timeout=_wait)
+                        item = input_queue.get(timeout=0.5)
                     except queue.Empty:
-                        if _parked:
-                            continue        # work outstanding — keep draining
                         if _dirty_since_idle:
                             # First idle tick after a work burst: cheap release
                             # now, then arm the deferred full recycle. Stay
                             # silent — extra log traffic perturbs the headless
                             # grace-drain's queue-silence exit detection.
                             _dirty_since_idle = False
-                            _batch_armed[0] = False   # burst over → re-evaluate
                             _release_idle_memory()
                             _idle_at = time.time()
                             _recycle_armed = True
@@ -1468,7 +1160,7 @@ class IntegratedProcessingChain:
                     # `is_idle()` reading "nothing in flight" while a worker
                     # was mid-page (#64). This key carries no payload — it only
                     # answers "is someone working?". `_reenqueue_inflight`
-                    # skips it (it matches the bare name and `::p` keys only)
+                    # skips it (it matches the bare name only)
                     # and clears it when a worker dies.
                     if inflight is not None:
                         try:
@@ -1487,30 +1179,23 @@ class IntegratedProcessingChain:
                             }, protocol=_pickle.HIGHEST_PROTOCOL)
                         except Exception:
                             pass
-                    _ret = run_pipeline(buf_to_process, start_node_idx)
-                    _parked_now = isinstance(_ret, _ParkedDewarp)
-                    if _parked_now:
-                        _ret.counted = counted
-                        _parked[_ret.request_id] = _ret
-                        _park_register(_ret)
+                    run_pipeline(buf_to_process, start_node_idx)
                     if inflight is not None:
                         try:
                             inflight.pop(_worker_name, None)
                             inflight.pop(f"{_worker_name}::busy", None)
                         except Exception:
                             pass
-                    if counted and not _parked_now:
+                    if counted:
                         _count(done=True)
-                    # Drop refs + force GC to break JAX-side reference cycles.
+                    # Drop refs + force GC to break reference cycles.
                     buf_to_process = None
                     item = None
                     import gc as _gc
                     _gc.collect()
                     # Top-level + routed children both count: a worker draining
                     # only routed items would otherwise underestimate pressure.
-                    # A parked pipeline counts later, when _drain_results finishes it.
-                    if not _parked_now:
-                        _scans_processed += 1
+                    _scans_processed += 1
                     _dirty_since_idle = True
                     maybe_log_mem(tag=f"after scan")
                     if _memray is not None and _scans_processed >= _memray_target:
@@ -1528,8 +1213,7 @@ class IntegratedProcessingChain:
                             ))
                         conn.close()
                         _os._exit(0)
-                    # XLA-CPU's host pool grows per distinct input shape and
-                    # rarely releases. Once phys_footprint crosses the cap,
+                    # Native pools can grow and rarely release. Once phys_footprint crosses the cap,
                     # exit and let the watchdog respawn — only reliable release
                     # path on macOS. psutil RSS underreports 5-10× on Apple Silicon.
                     try:

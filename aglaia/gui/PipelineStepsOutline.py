@@ -11,7 +11,7 @@ A standalone, scrollable list of a pipeline's steps — one row per step
 showing its number + name + a succinct parameter line, expanding on click
 to the full per-parameter list. Built straight from a pipeline def dict via
 each processor's ``describe_options`` classmethod (no processor is
-constructed, so PageDewarper's JAX/MLX init never fires). Used by the
+constructed, so no heavy init fires). Used by the
 startup mode picker; decoupled from the live sidebar PipelineTab (which is
 timing/DB-bound).
 """
@@ -129,7 +129,9 @@ class PipelineStepsOutline(QScrollArea):
         if info is None:
             return ("", "")
         try:
-            opts: Any = info.option_cls(**(step.get("options") or {}))
+            from aglaia.workers.Initializer import known_options
+            clean, _ = known_options(step.get("options"), info.option_cls)
+            opts: Any = info.option_cls(**clean)
             ess = info.processor_cls.describe_options(opts, "essential")
             full = info.processor_cls.describe_options(opts, "full")
         except Exception:

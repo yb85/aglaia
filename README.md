@@ -92,7 +92,7 @@ To achieve it, it relies on :
 
 - a coarse scan-based deskewing followed  by a robust and precise page extraction using lightweight ML text recognition models
 - a finer page based deskewing followed by a robust binarization which can tolerate very unequal illumination and handle border constraints
-- keystone and page curvature correction. This is the most computationally demanding part, handed out to JAX/CUDA or JAX/MLX libraries if available
+- keystone and page curvature correction. This is the most computationally demanding part, a dedicated least-squares solver does it on the CPU
 - a final replay to intelligently compose the coordinate and morphological transforms to avoid successive interpolation artifacts, especially severe on bilevel images
 
 ![Operator composition (Smart replay) prevents re-interpolation artifacts](./docs/assets/replay.png)
@@ -119,7 +119,7 @@ It's free. [Donations are appreciated](https://ko-fi.com/yb_85) to help cover de
 * [![Python][python-shield]][python-url] managed with [uv](https://docs.astral.sh/uv/)
 * **PySide6** — cross-platform desktop GUI
 * **OpenCV · NumPy · SciPy · Pillow** — image processing
-* **page-dewarp + JAX / MLX** — cubic-sheet page dewarp (MLX on Apple Silicon). The original project has been highly modified and extended
+* **page-dewarp** — cubic-sheet page dewarp. The original project has been highly modified and extended
 * **doxapy** — binarization (Wolf / Sauvola)
 * **pikepdf · pypdfium2** — PDF I/O
 * **Apple Vision · Apple Document** (pyobjc, macOS) — OCR and layout, with EAST/DBnet fallbacks

@@ -6,6 +6,16 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Removed
+
+- **JAX, and the old page-dewarp solvers** (JAX, MLX, Powell) with the `backend`
+  option of `PageDewarper` and the "Batched GPU dewarp" setting. Every shipped
+  pipeline already used the LM solver, so the pages do not change: 162 outputs of
+  81 real pages are identical. A worker process no longer loads about 110 MB of
+  JAX, and the install is about 360 MB smaller. An old pipeline that names a
+  removed solver still loads, with a warning. `AGLAIA_DEWARP_LM`,
+  `AGLAIA_DEWARP_BATCH`, `AGLAIA_MLX` and `AGLAIA_JAX_PAD` have no effect (#362).
+
 ### Fixed
 
 - **Voice control in the Linux app** no longer needs PortAudio installed on the

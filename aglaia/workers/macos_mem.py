@@ -10,7 +10,7 @@
 `Physical footprint` (libproc's `ri_phys_footprint`, with `vmmap -summary` as
 fallback) is the value Activity Monitor
 reports as "Memory" and is the only one that reflects XLA's compressed
-pool. psutil RSS on Apple Silicon under-reports by 30× when JAX is hot,
+pool. psutil RSS on Apple Silicon under-reports by 30× when a native pool is hot,
 so the watchdog, sampler, and worker self-recycle all need this metric.
 """
 
@@ -31,7 +31,7 @@ _UNIT_MULTIPLIER = {
 
 # ── proc_pid_rusage (libproc) — same ri_phys_footprint metric as vmmap, but
 # in microseconds and WITHOUT suspending the target task. `vmmap` walks the
-# target's VM regions while it's suspended (hundreds of ms on a JAX-fat
+# target's VM regions while it's suspended (hundreds of ms on a large
 # worker), so the watchdog/sampler itself periodically stalled the pipeline.
 class _RUsageInfoV0(ctypes.Structure):
     # struct rusage_info_v0 from <sys/resource.h>. ri_phys_footprint is the
