@@ -36,6 +36,10 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **`aglaia run` ends as soon as the last page is done**, about 7 seconds
+  sooner. It used to wait for 8 seconds of silence first; it now knows
+  exactly when no work is left, and keeps that wait only for when it can't
+  tell, such as after a worker crash.
 - **The camera preview costs less CPU.** Frames are rotated and flipped at the
   preview's size; the full-size frame is prepared only for a capture.
 - **Plain names for the processing blocks** (#337): "Straighten" instead of

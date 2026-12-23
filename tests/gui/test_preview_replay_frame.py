@@ -84,7 +84,7 @@ def test_the_last_frame_is_the_final_output(request, monkeypatch, pipeline,
 def test_no_replay_frame_when_there_is_nothing_to_replay(page):
     """A flat pipeline is not a failure; `replay: false` asks for none."""
     off = dict(_doc("book_curved_joint"), replay=False)
-    for doc in ({"pipeline": [{"processor": "StampRemover"}]}, off):
+    for doc in ({"pipeline": [{"processor": "DPIfixer"}]}, off):
         w, frames = _preview(page, doc)
         assert len(frames) == 1 + len(doc["pipeline"])
         assert w.replay_error == "" and not any("replay" in k for k in frames)

@@ -829,9 +829,11 @@ class _LogDrainer(threading.Thread):
                 time.sleep(0.2)
             return n
 
-        # Phase 2: wait for the chain to actually be idle. `quiesce_s` stays a
-        # FLOOR — a worker that has just emitted branch_ready may not have
-        # picked up its sibling yet, which would read as idle.
+        # Phase 2: wait for the chain to actually be idle. The probe has a
+        # blind spot — a worker decoding the page it just took off the queue
+        # reads idle — so `quiesce_s` of silence stays a FLOOR, unless the
+        # chain's ledger proves every queued item is finished: then there is
+        # nothing left to be blind to, and waiting only delays the exit.
         idle_streak = 0
         while time.monotonic() < deadline:
             with self._lock:
@@ -849,13 +851,22 @@ class _LogDrainer(threading.Thread):
                     time.sleep(0.2)
                 return n
             idle_streak = idle_streak + 1 if idle else 0
-            if idle_streak >= self._IDLE_CONFIRMATIONS and quiet >= quiesce_s:
+            if idle_streak >= self._IDLE_CONFIRMATIONS and (
+                    quiet >= quiesce_s or self._all_done(chain)):
                 break
             time.sleep(self._IDLE_POLL_S)
         else:
             print("WARN: chain still had work in flight at the timeout; "
                   "some pages may be unfinished.", file=sys.stderr)
         return n
+
+    @staticmethod
+    def _all_done(chain) -> bool:
+        """The chain counts its work and the count is exactly zero."""
+        try:
+            return chain.outstanding() == 0
+        except Exception:
+            return False            # no ledger: the silence floor applies
 
     def stop(self) -> None:
         self._stop.set()

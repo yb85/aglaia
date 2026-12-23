@@ -169,8 +169,17 @@ flowchart TD
   `is_idle` reads `_inflight` — a Manager dict carrying a `::busy` marker for
   the whole of a page's processing, plus `::p` entries for pipelines parked on
   the batched solver — and both queues. It is best-effort (`mp.Queue.empty()`
-  is approximate, and a worker between two items reads idle for an instant),
-  hence the debounce.
+  is approximate, and a worker that has just taken a page off the queue reads
+  idle while it decodes it), hence the debounce, and hence a floor: 8 s
+  without a branch event.
+
+  The floor is skipped when `chain.outstanding()` is 0. It is an exact count,
+  items queued minus items finished, in a shared array with one writer per
+  slot: an item is counted before it is queued, a page's children before the
+  page is marked done. Every uncertain case (a worker that died, an item
+  dropped on an error, a raw buffer) leaves it above 0, never below, and the
+  floor applies. New code that queues work must count it (`_count_put`,
+  `_count`), and mark the ref `counted` for it to be marked done.
 - `SIGTERM` is hooked to raise `KeyboardInterrupt` for clean shutdown. In a
   worker it raises `SystemExit` (`worker_lifecycle.exit_cleanly_on_sigterm`):
   killed on the spot mid-`put`, a worker would keep the log queue's

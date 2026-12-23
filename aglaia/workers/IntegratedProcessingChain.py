@@ -28,6 +28,7 @@ Image dedup via sha256 bounds storage cost across no-op intermediate steps.
 import json
 import multiprocessing
 import queue
+import threading
 import time
 import traceback
 from pathlib import Path
@@ -46,12 +47,13 @@ class _ParkedDewarp:
     finishing; the worker keeps it (with the buffer + build context) until the
     solved params come back, then resumes via apply_result. Heavy state stays
     here — only the small payload crossed to the solver."""
-    __slots__ = ("buf", "resume_idx", "request_id")
+    __slots__ = ("buf", "resume_idx", "request_id", "counted")
 
     def __init__(self, buf, resume_idx, request_id):
         self.buf = buf
         self.resume_idx = resume_idx
         self.request_id = request_id
+        self.counted = False      # its queue item is on the work ledger
 
 # Auto-discovered registry — adding a processor only needs its file in `aglaia/processors/`.
 from aglaia.processors import registry as _proc_registry
@@ -133,6 +135,13 @@ class IntegratedProcessingChain:
         self._inflight = self._mgr.dict()
         # Retry count per (scan_id, start_node_idx) caps the kill→requeue loop.
         self._retries = self._mgr.dict()
+        # Exact work ledger, for `outstanding()`: how many items were queued
+        # and how many are finished. One writer per slot — [0] the parent's
+        # puts, then (puts, done) per worker, a respawned worker carrying on
+        # in its predecessor's — so it needs no cross-process lock, which a
+        # SIGKILLed worker could leave taken.
+        self._ledger = multiprocessing.RawArray("q", 1 + 2 * self.num_workers)
+        self._ledger_lock = threading.Lock()      # the parent's own threads
 
         registry = processor_registry()
         for el in elements:
@@ -227,7 +236,8 @@ class IntegratedProcessingChain:
                       self.log_queue, self.db_path, self._inflight,
                       self.replay_enabled, self._batch_request_q,
                       self._batch_result_qs.get(w_name), w_name,
-                      getattr(self, "_batch_min_queue", 0)),
+                      getattr(self, "_batch_min_queue", 0),
+                      self._ledger, w_idx),
                 name=w_name,
                 daemon=True,
             )
@@ -345,7 +355,8 @@ class IntegratedProcessingChain:
                               self._inflight, self.replay_enabled,
                               getattr(self, "_batch_request_q", None),
                               getattr(self, "_batch_result_qs", {}).get(p.name),
-                              p.name, getattr(self, "_batch_min_queue", 0)),
+                              p.name, getattr(self, "_batch_min_queue", 0),
+                              self._ledger, idx),
                         name=p.name,
                         daemon=True,
                     )
@@ -404,7 +415,11 @@ class IntegratedProcessingChain:
         try:
             # Re-inject at the same start_idx — restarts the killed step on a
             # clean worker without re-running upstream.
-            self.routed_queue.put(("ref", ref))
+            # Counted again: the first count is never marked done if the
+            # worker died, and may still be if it was about to finish. The
+            # ledger can only end up too high, never too low.
+            self._count_put()
+            self.routed_queue.put(("ref", {**ref, "counted": True}))
             if self.log_queue is not None:
                 self.log_queue.put(("log_warning",
                     f"reenqueue: scan_id={key[0]} start_idx={key[1]} "
@@ -565,6 +580,23 @@ class IntegratedProcessingChain:
             pass
         return drained
 
+    def _count_put(self) -> None:
+        with self._ledger_lock:
+            self._ledger[0] += 1
+
+    def outstanding(self) -> int:
+        """Items queued and not finished yet. 0 is proof that no work is left:
+        an item is counted before it is queued, its children before it is
+        marked done, and nothing is marked done twice. Done is read first, so
+        work queued meanwhile can only raise the result.
+
+        It can stay above 0 with nothing left to do: a worker died with an
+        item, or an item was dropped on an error. So 0 ends a wait at once,
+        and anything else means "ask `is_idle`", not "keep waiting"."""
+        led = self._ledger
+        done = sum(led[2::2])
+        return led[0] + sum(led[1::2]) - done
+
     def enqueue(self, item: ImageBuffer):
         """Push a fresh scan. Blocks at `max_input_pending` for import backpressure.
 
@@ -577,7 +609,9 @@ class IntegratedProcessingChain:
         if (isinstance(item, ImageBuffer)
                 and item.parent_node_id is not None
                 and item.scan_id is not None):
+            self._count_put()
             self.input_queue.put(("ref", {
+                "counted": True,
                 "node_id": int(item.parent_node_id),
                 "start_idx": 0,
                 "branch_path": item.branch_path or "",
@@ -585,6 +619,7 @@ class IntegratedProcessingChain:
                 "parent_stem": item.parent_stem,
             }))
             return
+        self._count_put()             # raw pixels carry no mark: never "done"
         self.input_queue.put(item)
 
     def enqueue_resume(self, *, node_id: int, start_idx: int, branch_path: str,
@@ -599,7 +634,9 @@ class IntegratedProcessingChain:
         leaves sibling branches untouched."""
         if self.input_queue is None:
             return
+        self._count_put()
         self.input_queue.put(("ref", {
+            "counted": True,
             "node_id": int(node_id),
             "start_idx": int(start_idx),
             "branch_path": branch_path or "",
@@ -649,7 +686,9 @@ class IntegratedProcessingChain:
                      batch_request_q=None,
                      batch_result_q=None,
                      worker_id=None,
-                     batch_min_queue: int = 0):
+                     batch_min_queue: int = 0,
+                     ledger=None,
+                     slot: int = 0):
         # Lazy imports inside worker (spawn-safe)
         import os as _os
         import pickle as _pickle
@@ -671,6 +710,11 @@ class IntegratedProcessingChain:
         from aglaia.storage.persister import Persister, encode_image
         from aglaia.storage.repo import (NodeRepo, BranchRepo, ImageRepo,
                                          StepOverrideRepo, ManualOverrideRepo)
+
+        def _count(done: bool) -> None:
+            """This worker's half of the work ledger (see `outstanding`)."""
+            if ledger is not None:
+                ledger[1 + 2 * slot + int(done)] += 1
 
         conn = open_db(db_path)
         persister = Persister(conn)
@@ -1195,7 +1239,9 @@ class IntegratedProcessingChain:
                         # deadlock) as a DB reference: the child was just
                         # persisted, so ~100 bytes replace a multi-MB
                         # pixel pickle through the manager process.
+                        _count(done=False)
                         routed_queue.put(("ref", {
+                            "counted": True,
                             "node_id": int(nid),
                             "start_idx": i + 1,
                             "branch_path": out_buf.branch_path or "",
@@ -1338,10 +1384,13 @@ class IntegratedProcessingChain:
                 r = run_pipeline(out, parked.resume_idx, precomputed=out,
                                  precomputed_elapsed_ms=total_ms)
                 if isinstance(r, _ParkedDewarp):
+                    r.counted = parked.counted
                     _parked[r.request_id] = r
                     _park_register(r)
                 else:
                     done += 1
+                    if parked.counted:
+                        _count(done=True)
             return done
 
         # Drain routed (branch) queue first; clearing children before pulling
@@ -1390,15 +1439,19 @@ class IntegratedProcessingChain:
 
                 start_node_idx = 0
                 buf_to_process = None
+                counted = False
                 if isinstance(item, tuple) and item and item[0] == "ref":
                     ref = dict(item[1])
                     start_node_idx = int(ref.get("start_idx", 0))
+                    counted = bool(ref.get("counted"))
                     buf_to_process = load_ref(ref)
                     if buf_to_process is None:
                         if log_queue is not None:
                             log_queue.put(("log_warning",
                                 f"ref item dropped: node_id="
                                 f"{ref.get('node_id')} no longer in DB."))
+                        if counted:
+                            _count(done=True)
                         continue
                 else:
                     buf_to_process = item
@@ -1437,6 +1490,7 @@ class IntegratedProcessingChain:
                     _ret = run_pipeline(buf_to_process, start_node_idx)
                     _parked_now = isinstance(_ret, _ParkedDewarp)
                     if _parked_now:
+                        _ret.counted = counted
                         _parked[_ret.request_id] = _ret
                         _park_register(_ret)
                     if inflight is not None:
@@ -1445,6 +1499,8 @@ class IntegratedProcessingChain:
                             inflight.pop(f"{_worker_name}::busy", None)
                         except Exception:
                             pass
+                    if counted and not _parked_now:
+                        _count(done=True)
                     # Drop refs + force GC to break JAX-side reference cycles.
                     buf_to_process = None
                     item = None
