@@ -10,6 +10,8 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The GitHub workflows use the current versions of their actions (Node.js 24),
   and the release page no longer repeats its notes once per platform (#364).
+- The macOS app is built on a Mac with one command, `scripts/release_macos.sh`. A
+  version tag no longer starts a macOS build at GitHub (#365).
 
 ### Removed
 
