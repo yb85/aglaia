@@ -557,8 +557,16 @@ Waiting on %s:%d…
     </message>
     <message>
         <location filename="../gui/DebugViewerTab.py" line="582"/>
-        <source>Force dewarp (bypass the span-count and out-of-bounds guards)</source>
-        <translation>强制去扭曲（绕过跨度计数与越界保护）</translation>
+        <source>Force dewarp</source>
+        <translation>强制去扭曲</translation>
+    </message>
+    <message>
+        <source>Large image</source>
+        <translation>大图</translation>
+    </message>
+    <message>
+        <source>Hide the step list and the controls to give the image all the room.</source>
+        <translation>隐藏步骤列表和控件，让图像占用全部空间。</translation>
     </message>
     <message>
         <location filename="../gui/DebugViewerTab.py" line="586"/>

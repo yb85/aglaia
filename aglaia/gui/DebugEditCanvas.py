@@ -101,6 +101,10 @@ class EditCanvas(ZoomCanvas):
     #: The trash badge of traced line ``i`` was pressed.
     trace_deleted = Signal(int)
 
+    #: Handles can sit just outside the picture (a spine line, a quad corner):
+    #: they need somewhere to be seen and grabbed.
+    FIT_MARGIN = 20
+
     def __init__(self, parent: Optional[QWidget] = None, **kw):
         super().__init__(parent, **kw)
         self._poly: Optional[list[list[float]]] = None

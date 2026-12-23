@@ -119,7 +119,11 @@ forgets the entry. (`aglaia/gui/camera_memory.py`)
 ## Debug view / per-page editor (`DebugViewerTab`)
 
 Click a stage thumb and a closable tab walks that page's chain, root → leaf.
-Two panes: the stage strip on the left, the selected stage on the right.
+Three columns: the stage strip, the selected stage's image, and the controls
+with the step's data (`meta_json`) under them. The controls are beside the image
+and never under it, because a page is limited by height. Drag the borders to
+resize the columns; **Large image** hides the strip and the controls. Both are
+remembered until the app closes.
 
 **The strip** lists one row per pipeline step: a small thumbnail, the step
 name, and a background that identifies the **kind of step** — the processor's

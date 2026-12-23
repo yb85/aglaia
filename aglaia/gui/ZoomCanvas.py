@@ -135,6 +135,9 @@ class ZoomCanvas(QWidget):
         return self._pix is not None
 
     # ── geometry helpers ──────────────────────────────────────────
+    #: Free border kept around the fitted image, px.
+    FIT_MARGIN = 0
+
     def _fit_rect(self) -> QRect:
         if self._pix is None:
             return QRect()
@@ -142,7 +145,8 @@ class ZoomCanvas(QWidget):
         pw, ph = self._pix.width(), self._pix.height()
         if pw == 0 or ph == 0:
             return QRect()
-        scale = min(ww / pw, wh / ph)
+        m = 2 * self.FIT_MARGIN
+        scale = max(min((ww - m) / pw, (wh - m) / ph), 1e-3)
         dw, dh = int(pw * scale), int(ph * scale)
         return QRect((ww - dw) // 2, (wh - dh) // 2, dw, dh)
 

@@ -557,8 +557,16 @@ En attente sur %s:%d…
     </message>
     <message>
         <location filename="../gui/DebugViewerTab.py" line="582"/>
-        <source>Force dewarp (bypass the span-count and out-of-bounds guards)</source>
-        <translation>Forcer l’aplanissement (contourner les garde-fous de nombre de lignes et de débordement)</translation>
+        <source>Force dewarp</source>
+        <translation>Forcer l’aplanissement</translation>
+    </message>
+    <message>
+        <source>Large image</source>
+        <translation>Grande image</translation>
+    </message>
+    <message>
+        <source>Hide the step list and the controls to give the image all the room.</source>
+        <translation>Masquer la liste des étapes et les réglages pour laisser toute la place à l’image.</translation>
     </message>
     <message>
         <location filename="../gui/DebugViewerTab.py" line="586"/>

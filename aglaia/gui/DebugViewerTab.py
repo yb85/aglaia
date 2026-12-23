@@ -32,9 +32,10 @@ from PySide6.QtCore import (QCoreApplication, QPointF, QSize, Qt, QThread,
 from PySide6.QtGui import (QColor, QFont, QIcon, QImage, QPainter, QPen, QPixmap,
                            QPolygonF)
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QHBoxLayout, QLabel, QListWidget,
-    QListWidgetItem, QToolButton,
-    QPlainTextEdit, QPushButton, QSlider, QStackedWidget, QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
+    QListWidget, QListWidgetItem, QToolButton,
+    QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSlider, QSplitter,
+    QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from aglaia.gui.DebugEditCanvas import EditCanvas
@@ -518,8 +519,11 @@ def _editor_plan(processor: str, geom: dict, edits=None) -> dict:
 
 
 class DebugViewerWidget(QWidget):
-    """Strip-of-thumbs + zoomable main pane. Lives inside a tab; the
-    enclosing `QTabWidget` owns close + lifecycle.
+    """Strip of thumbs | zoomable page image | controls. Lives inside a tab;
+    the enclosing `QTabWidget` owns close + lifecycle.
+
+    The controls sit BESIDE the image, never under it: pages are taller than
+    wide, so height is what limits how large one is shown.
 
     Re-renders the full chain at construction time (~250 ms typical).
     Re-fits the current pixmap on resize so the picture always fills the
@@ -531,6 +535,12 @@ class DebugViewerWidget(QWidget):
     #: batch a page's edits does not want that decision to outlive the app.
     _AUTO_PROCESS_DEFAULT = True
     _auto_process_session: Optional[bool] = None
+    #: Column widths and "Large image", remembered for the session: each page
+    #: opens its own tab, and the layout should not reset with every one.
+    _split_session: Optional[list] = None
+    _large_session: bool = False
+    STRIP_W = 220
+    PANEL_W = 320
 
     def __init__(self, db_path: str, leaf_node_id: int,
                  title_hint: str = "", parent=None, *, reprocess_cb=None,
@@ -582,9 +592,14 @@ class DebugViewerWidget(QWidget):
 
         root = QHBoxLayout(self)
         root.setContentsMargins(6, 6, 6, 6)
+        self._split = QSplitter(Qt.Orientation.Horizontal)
+        self._split.setChildrenCollapsible(False)
+        root.addWidget(self._split)
 
         self.strip = QListWidget()
-        self.strip.setFixedWidth(220)
+        self.strip.setMinimumWidth(120)
+        self.strip.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         # Title-above-thumb rows are drawn via custom item widgets, so
         # the built-in icon slot is unused. Drop spacing/margins so the
         # zebra-banded rows sit flush.
@@ -595,9 +610,9 @@ class DebugViewerWidget(QWidget):
             f"QListWidget::item:selected {{ background-color: {COLOR_PRIMARY_BG_STRONG}; }}"
         )
         self.strip.currentRowChanged.connect(self._on_row_changed)
-        root.addWidget(self.strip)
+        self._split.addWidget(self.strip)
 
-        # Right pane: reusable ZoomCanvas (fit + PiP-on-hover), plus a
+        # Middle pane: reusable ZoomCanvas (fit + PiP-on-hover), plus a
         # small zoom toolbar above it. Replaces the old QScrollArea +
         # QLabel pair that re-fit on resize manually.
         right = QWidget()
@@ -626,16 +641,28 @@ class DebugViewerWidget(QWidget):
         self._overlay_note.setStyleSheet(
             f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
         bar.addWidget(self._overlay_note)
+        self.large_btn = QPushButton(self.tr("Large image"))
+        self.large_btn.setCheckable(True)
+        self.large_btn.setToolTip(self.tr(
+            "Hide the step list and the controls to give the image all the "
+            "room."))
+        self.large_btn.toggled.connect(self._on_large_toggled)
+        bar.addWidget(self.large_btn)
         right_v.addLayout(bar)
         right_v.addWidget(self.canvas, 1)
-        right_v.addWidget(self._build_editor())
-        # Meta panel below the image — shows the node's ``meta_json``
+        self._split.addWidget(right)
+        # Third column: the controls, and the step's data under them.
+        self._panel = QSplitter(Qt.Orientation.Vertical)
+        self._panel.setChildrenCollapsible(False)
+        self._panel.setMinimumWidth(240)
+        self._panel.addWidget(self._build_editor())
+        # Meta panel — shows the node's ``meta_json``
         # dict pretty-printed. Lets the user inspect the diagnostic
         # data the overlay is rendering from (angle, status, ROI, …)
         # without re-hitting the DB.
         self.meta_view = QPlainTextEdit()
         self.meta_view.setReadOnly(True)
-        self.meta_view.setFixedHeight(120)
+        self.meta_view.setMinimumHeight(60)
         self.meta_view.setStyleSheet(
             f"QPlainTextEdit {{"
             f"  background: transparent;"
@@ -648,8 +675,17 @@ class DebugViewerWidget(QWidget):
         mono.setStyleHint(QFont.StyleHint.Monospace)
         mono.setPixelSize(11)
         self.meta_view.setFont(mono)
-        right_v.addWidget(self.meta_view)
-        root.addWidget(right, 1)
+        self._panel.addWidget(self.meta_view)
+        self._panel.setStretchFactor(0, 3)
+        self._panel.setStretchFactor(1, 1)
+        self._split.addWidget(self._panel)
+        # A wider window widens the image, not the side columns.
+        for i, stretch in enumerate((0, 1, 0)):
+            self._split.setStretchFactor(i, stretch)
+        self._split.setSizes(self._split_session
+                             or [self.STRIP_W, 900, self.PANEL_W])
+        self._split.splitterMoved.connect(self._on_split_moved)
+        self.large_btn.setChecked(self._large_session)
 
         # Row widgets parallel `self.strip.item(i)`; tracked so the
         # selection-frame paint can target the active row directly
@@ -667,6 +703,24 @@ class DebugViewerWidget(QWidget):
         self._overlay_job.done.connect(self._on_overlay_ready)
         self._overlay_job.failed.connect(self._on_overlay_failed)
         self._overlay_job.start()
+
+    def _on_split_moved(self, *_a) -> None:
+        type(self)._split_session = self._split.sizes()
+
+    def _on_large_toggled(self, on: bool) -> None:
+        type(self)._large_session = bool(on)
+        self.strip.setVisible(not on)
+        self._panel.setVisible(not on)
+
+    def _show_editor_page(self, index: int) -> None:
+        """Switch the control page, and size the stack to THAT page: a
+        QStackedWidget is otherwise as tall as its tallest one."""
+        ignored, preferred = QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred
+        for i in range(self._editor_stack.count()):
+            w = self._editor_stack.widget(i)
+            w.setSizePolicy(preferred, preferred if i == index else ignored)
+        self._editor_stack.setCurrentIndex(index)
+        self._editor_stack.updateGeometry()
 
     #: Slider ranges, chosen for MANUAL tuning rather than for the fit's own
     #: freedom, and measured against the corpus rather than guessed.
@@ -801,12 +855,15 @@ class DebugViewerWidget(QWidget):
 
         blank = QLabel(self.tr("This step has no manual parameters."))
         blank.setStyleSheet(f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
+        blank.setWordWrap(True)
+        blank.setAlignment(Qt.AlignmentFlag.AlignTop)
         self._field_pages[""] = self._editor_stack.addWidget(blank)
 
         shapes = QLabel(self.tr("Drag the handles on the image to correct "
                                 "what this step found."))
         shapes.setStyleSheet(f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
         shapes.setWordWrap(True)
+        shapes.setAlignment(Qt.AlignmentFlag.AlignTop)
         self._field_pages["_shapes"] = self._editor_stack.addWidget(shapes)
 
         self._sliders: dict[str, QSlider] = {}
@@ -857,8 +914,9 @@ class DebugViewerWidget(QWidget):
         # far worse than a point the sliders reach, which nobody finds by
         # hand. A search over the sliders' own space, shown as outputs to
         # pick from — a human picks, the cost cannot see a stretched page.
-        find_row = QHBoxLayout()
-        find_row.setContentsMargins(0, 0, 0, 0)
+        find_row = QVBoxLayout()
+        find_row.setContentsMargins(0, 6, 0, 0)
+        find_row.setSpacing(2)
         self.find_btn = QPushButton(self.tr("Find a better fit"))
         self.find_btn.setToolTip(self.tr(
             "Try a grid of curls, re-fitting the pose around each, and show "
@@ -868,12 +926,12 @@ class DebugViewerWidget(QWidget):
         self._find_note = QLabel("")
         self._find_note.setStyleSheet(
             f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
-        find_row.addWidget(self._find_note, 1)
+        self._find_note.setWordWrap(True)
+        find_row.addWidget(self._find_note)
         curl_layout.addLayout(find_row)
         self._gallery = QWidget()
-        self._gallery_row = QHBoxLayout(self._gallery)
-        self._gallery_row.setContentsMargins(0, 0, 0, 0)
-        self._gallery_row.addStretch(1)
+        self._gallery_grid = QGridLayout(self._gallery)
+        self._gallery_grid.setContentsMargins(0, 0, 0, 0)
         self._gallery.setVisible(False)
         curl_layout.addWidget(self._gallery)
         # Which edge is bound (#272). γ is a lift AT the binding, so a page
@@ -904,8 +962,9 @@ class DebugViewerWidget(QWidget):
         curl_layout.addLayout(bind_row)
         # Traced evidence (#279, #280): a text line or a vertical edge the
         # fit should use, drawn by hand.
-        trace_row = QHBoxLayout()
-        trace_row.setContentsMargins(0, 0, 0, 0)
+        trace_row = QVBoxLayout()
+        trace_row.setContentsMargins(0, 6, 0, 6)
+        trace_row.setSpacing(4)
         self._trace_btns: dict[str, QPushButton] = {}
         for kind, label, tip in (
                 ("text", self.tr("Trace a text line"), self.tr(
@@ -924,13 +983,10 @@ class DebugViewerWidget(QWidget):
             b.toggled.connect(lambda on, k=kind: self._on_trace_toggled(k, on))
             trace_row.addWidget(b)
             self._trace_btns[kind] = b
-        trace_row.addStretch(1)
         curl_layout.addLayout(trace_row)
         # "Force dewarp" belongs beside the sliders: a user forcing the fit
         # usually then sets the curl by hand (M9 #101).
-        self.force_chk = QCheckBox(self.tr("Force dewarp (bypass the "
-                                           "span-count and out-of-bounds "
-                                           "guards)"))
+        self.force_chk = QCheckBox(self.tr("Force dewarp"))
         self.force_chk.setToolTip(self.tr(
             "Fit and remap this page whatever the guards say. They are right "
             "by default and sometimes wrong — a sparse page whose few spans "
@@ -951,7 +1007,7 @@ class DebugViewerWidget(QWidget):
             "not fitted to. Drag a point of a bent line on the output onto "
             "where it belongs to pin it."))
         self.residual_chk.toggled.connect(self._on_residual_toggled)
-        res_row.addWidget(self.residual_chk)
+        curl_layout.addWidget(self.residual_chk)
         self.clear_pins_btn = QPushButton(self.tr("Clear pins"))
         self.clear_pins_btn.clicked.connect(self._clear_pins)
         res_row.addWidget(self.clear_pins_btn)
@@ -961,8 +1017,25 @@ class DebugViewerWidget(QWidget):
         res_row.addWidget(self._residual_note, 1)
         curl_layout.addLayout(res_row)
         self._field_pages["curl"] = self._editor_stack.addWidget(curl_page)
-        v.addWidget(self._editor_stack)
+        # Scrolls when the panel is short; the run controls stay in view.
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        host = QWidget()
+        host_v = QVBoxLayout(host)
+        host_v.setContentsMargins(0, 0, 6, 0)
+        host_v.addWidget(self._editor_stack)
+        host_v.addStretch(1)
+        scroll.setWidget(host)
+        v.addWidget(scroll, 1)
 
+        self._manual_note = QLabel("")
+        self._manual_note.setStyleSheet(
+            f"color: {COLOR_WARNING}; font-size: 11px;")
+        self._manual_note.setWordWrap(True)
+        v.addWidget(self._manual_note)
         run = QHBoxLayout()
         run.setContentsMargins(0, 0, 0, 0)
         self.auto_chk = QCheckBox(self.tr("Auto-process"))
@@ -973,15 +1046,10 @@ class DebugViewerWidget(QWidget):
             "Rerun this page as soon as a parameter changes. Turn it off to "
             "make several edits and run once."))
         self.auto_chk.toggled.connect(self._on_auto_toggled)
-        run.addWidget(self.auto_chk)
+        v.addWidget(self.auto_chk)
         self.reprocess_btn = QPushButton(self.tr("Reprocess"))
         self.reprocess_btn.clicked.connect(lambda: self._reprocess(force=True))
         run.addWidget(self.reprocess_btn)
-        run.addStretch(1)
-        self._manual_note = QLabel("")
-        self._manual_note.setStyleSheet(
-            f"color: {COLOR_WARNING}; font-size: 11px;")
-        run.addWidget(self._manual_note)
         self._clear_btn = QPushButton(self.tr("Clear override"))
         self._clear_btn.clicked.connect(self._clear_override)
         run.addWidget(self._clear_btn)
@@ -996,14 +1064,17 @@ class DebugViewerWidget(QWidget):
         v.setSpacing(2)
         hint = QLabel(hint_text)
         hint.setStyleSheet(f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
+        hint.setWordWrap(True)
         v.addWidget(hint)
         for key, label in fields:
+            # Name and value ABOVE the slider: in a side panel the slider
+            # needs the whole width to stay precise.
             row = QHBoxLayout()
-            row.setContentsMargins(0, 0, 0, 0)
+            row.setContentsMargins(0, 6, 0, 0)
             name = QLabel(label)
-            name.setFixedWidth(64)
             name.setStyleSheet(f"color: {COLOR_FONT_MUTED}; font-size: 11px;")
             row.addWidget(name)
+            row.addStretch(1)
             sl = _CurlSlider(Qt.Orientation.Horizontal)
             sl.setMinimum(0)
             sl.setMaximum(self._slider_max(key))
@@ -1015,14 +1086,13 @@ class DebugViewerWidget(QWidget):
             sl.valueChanged.connect(
                 lambda raw, k=key: self._on_slider(k, raw))
             sl.sliderReleased.connect(self._commit_slider)
-            row.addWidget(sl, 1)
             val = QLabel("—")
-            val.setFixedWidth(56)
             val.setStyleSheet(f"color: {COLOR_FONT_PRIMARY}; font-size: 11px;")
             row.addWidget(val)
             self._sliders[key] = sl
             self._slider_labels[key] = val
             v.addLayout(row)
+            v.addWidget(sl)
         return page, v
 
     def _load(self):
@@ -1092,7 +1162,8 @@ class DebugViewerWidget(QWidget):
             item.setData(Qt.ItemDataRole.UserRole, raw)
             item.setData(Qt.ItemDataRole.UserRole + 1, meta)
             item.setData(Qt.ItemDataRole.UserRole + 2, processor)
-            item.setSizeHint(row_w.sizeHint())
+            # Height only: the row follows the strip's width.
+            item.setSizeHint(QSize(0, row_w.sizeHint().height()))
             self.strip.addItem(item)
             self.strip.setItemWidget(item, row_w)
             self._row_widgets.append(row_w)
@@ -1517,7 +1588,7 @@ class DebugViewerWidget(QWidget):
                      if f in self._field_pages), None)
         if page is None:
             page = self._field_pages["_shapes" if field else ""]
-        self._editor_stack.setCurrentIndex(page)
+        self._show_editor_page(page)
         self._current_geom = geom
         self._poly_kind = kind
 
@@ -2011,8 +2082,8 @@ class DebugViewerWidget(QWidget):
     def _set_gallery(self, items: list) -> None:
         """One button per candidate: its output, and its cost against the
         current fit's (the row's `dewarp_cost`)."""
-        while self._gallery_row.count() > 1:
-            w = self._gallery_row.takeAt(0).widget()
+        while self._gallery_grid.count():
+            w = self._gallery_grid.takeAt(0).widget()
             if w is not None:
                 w.deleteLater()
         cur = self._row_meta(self.strip.currentRow()).get("dewarp_cost") \
@@ -2033,7 +2104,7 @@ class DebugViewerWidget(QWidget):
                     **d))
             b.clicked.connect(lambda _=False, c=dict(fit.curl):
                               self._use_candidate(c))
-            self._gallery_row.insertWidget(i, b)
+            self._gallery_grid.addWidget(b, i // 2, i % 2)
         self._gallery.setVisible(bool(items))
 
     def _use_candidate(self, curl: dict) -> None:
