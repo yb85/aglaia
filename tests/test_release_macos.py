@@ -71,14 +71,14 @@ class Mac:
     def run(self, *args: str, answer: str | None = None, **env: str) -> tuple[int, str]:
         cmd = ["bash", "scripts/release_macos.sh", *args]
         if answer is None:
-            p = subprocess.run(cmd, cwd=self.repo, env={**self.env, **env}, text=True,
+            p = subprocess.run(cmd, check=False, cwd=self.repo, text=True, env={**self.env, **env},
                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, timeout=60)
             return p.returncode, p.stdout
         master, slave = os.openpty()   # the confirmation is asked on a terminal only
         try:
             os.write(master, (answer + "\n").encode())
-            p = subprocess.run(cmd, cwd=self.repo, env={**self.env, **env}, text=True,
+            p = subprocess.run(cmd, check=False, cwd=self.repo, text=True, env={**self.env, **env},
                                stdin=slave, stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, timeout=60)
         finally:
