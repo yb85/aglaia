@@ -94,12 +94,18 @@ def _round32(n: int) -> int:
     return max(32, ((n + 31) // 32) * 32)
 
 
+# The normalised value of each uint8 level: one row per channel.
+_NORM_LUT = ((np.arange(256, dtype=np.float32)[:, None] - _MEAN) / _STD).T
+
+
 def _normalize(img_rgb: np.ndarray) -> np.ndarray:
-    """RGB uint8 image → (1, 3, H, W) float32 blob."""
-    x = img_rgb.astype(np.float32)
-    x -= _MEAN
-    x /= _STD
-    return x.transpose(2, 0, 1)[np.newaxis, ...]
+    """RGB uint8 image → (1, 3, H, W) float32 blob, C-contiguous (setInput
+    copies a transposed view much slower)."""
+    out = np.empty((1, 3) + img_rgb.shape[:2], np.float32)
+    for c in range(3):
+        cv2.LUT(cv2.extractChannel(img_rgb, c), _NORM_LUT[c:c + 1],
+                dst=out[0, c])
+    return out
 
 
 def _try_enable_gpu(net) -> bool:
@@ -246,13 +252,13 @@ class DbnetBackend(LayoutBackend):
             area = cv2.contourArea(c)
             if area < self.min_area_px:
                 continue
-            # Score: mean network probability inside the contour mask.
-            mask = np.zeros_like(binary)
-            cv2.drawContours(mask, [c], -1, 255, -1)
-            inside = prob[mask > 0]
-            if inside.size == 0:
-                continue
-            score = float(inside.mean())
+            # Score: mean network probability inside the contour mask, drawn
+            # in the contour's own bounding rect (a full-frame mask per
+            # contour made this grow with boxes × pixels).
+            bx, by, bw, bh = cv2.boundingRect(c)
+            mask = np.zeros((bh, bw), np.uint8)
+            cv2.drawContours(mask, [c], -1, 255, -1, offset=(-bx, -by))
+            score = float(cv2.mean(prob[by:by + bh, bx:bx + bw], mask)[0])
             if score < self.box_thr:
                 continue
 
