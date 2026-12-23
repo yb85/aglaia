@@ -8,8 +8,9 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The macOS app is built on macOS 26, for macOS 14 and later. The macOS file of
-  an existing release can be built again on its own.
+- The macOS app is built on macOS 26, for macOS 15 and later, and says so
+  on an older Mac. The macOS file of an existing release can be built again on
+  its own.
 
 ## [1.0.0] — 2026-12-23
 

@@ -28,7 +28,7 @@ The `macos-26` runner (Apple Silicon) then:
 
 1. derives the version from the tag (`v0.2.0` → `0.2.0`),
 2. vendors `llama-server` (`scripts/fetch_llama_server.py`, Surya backend),
-3. `uv sync` with every extra but `cuda`, for macOS 14 as the oldest system
+3. `uv sync` with every extra but `cuda`, for macOS 15 as the oldest system
    (`--python-platform` + `MACOSX_DEPLOYMENT_TARGET`: MLX ships one wheel per
    macOS version, and the runner's own would not load on an older Mac),
 4. runs `pytest` (red tests → no release),
