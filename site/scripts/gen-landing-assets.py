@@ -7,11 +7,15 @@ site build; this script only regenerates them on demand.
 Every illustration is derived from the three bundled example projects
 (``test_data/test_{athanase,augustin,balthasar}/*.agl``). Those are committed
 SLIM (raw + final pages only), so to rebuild the algorithm overlays — layout
-boxes, column quad, sheet grid, binarized page — this script COPIES each
-project to a temp dir, reprocesses it through the current ``book_curved_x2``
-pipeline to restore every intermediate step image (full coverage), renders
-from that copy, then deletes it. The reprocess is heavy (full dewarp on every
-page) — fine for a local tool, never appropriate for CI.
+boxes, sheet grid, binarized page — this script COPIES each project to a temp
+dir, reprocesses it through the current default pipeline to restore every
+intermediate step image (full coverage), renders from that copy, then deletes
+it. Two doc figures show the keystone and dewarp processors on their own: they
+come from ``book_curved_x2``. About a minute in all. Needs a page-detection
+model (`aglaia setup`).
+
+Run it again when the default pipeline's output changes, and look at every
+image before committing.
 
     PYTHONPATH=. uv run python site/scripts/gen-landing-assets.py
 """
@@ -26,6 +30,8 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+
+from aglaia.assets import DEFAULT_PIPELINE
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "site" / "public" / "landing"
@@ -106,8 +112,8 @@ def book_center(raw: Image.Image) -> int:
 
 # ── reprocess a committed slim project to a throwaway full copy ───────
 @contextmanager
-def full_project(src_agl: Path):
-    """Copy ``src_agl`` to a temp dir, reprocess it through book_curved_x2
+def full_project(src_agl: Path, pipeline: str = DEFAULT_PIPELINE):
+    """Copy ``src_agl`` to a temp dir, reprocess it through ``pipeline``
     (restoring every intermediate step image the slim copy dropped), yield an
     open read-only-ish connection, then delete the temp copy. Local-only:
     the reprocess runs the full pipeline including dewarp."""
@@ -117,8 +123,8 @@ def full_project(src_agl: Path):
     shutil.copy2(src_agl, tmp)
     try:
         subprocess.run(
-            [sys.executable, "-m", "aglaia", str(tmp),
-             "--headless", "--force-proc", "-p", "book_curved_x2"],
+            [sys.executable, "-m", "aglaia", "run", str(tmp),
+             "--force-proc", "-p", pipeline],
             cwd=str(ROOT), check=True, capture_output=True, text=True)
         conn = open_db(tmp)
         try:
@@ -181,8 +187,11 @@ def overlays(conn, sid: int, branch: str):
     return render_chain_overlays(conn, _leaf(conn, sid, branch))  # {label,url}/step
 
 
-def ov_im(ov, i: int) -> Image.Image:
-    return _img(base64.b64decode(ov[i]["url"].split(",", 1)[1]))
+def ov_im(ov, step: str) -> Image.Image:
+    """The overlay of the step called ``step``: its last pane, the result
+    (labels are "<step> | <pane>")."""
+    o = [o for o in ov if o["label"].split(" | ")[0] == step][-1]
+    return debanner(_img(base64.b64decode(o["url"].split(",", 1)[1])))
 
 
 def step_img(conn, sid: int, branch: str, step: str) -> Image.Image:
@@ -224,7 +233,14 @@ def before_after(conn, sid: int, w: int = 760, nudge: int = 0):
     """Before (raw spread) ↔ after (rectified A|B), both at TARGET_ASP and the
     same dims so the fixed-ratio card never clips a page."""
     A, B = final_img(conn, sid, "A"), final_img(conn, sid, "B")
-    after = _pad_to_aspect(hstack(A, B))
+    # Same cell width on both sides, so the gutter — where the card's divider
+    # starts — is at the centre whatever the two page widths.
+    cell = max(A.width, B.width)
+    left = Image.new("RGB", (cell, A.height), "white")
+    left.paste(A, (cell - A.width, 0))
+    right = Image.new("RGB", (cell, B.height), "white")
+    right.paste(B, (0, 0))
+    after = _pad_to_aspect(hstack(left, right, gut=cell // 12))
     raw = raw_img(conn, sid)
     rw, rh = raw.size
     bw = min(rw, round(rh * TARGET_ASP))
@@ -251,21 +267,25 @@ with full_project(ATH) as conn:
     # 5-stage "start → finish" strip — the GUI inspector's own overlays.
     ov = overlays(conn, s1, "A")
     H = 760
-    save(fith(crop_frac(debanner(ov_im(ov, 2)), 0.15, 0.03, 0.80, 1.0), H),
+    save(fith(crop_frac(ov_im(ov, "pages_2ppf"), 0.15, 0.03, 0.80, 1.0), H),
          "stage-1-detect.jpg")
     save(fith(step_img(conn, s1, "A", "05_pages_bw"), H), "stage-2-binarize.jpg")
-    save(fith(debanner(ov_im(ov, 6)), H), "stage-3-trapezoid.jpg")
-    save(fith(debanner(ov_im(ov, 7)), H), "stage-4-dewarp.jpg")
-    save(fith(step_img(conn, s1, "A", "10_replay"), H), "stage-5-final.jpg")
+    save(fith(ov_im(ov, "pages_deskew"), H), "stage-3-straighten.jpg")
+    save(fith(ov_im(ov, "pages_rectify"), H), "stage-4-flatten.jpg")
+    save(fith(final_img(conn, s1, "A"), H), "stage-5-final.jpg")
 
     # Doc figures — the same overlays, wider.
-    docfig(fitw(debanner(ov_im(ov, 6)), 900), "trap_example.jpg")
-    docfig(fitw(debanner(ov_im(ov, 7)), 900), "dewarp_example.jpg")
-    docfig(fitw(debanner(ov_im(ov, 2)), 1100), "layout_example.jpg")
+    docfig(fitw(ov_im(ov, "pages_2ppf"), 1100), "layout_example.jpg")
     # Binarize doc fig: normalized input ↔ clean B&W output.
     bin_in = fith(step_img(conn, s1, "A", "04_dpi_normalize_output"), 820)
     bin_out = fith(step_img(conn, s1, "A", "05_pages_bw"), 820)
     docfig(hstack(bin_in, bin_out, 14), "binarize_example.jpg")
+
+# The two-step method, for the docs of its two processors.
+with full_project(ATH, "book_curved_x2") as conn:
+    ov = overlays(conn, scan_by_stem(conn, "athanase_150"), "A")
+    docfig(fitw(ov_im(ov, "pages_trap"), 900), "trap_example.jpg")
+    docfig(fitw(ov_im(ov, "pages_dewarp"), 900), "dewarp_example.jpg")
 
 
 # ── augustin + balthasar: before/after + band slides ─────────────────

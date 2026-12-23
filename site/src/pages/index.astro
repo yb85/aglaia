@@ -216,7 +216,7 @@ const powers = [
         </div>
         <div class="compare__grid compare__grid--3">
           <figure class="ba-item reveal">
-            <div class="ba" style="--pos:52%">
+            <div class="ba" style="--pos:50%">
               <img class="ba__img" src="/landing/before.webp" width="760" height="601"
                    alt="A book spread photographed at a desk under overhead light." />
               <div class="ba__after">
@@ -226,12 +226,12 @@ const powers = [
               <span class="ba__divider" aria-hidden="true"></span>
               <span class="ba__tag ba__tag--l">before</span>
               <span class="ba__tag ba__tag--r">after</span>
-              <input class="ba__range" type="range" min="0" max="100" value="52" aria-label="Reveal the processed page" />
+              <input class="ba__range" type="range" min="0" max="100" value="50" aria-label="Reveal the processed page" />
             </div>
             <figcaption><b>Easy mode</b> 😁 at a desk with overhead lights</figcaption>
           </figure>
           <figure class="ba-item reveal">
-            <div class="ba" style="--pos:52%">
+            <div class="ba" style="--pos:50%">
               <img class="ba__img" src="/landing/lit-before.webp" width="760" height="590"
                    alt="A book spread under uneven light — one page in shadow, the other bright." />
               <div class="ba__after">
@@ -241,12 +241,12 @@ const powers = [
               <span class="ba__divider" aria-hidden="true"></span>
               <span class="ba__tag ba__tag--l">before</span>
               <span class="ba__tag ba__tag--r">after</span>
-              <input class="ba__range" type="range" min="0" max="100" value="52" aria-label="Reveal the processed page" />
+              <input class="ba__range" type="range" min="0" max="100" value="50" aria-label="Reveal the processed page" />
             </div>
             <figcaption><b>Medium mode</b> 🤨 on a library chair, uneven illumination</figcaption>
           </figure>
           <figure class="ba-item reveal">
-            <div class="ba" style="--pos:52%">
+            <div class="ba" style="--pos:50%">
               <img class="ba__img" src="/landing/curl-before.webp" width="760" height="574"
                    alt="A thick book whose pages curl steeply into the spine." />
               <div class="ba__after">
@@ -256,7 +256,7 @@ const powers = [
               <span class="ba__divider" aria-hidden="true"></span>
               <span class="ba__tag ba__tag--l">before</span>
               <span class="ba__tag ba__tag--r">after</span>
-              <input class="ba__range" type="range" min="0" max="100" value="52" aria-label="Reveal the processed page" />
+              <input class="ba__range" type="range" min="0" max="100" value="50" aria-label="Reveal the processed page" />
             </div>
             <figcaption><b>Hard mode</b> 😭 thick book, extreme page curl</figcaption>
           </figure>
@@ -366,11 +366,11 @@ const powers = [
           <p>Every stage is persisted, inspectable and replayable.</p>
         </div>
         <div class="gallery__strip reveal">
-          <figure class="shot"><img src="/landing/stage-1-detect.webp" height="760" loading="lazy" alt="Layout detection boxes the two pages of the spread and splits them." /><figcaption><b>1 · Detect</b> — split the spread into pages</figcaption></figure>
-          <figure class="shot"><img src="/landing/stage-2-binarize.webp" height="760" loading="lazy" alt="The page binarized: crisp black text on white." /><figcaption><b>2 · Binarize</b> — crisp black on white</figcaption></figure>
-          <figure class="shot"><img src="/landing/stage-3-trapezoid.webp" height="760" loading="lazy" alt="Trapezoidal keystone correction with the fitted column quad overlaid." /><figcaption><b>3 · Keystone</b> — remove perspective</figcaption></figure>
-          <figure class="shot"><img src="/landing/stage-4-dewarp.webp" height="760" loading="lazy" alt="Page dewarp flattens the curved sheet and straightens the baselines." /><figcaption><b>4 · Dewarp</b> — flatten page curvature</figcaption></figure>
-          <figure class="shot"><img src="/landing/stage-5-final.webp" height="760" loading="lazy" alt="The final clean rectified page, ready for OCR and export." /><figcaption><b>5 · Done</b> — straight, clean, ready for OCR</figcaption></figure>
+          <figure class="shot"><img src="/landing/stage-1-detect.webp" height="760" loading="lazy" alt="The two pages of the spread, found and outlined." /><figcaption><b>1 · Find pages</b> — split the spread into pages</figcaption></figure>
+          <figure class="shot"><img src="/landing/stage-2-binarize.webp" height="760" loading="lazy" alt="The page in crisp black on white." /><figcaption><b>2 · Black &amp; white</b> — crisp black on white</figcaption></figure>
+          <figure class="shot"><img src="/landing/stage-3-straighten.webp" height="760" loading="lazy" alt="The page rotated level, with the line profile used to measure the angle." /><figcaption><b>3 · Straighten</b> — turn the lines level</figcaption></figure>
+          <figure class="shot"><img src="/landing/stage-4-flatten.webp" height="760" loading="lazy" alt="The curved sheet fitted on the text lines, and the flat page it gives." /><figcaption><b>4 · Flatten page</b> — remove perspective and curl together</figcaption></figure>
+          <figure class="shot"><img src="/landing/stage-5-final.webp" height="760" loading="lazy" alt="The final clean page, ready for OCR and export." /><figcaption><b>5 · Done</b> — straight, clean, ready for OCR</figcaption></figure>
         </div>
         <p class="gallery__hint reveal">scroll →</p>
       </section>
