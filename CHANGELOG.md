@@ -6,6 +6,15 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **Pipeline editor in three columns**: steps, parameters, preview. The parameters
+  have the full height, and the editor shows the few main ones first, with plain
+  names. "All parameters" shows the others (#376).
+- **The step cards of the project window can be edited.** A click opens a card on
+  its main parameters, and "Set" changes the pipeline of this project only. Two
+  steps of the same type now have two cards, each with its own timing (#376).
+
 ### Removed
 
 - **JAX, and the old page-dewarp solvers** (JAX, MLX, Powell) with the `backend`

@@ -9,9 +9,7 @@
 
 A standalone, scrollable list of a pipeline's steps — one row per step
 showing its number + name + a succinct parameter line, expanding on click
-to the full per-parameter list. Built straight from a pipeline def dict via
-each processor's ``describe_options`` classmethod (no processor is
-constructed, so no heavy init fires). Used by the
+to the step's main options. Built straight from a pipeline def dict. Used by the
 startup mode picker; decoupled from the live sidebar PipelineTab (which is
 timing/DB-bound).
 """
@@ -19,13 +17,14 @@ timing/DB-bound).
 from __future__ import annotations
 
 import html
-from typing import Any, Optional
+from typing import Optional
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QFrame, QLabel, QScrollArea, QVBoxLayout, QWidget,
 )
 
+from aglaia.gui.option_fields import main_values
 from aglaia.gui.step_names import block_description, step_title
 from aglaia.gui.colors import (
     COLOR_BG_OVERLAY_SOFT,
@@ -114,26 +113,9 @@ class PipelineStepsOutline(QScrollArea):
                 w.deleteLater()
         steps = (pipeline_def or {}).get("pipeline", []) or []
         for i, step in enumerate(steps, 1):
-            _essential, full = self._describe(step)
+            full = "<br>".join(
+                html.escape(f"{label}: {value}") for label, value in main_values(step))
             row = _StepRow(i, html.escape(step_title(step)),
                            block_description(step.get("processor")), full)
             row.setToolTip(str(step.get("processor") or ""))
             self._v.insertWidget(self._v.count() - 1, row)
-
-    @staticmethod
-    def _describe(step: dict) -> tuple[str, str]:
-        """(essential, full) parameter descriptions for a step, or ("","")
-        for processors not in the registry (e.g. the Replay worker)."""
-        from aglaia.processors import registry
-        info = registry.get_processor(step.get("processor"))
-        if info is None:
-            return ("", "")
-        try:
-            from aglaia.workers.Initializer import known_options
-            clean, _ = known_options(step.get("options"), info.option_cls)
-            opts: Any = info.option_cls(**clean)
-            ess = info.processor_cls.describe_options(opts, "essential")
-            full = info.processor_cls.describe_options(opts, "full")
-        except Exception:
-            return ("", "")
-        return ess or "", full or ""

@@ -26,7 +26,10 @@ class DPIfixer(AbstractImageProcessor):
         "Gives all pages the same resolution.")
     REPLAY_TRAIT = ReplayTrait.COORDINATE  # uniform scale resample → fuses with other warps
     OPTION_CLASS = DPIfixerOption
-    _ESSENTIAL_PARAMS = ("min_dpi", "max_dpi")
+    MAIN_OPTIONS = {
+        "min_dpi": QT_TRANSLATE_NOOP("ProcessingBlock", "Lowest dpi"),
+        "max_dpi": QT_TRANSLATE_NOOP("ProcessingBlock", "Highest dpi"),
+    }
     OPTIONS = {
         "min_dpi": _i(100, 50, 600,
                       "If the buffer's DPI is below this, upsample to it."),

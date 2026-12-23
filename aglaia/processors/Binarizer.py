@@ -7,15 +7,15 @@
 
 import cv2
 import numpy as np
-from dataclasses import dataclass, field, make_dataclass
+from dataclasses import field, make_dataclass
 from aglaia.tr_noop import QT_TRANSLATE_NOOP
 from aglaia.ImageBuffer import ImageBuffer, ImageType
 from aglaia.processors import erase as _erase
-from aglaia.processors.utils import to_gray, to_rgb, is_binary
+from aglaia.processors.utils import is_binary
 from aglaia.processors.abstraction import (
-    AbstractImageProcessor, AbstractProcessorOption, ReplayTrait, _fmt_value,
+    AbstractImageProcessor, AbstractProcessorOption, ReplayTrait,
 )
-from aglaia.processors.option_specs import _e, _f, _i, _s
+from aglaia.processors.option_specs import _e, _f, _i
 
 from typing import Union, Dict, Any
 
@@ -237,32 +237,17 @@ class Binarizer(AbstractImageProcessor):
     REPLAY_TRAIT = ReplayTrait.PIXEL_VALUE  # windowed thresholding → applied last
     OPTION_CLASS = BinarizerOption
     OPTIONS = _build_binarizer_options()
+    # Only the window and the threshold of the chosen method are shown.
+    MAIN_OPTIONS = {
+        "method": QT_TRANSLATE_NOOP("ProcessingBlock", "Method"),
+        **{k: QT_TRANSLATE_NOOP("ProcessingBlock", "Window (mm)")
+           for k in OPTIONS if k.startswith("window_mm_")},
+        **{k: QT_TRANSLATE_NOOP("ProcessingBlock", "Threshold (k)")
+           for k in OPTIONS if k.startswith("k_")},
+        "morpho_close": QT_TRANSLATE_NOOP("ProcessingBlock", "Fill small gaps"),
+    }
     # roi masks the page (full frame when absent); erase regions are removed.
     OPTIONAL_META = frozenset({"roi", "erase"})
-
-    @classmethod
-    def describe_options(cls, options, verbosity: str = "essential") -> str:
-        """Method-aware: only the active family's window/k are interesting,
-        not every family's. Essential → ``method · window · k``; full lists
-        the active family's tuned values."""
-        o = options
-        method = str(getattr(o, "method", "wolf++"))
-        fam = _METHOD_TO_FAMILY.get(method.lower())
-        bits = [f"method {method}"]
-        if fam is not None:
-            wmm = getattr(o, f"window_mm_{fam}", None)
-            if wmm is not None:
-                bits.append(f"window {_fmt_value(wmm)} mm")
-            if _FAMILIES.get(fam, {}).get("k"):
-                kv = getattr(o, f"k_{fam}", None)
-                if kv is not None:
-                    bits.append(f"k {_fmt_value(kv)}")
-        if verbosity == "essential":
-            return " · ".join(bits)
-        bits.append(f"bernsen_contrast: {getattr(o, 'bernsen_contrast', '')}")
-        bits.append(f"morpho_close: {getattr(o, 'morpho_close', '')}")
-        bits.append(f"roi_shrink: {getattr(o, 'roi_shrink', '')}")
-        return "\n".join(bits)
 
     @classmethod
     def apply_replay(cls, buf, mask, params, ctx):

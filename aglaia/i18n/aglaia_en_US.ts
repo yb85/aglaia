@@ -1463,1073 +1463,1085 @@ Once it sits still, click &lt;b&gt;Register&lt;/b&gt;. The tracker will use it a
 <context>
     <name>MainWindow</name>
     <message>
-        <location filename="../gui/MainWindow.py" line="307"/>
+        <location filename="../gui/MainWindow.py" line="292"/>
         <source>Aglaïa · {name}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="423"/>
+        <location filename="../gui/MainWindow.py" line="408"/>
         <source>Hide side panel</source>
         <extracomment>Directories holding an export made only to hand to a plugin. The in-flight `DestinationJob`, if any.</extracomment>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="482"/>
+        <location filename="../gui/MainWindow.py" line="467"/>
         <source>— (no change)</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="483"/>
+        <location filename="../gui/MainWindow.py" line="468"/>
         <source>Rotate -90°</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="484"/>
+        <location filename="../gui/MainWindow.py" line="469"/>
         <source>Mirror</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="485"/>
+        <location filename="../gui/MainWindow.py" line="470"/>
         <source>Flip</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="486"/>
+        <location filename="../gui/MainWindow.py" line="471"/>
         <source>Rotate 90°</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="487"/>
+        <location filename="../gui/MainWindow.py" line="472"/>
         <source>Rotate 180°</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="522"/>
+        <location filename="../gui/MainWindow.py" line="507"/>
         <source>Ready. Say &apos;Scan&apos; or Press Space.</source>
         <translation>Ready. Say &apos;Photo&apos; or Press Space.</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="577"/>
+        <location filename="../gui/MainWindow.py" line="562"/>
         <source>Show side panel</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="638"/>
+        <location filename="../gui/MainWindow.py" line="623"/>
         <source>Scans</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="998"/>
+        <location filename="../gui/MainWindow.py" line="983"/>
         <source>Ready. Scans loaded from project DB.</source>
         <translation>Ready. Scans loaded from project file.</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1328"/>
+        <location filename="../gui/MainWindow.py" line="1313"/>
         <source>Ready. All workers active.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1356"/>
+        <location filename="../gui/MainWindow.py" line="1341"/>
         <source>Rotated to {deg}°</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1361"/>
-        <location filename="../gui/MainWindow.py" line="1367"/>
+        <location filename="../gui/MainWindow.py" line="1346"/>
+        <location filename="../gui/MainWindow.py" line="1352"/>
         <source>ON</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1361"/>
-        <location filename="../gui/MainWindow.py" line="1367"/>
+        <location filename="../gui/MainWindow.py" line="1346"/>
+        <location filename="../gui/MainWindow.py" line="1352"/>
         <source>OFF</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1362"/>
+        <location filename="../gui/MainWindow.py" line="1347"/>
         <source>Mirror: {state}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1368"/>
+        <location filename="../gui/MainWindow.py" line="1353"/>
         <source>Flip: {state}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1416"/>
-        <location filename="../gui/MainWindow.py" line="1469"/>
-        <location filename="../gui/MainWindow.py" line="1617"/>
-        <location filename="../gui/MainWindow.py" line="1908"/>
+        <location filename="../gui/MainWindow.py" line="1401"/>
+        <location filename="../gui/MainWindow.py" line="1454"/>
+        <location filename="../gui/MainWindow.py" line="1604"/>
+        <location filename="../gui/MainWindow.py" line="1895"/>
         <source>Capture</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1420"/>
+        <location filename="../gui/MainWindow.py" line="1405"/>
         <source>Camera</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1426"/>
+        <location filename="../gui/MainWindow.py" line="1411"/>
         <source>Default camera</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1428"/>
+        <location filename="../gui/MainWindow.py" line="1413"/>
         <source>{name}  (id {cid})</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1470"/>
-        <location filename="../gui/MainWindow.py" line="1909"/>
+        <location filename="../gui/MainWindow.py" line="1455"/>
+        <location filename="../gui/MainWindow.py" line="1896"/>
         <source>Failed to start camera #{cid}: {err}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1619"/>
+        <location filename="../gui/MainWindow.py" line="1606"/>
         <source>Import</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1622"/>
-        <location filename="../gui/MainWindow.py" line="3478"/>
-        <location filename="../gui/MainWindow.py" line="3619"/>
+        <location filename="../gui/MainWindow.py" line="1609"/>
+        <location filename="../gui/MainWindow.py" line="3477"/>
+        <location filename="../gui/MainWindow.py" line="3497"/>
+        <location filename="../gui/MainWindow.py" line="3624"/>
         <source>Pipeline</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1624"/>
-        <location filename="../gui/MainWindow.py" line="4386"/>
+        <location filename="../gui/MainWindow.py" line="1611"/>
+        <location filename="../gui/MainWindow.py" line="4391"/>
         <source>OCR</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1626"/>
+        <location filename="../gui/MainWindow.py" line="1613"/>
         <source>Export</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1641"/>
-        <location filename="../gui/MainWindow.py" line="5502"/>
-        <location filename="../gui/MainWindow.py" line="5503"/>
+        <location filename="../gui/MainWindow.py" line="1628"/>
+        <location filename="../gui/MainWindow.py" line="5507"/>
+        <location filename="../gui/MainWindow.py" line="5508"/>
         <source>Settings</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2230"/>
-        <location filename="../gui/MainWindow.py" line="2240"/>
+        <location filename="../gui/MainWindow.py" line="2217"/>
+        <location filename="../gui/MainWindow.py" line="2227"/>
         <source>Zoom: {f:.2f}x</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2419"/>
+        <location filename="../gui/MainWindow.py" line="2406"/>
         <source>Could not extract a stable pattern from that frame (only {n} keypoints). Try a busier pattern.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2385"/>
-        <location filename="../gui/MainWindow.py" line="2417"/>
+        <location filename="../gui/MainWindow.py" line="2372"/>
+        <location filename="../gui/MainWindow.py" line="2404"/>
         <source>Hands-free</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="800"/>
+        <location filename="../gui/MainWindow.py" line="785"/>
         <source>Settings…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="804"/>
+        <location filename="../gui/MainWindow.py" line="789"/>
         <source>Quit Aglaïa</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="807"/>
+        <location filename="../gui/MainWindow.py" line="792"/>
         <source>File</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="817"/>
+        <location filename="../gui/MainWindow.py" line="802"/>
         <source>New Project…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="820"/>
+        <location filename="../gui/MainWindow.py" line="805"/>
         <source>Open Project…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="830"/>
+        <location filename="../gui/MainWindow.py" line="815"/>
         <source>Close Project</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="835"/>
+        <location filename="../gui/MainWindow.py" line="820"/>
         <source>View</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="843"/>
+        <location filename="../gui/MainWindow.py" line="828"/>
         <source>Close Tab</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="849"/>
+        <location filename="../gui/MainWindow.py" line="834"/>
         <source>Table</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="850"/>
+        <location filename="../gui/MainWindow.py" line="835"/>
         <source>Grid</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="851"/>
+        <location filename="../gui/MainWindow.py" line="836"/>
         <source>Gallery</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="866"/>
+        <location filename="../gui/MainWindow.py" line="851"/>
         <source>Help</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="868"/>
+        <location filename="../gui/MainWindow.py" line="853"/>
         <source>Aglaïa Documentation</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="872"/>
+        <location filename="../gui/MainWindow.py" line="857"/>
         <source>Report a Bug…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="914"/>
+        <location filename="../gui/MainWindow.py" line="899"/>
         <source>Close current project?</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="915"/>
+        <location filename="../gui/MainWindow.py" line="900"/>
         <source>Close the current project and return to the launcher?</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="941"/>
+        <location filename="../gui/MainWindow.py" line="926"/>
         <source>Loading existing scans…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1252"/>
+        <location filename="../gui/MainWindow.py" line="1237"/>
         <source>Inspect · {label}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1253"/>
+        <location filename="../gui/MainWindow.py" line="1238"/>
         <source>Inspect · node {nid}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1319"/>
+        <location filename="../gui/MainWindow.py" line="1304"/>
         <source>{frame} Workers loading {progress}…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1432"/>
+        <location filename="../gui/MainWindow.py" line="1417"/>
         <source>Activate capture</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1629"/>
+        <location filename="../gui/MainWindow.py" line="1616"/>
         <source>Close project (⌘W)</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1633"/>
+        <location filename="../gui/MainWindow.py" line="1620"/>
         <source>Report a bug</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1637"/>
-        <location filename="../gui/MainWindow.py" line="4277"/>
-        <location filename="../gui/MainWindow.py" line="4344"/>
+        <location filename="../gui/MainWindow.py" line="1624"/>
+        <location filename="../gui/MainWindow.py" line="4282"/>
+        <location filename="../gui/MainWindow.py" line="4349"/>
         <source>Plugins</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1861"/>
+        <location filename="../gui/MainWindow.py" line="1848"/>
         <source>Auto (widest)</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2052"/>
+        <location filename="../gui/MainWindow.py" line="2039"/>
         <source>{name} cannot be used</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2053"/>
+        <location filename="../gui/MainWindow.py" line="2040"/>
         <source>This plugin is damaged. Remove it from the Plugins tab, or report it to whoever wrote it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2135"/>
-        <location filename="../gui/MainWindow.py" line="2137"/>
-        <location filename="../gui/MainWindow.py" line="2149"/>
+        <location filename="../gui/MainWindow.py" line="2122"/>
+        <location filename="../gui/MainWindow.py" line="2124"/>
+        <location filename="../gui/MainWindow.py" line="2136"/>
         <source>Sending to {name}…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2160"/>
+        <location filename="../gui/MainWindow.py" line="2147"/>
         <source>{name}: done.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2314"/>
+        <location filename="../gui/MainWindow.py" line="2301"/>
         <source>Voice control is not available in this build.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2386"/>
+        <location filename="../gui/MainWindow.py" line="2373"/>
         <source>Hands-free capture needs the webcam preview.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2440"/>
+        <location filename="../gui/MainWindow.py" line="2427"/>
         <source>Hands-free armed ({n} keypoints) — cover pattern to capture.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2474"/>
+        <location filename="../gui/MainWindow.py" line="2461"/>
         <source>Hands-free disabled.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2642"/>
+        <location filename="../gui/MainWindow.py" line="2629"/>
         <source>Voice Command Detected: {cmd}</source>
         <extracomment>What each bindable action does. One table, used by both the application-level filter and the window&apos;s own fallback.</extracomment>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2170"/>
-        <location filename="../gui/MainWindow.py" line="2643"/>
-        <location filename="../gui/MainWindow.py" line="2962"/>
-        <location filename="../gui/MainWindow.py" line="3083"/>
-        <location filename="../gui/MainWindow.py" line="3088"/>
-        <location filename="../gui/MainWindow.py" line="3130"/>
-        <location filename="../gui/MainWindow.py" line="3145"/>
-        <location filename="../gui/MainWindow.py" line="3194"/>
-        <location filename="../gui/MainWindow.py" line="3245"/>
-        <location filename="../gui/MainWindow.py" line="3255"/>
+        <location filename="../gui/MainWindow.py" line="2157"/>
+        <location filename="../gui/MainWindow.py" line="2630"/>
+        <location filename="../gui/MainWindow.py" line="2949"/>
+        <location filename="../gui/MainWindow.py" line="3070"/>
+        <location filename="../gui/MainWindow.py" line="3075"/>
+        <location filename="../gui/MainWindow.py" line="3117"/>
+        <location filename="../gui/MainWindow.py" line="3132"/>
+        <location filename="../gui/MainWindow.py" line="3181"/>
+        <location filename="../gui/MainWindow.py" line="3232"/>
+        <location filename="../gui/MainWindow.py" line="3242"/>
         <source>Ready.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="837"/>
+        <location filename="../gui/MainWindow.py" line="822"/>
         <source>Show downloader</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2658"/>
+        <location filename="../gui/MainWindow.py" line="2645"/>
         <source>Capture unavailable in this mode.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2667"/>
+        <location filename="../gui/MainWindow.py" line="2654"/>
         <source>OCR running — capture disabled until it finishes.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2731"/>
+        <location filename="../gui/MainWindow.py" line="2718"/>
         <source>Captured {stem}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2736"/>
+        <location filename="../gui/MainWindow.py" line="2723"/>
         <source>Nothing to undo.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2740"/>
+        <location filename="../gui/MainWindow.py" line="2727"/>
         <source>Undid scan {sid}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2752"/>
+        <location filename="../gui/MainWindow.py" line="2739"/>
         <source>Deleted scan #{sid}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2869"/>
+        <location filename="../gui/MainWindow.py" line="2856"/>
         <source>Export PDF</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2869"/>
+        <location filename="../gui/MainWindow.py" line="2856"/>
         <source>PDF (*.pdf)</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2874"/>
+        <location filename="../gui/MainWindow.py" line="2861"/>
         <source>Generating PDF ({src}, {comp})…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2940"/>
-        <location filename="../gui/MainWindow.py" line="3081"/>
-        <location filename="../gui/MainWindow.py" line="3134"/>
-        <location filename="../gui/MainWindow.py" line="3188"/>
+        <location filename="../gui/MainWindow.py" line="2927"/>
+        <location filename="../gui/MainWindow.py" line="3068"/>
+        <location filename="../gui/MainWindow.py" line="3121"/>
+        <location filename="../gui/MainWindow.py" line="3175"/>
         <source>Saved: {name}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2942"/>
+        <location filename="../gui/MainWindow.py" line="2929"/>
         <source>PDF saved — {name}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2960"/>
+        <location filename="../gui/MainWindow.py" line="2947"/>
         <source>Failed to create PDF (no images).</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2961"/>
+        <location filename="../gui/MainWindow.py" line="2948"/>
         <source>PDF export failed.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3019"/>
-        <location filename="../gui/MainWindow.py" line="3024"/>
-        <location filename="../gui/MainWindow.py" line="3046"/>
-        <location filename="../gui/MainWindow.py" line="3089"/>
+        <location filename="../gui/MainWindow.py" line="3006"/>
+        <location filename="../gui/MainWindow.py" line="3011"/>
+        <location filename="../gui/MainWindow.py" line="3033"/>
+        <location filename="../gui/MainWindow.py" line="3076"/>
         <source>Slim export</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2977"/>
-        <location filename="../gui/MainWindow.py" line="3020"/>
+        <location filename="../gui/MainWindow.py" line="2964"/>
+        <location filename="../gui/MainWindow.py" line="3007"/>
         <source>Wait for the OCR pass to finish first.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="811"/>
+        <location filename="../gui/MainWindow.py" line="796"/>
         <source>No save : project autosaves</source>
         <translation>No save : project autosaves</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="824"/>
+        <location filename="../gui/MainWindow.py" line="809"/>
         <source>Slim-down current project…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="840"/>
+        <location filename="../gui/MainWindow.py" line="825"/>
         <source>Mistral OCR jobs…</source>
         <translation>Mistral OCR jobs…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="870"/>
+        <location filename="../gui/MainWindow.py" line="855"/>
         <source>Diagnostics…</source>
         <translation>Diagnostics…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="874"/>
+        <location filename="../gui/MainWindow.py" line="859"/>
         <source>Contact (aglaia@bibli.cc)…</source>
         <translation>Contact (aglaia@bibli.cc)…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="878"/>
+        <location filename="../gui/MainWindow.py" line="863"/>
         <source>About Aglaïa</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1727"/>
+        <location filename="../gui/MainWindow.py" line="1714"/>
         <source>Full camera calibration isn&apos;t ready yet — use “Calibrate DPI”.</source>
         <translation>Full camera calibration isn&apos;t ready yet — use “Calibrate DPI”.</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1803"/>
+        <location filename="../gui/MainWindow.py" line="1790"/>
         <source>Set DPI manually</source>
         <translation>Set DPI manually</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1804"/>
+        <location filename="../gui/MainWindow.py" line="1791"/>
         <source>Scan resolution in DPI:</source>
         <translation>Scan resolution in DPI:</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1809"/>
+        <location filename="../gui/MainWindow.py" line="1796"/>
         <source>DPI set manually — {dpi:.0f} dpi.</source>
         <translation>DPI set manually — {dpi:.0f} dpi.</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2296"/>
+        <location filename="../gui/MainWindow.py" line="2283"/>
         <source>Vosk — offline</source>
         <translation>Vosk — offline</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2319"/>
+        <location filename="../gui/MainWindow.py" line="2306"/>
         <source>The Vosk voice model isn&apos;t downloaded yet.</source>
         <translation>The Vosk voice model isn&apos;t downloaded yet.</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2339"/>
+        <location filename="../gui/MainWindow.py" line="2326"/>
         <source>Voice control</source>
         <translation>Voice control</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2342"/>
+        <location filename="../gui/MainWindow.py" line="2329"/>
         <source>Open downloader</source>
         <translation>Open downloader</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2559"/>
+        <location filename="../gui/MainWindow.py" line="2546"/>
         <source>Capture shortcuts</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2560"/>
+        <location filename="../gui/MainWindow.py" line="2547"/>
         <source>Could not save: {err}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2880"/>
+        <location filename="../gui/MainWindow.py" line="2867"/>
         <source>Generating PDF…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2976"/>
-        <location filename="../gui/MainWindow.py" line="2981"/>
+        <location filename="../gui/MainWindow.py" line="2963"/>
+        <location filename="../gui/MainWindow.py" line="2968"/>
         <source>Slim-down</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2982"/>
+        <location filename="../gui/MainWindow.py" line="2969"/>
         <source>Wait for the pipeline to finish before slimming down.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2987"/>
+        <location filename="../gui/MainWindow.py" line="2974"/>
         <source>Slim-down current project</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2989"/>
+        <location filename="../gui/MainWindow.py" line="2976"/>
         <source>After slimming down, the intermediate processing states are not available anymore (they can be regenerated since the originals are kept).</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2993"/>
+        <location filename="../gui/MainWindow.py" line="2980"/>
         <source>The current view will close and re-open.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2995"/>
+        <location filename="../gui/MainWindow.py" line="2982"/>
         <source>Slim down</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3026"/>
+        <location filename="../gui/MainWindow.py" line="3013"/>
         <source>The pipeline is still running. Export the current DB anyway? (In-flight nodes won&apos;t be in the result.)</source>
         <translation>The pipeline is still running. Export current project anyway? (In-flight nodes won&apos;t be in the result.)</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3039"/>
+        <location filename="../gui/MainWindow.py" line="3026"/>
         <source>Export slimmed project</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3047"/>
+        <location filename="../gui/MainWindow.py" line="3034"/>
         <source>Destination must differ from the active project.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3050"/>
+        <location filename="../gui/MainWindow.py" line="3037"/>
         <source>Building slim project…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3074"/>
+        <location filename="../gui/MainWindow.py" line="3061"/>
         <source>Slim export saved: {name}
 {after_mb:.1f} MB (was {before_mb:.1f} MB) · {kept} kept, {dropped} dropped image(s)</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3087"/>
+        <location filename="../gui/MainWindow.py" line="3074"/>
         <source>Slim export failed.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3100"/>
+        <location filename="../gui/MainWindow.py" line="3087"/>
         <source>Export Markdown</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3101"/>
+        <location filename="../gui/MainWindow.py" line="3088"/>
         <source>Markdown (*.md)</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3111"/>
+        <location filename="../gui/MainWindow.py" line="3098"/>
         <source>Polishing with Apple Intelligence…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3112"/>
+        <location filename="../gui/MainWindow.py" line="3099"/>
         <source>Writing Markdown…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3125"/>
+        <location filename="../gui/MainWindow.py" line="3112"/>
         <source>Markdown export failed. See the Log tab.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3129"/>
+        <location filename="../gui/MainWindow.py" line="3116"/>
         <source>Markdown export failed.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3136"/>
+        <location filename="../gui/MainWindow.py" line="3123"/>
         <source>Markdown saved — {name}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3143"/>
+        <location filename="../gui/MainWindow.py" line="3130"/>
         <source>No OCR text to export.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3144"/>
+        <location filename="../gui/MainWindow.py" line="3131"/>
         <source>Markdown export skipped — no OCR text.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3234"/>
+        <location filename="../gui/MainWindow.py" line="3221"/>
         <source>Normalising widths (computing scales)…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3243"/>
+        <location filename="../gui/MainWindow.py" line="3230"/>
         <source>Normalise: no terminal images found.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3248"/>
+        <location filename="../gui/MainWindow.py" line="3235"/>
         <source>Normalising widths (writing {n} files)…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3252"/>
+        <location filename="../gui/MainWindow.py" line="3239"/>
         <source>Normalised {n} files → {dir}/</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3254"/>
+        <location filename="../gui/MainWindow.py" line="3241"/>
         <source>Normalise failed: {err}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3261"/>
+        <location filename="../gui/MainWindow.py" line="3248"/>
         <source>Error: No frame from camera.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3268"/>
+        <location filename="../gui/MainWindow.py" line="3255"/>
         <source>Calibration Mode: Capture 1/{total}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3275"/>
+        <location filename="../gui/MainWindow.py" line="3262"/>
         <source>Sample failed: {msg}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3283"/>
+        <location filename="../gui/MainWindow.py" line="3270"/>
         <source>Last one : put the board flat, at book distance</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3284"/>
+        <location filename="../gui/MainWindow.py" line="3271"/>
         <source>Prepare final sample: {n}/{total}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3288"/>
+        <location filename="../gui/MainWindow.py" line="3275"/>
         <source>Retake ({n} more ...)</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3289"/>
+        <location filename="../gui/MainWindow.py" line="3276"/>
         <source>Sample added! Capture {n}/{total}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3294"/>
+        <location filename="../gui/MainWindow.py" line="3281"/>
         <source>Finalizing calibration... please wait.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3309"/>
+        <location filename="../gui/MainWindow.py" line="3296"/>
         <source>Full Calibration Success! DPI: {dpi:.1f}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3317"/>
+        <location filename="../gui/MainWindow.py" line="3304"/>
         <source>Full Calibration Failed: {msg}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3295"/>
+        <location filename="../gui/MainWindow.py" line="3282"/>
         <source>Processing…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1125"/>
+        <location filename="../gui/MainWindow.py" line="1110"/>
         <source>Could not re-run this scan. See the Log tab.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2950"/>
+        <location filename="../gui/MainWindow.py" line="2937"/>
         <source>PDF not saved: {err}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2952"/>
+        <location filename="../gui/MainWindow.py" line="2939"/>
         <source>PDF export failed — OCR layer incomplete.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2955"/>
+        <location filename="../gui/MainWindow.py" line="2942"/>
         <source>PDF not saved — exclude list: {err}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2957"/>
+        <location filename="../gui/MainWindow.py" line="2944"/>
         <source>PDF export failed — check the exclude list.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3159"/>
+        <location filename="../gui/MainWindow.py" line="3146"/>
         <source>Export OCR textpack</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3160"/>
+        <location filename="../gui/MainWindow.py" line="3147"/>
         <source>Textpack (*.textpack)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3164"/>
+        <location filename="../gui/MainWindow.py" line="3151"/>
         <source>Building OCR textpack…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3185"/>
+        <location filename="../gui/MainWindow.py" line="3172"/>
         <source>Textpack not saved: {err}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3186"/>
+        <location filename="../gui/MainWindow.py" line="3173"/>
         <source>Textpack export failed. See the Log tab.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3190"/>
+        <location filename="../gui/MainWindow.py" line="3177"/>
         <source>Textpack saved — {name}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3321"/>
+        <location filename="../gui/MainWindow.py" line="3308"/>
         <source>Full calibration</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3359"/>
+        <location filename="../gui/MainWindow.py" line="3346"/>
         <source>No webcam available.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3391"/>
+        <location filename="../gui/MainWindow.py" line="3378"/>
         <source>DPI calibrated — {dpi:.0f} dpi.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3421"/>
+        <location filename="../gui/MainWindow.py" line="3408"/>
         <source>Fix input DPI</source>
         <translation>Fix input DPI</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3429"/>
-        <location filename="../gui/MainWindow.py" line="3439"/>
-        <location filename="../gui/MainWindow.py" line="3465"/>
-        <location filename="../gui/MainWindow.py" line="3488"/>
+        <location filename="../gui/MainWindow.py" line="3416"/>
+        <location filename="../gui/MainWindow.py" line="3426"/>
+        <location filename="../gui/MainWindow.py" line="3484"/>
+        <location filename="../gui/MainWindow.py" line="3507"/>
         <source>Pipeline editor</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3430"/>
+        <location filename="../gui/MainWindow.py" line="3417"/>
         <source>No pipeline yaml path was set for this session.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3440"/>
+        <location filename="../gui/MainWindow.py" line="3427"/>
+        <location filename="../gui/MainWindow.py" line="3478"/>
         <source>Could not load pipeline: {err}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3458"/>
-        <location filename="../gui/MainWindow.py" line="3459"/>
+        <location filename="../gui/MainWindow.py" line="3445"/>
+        <location filename="../gui/MainWindow.py" line="3446"/>
         <source>Edit pipeline</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3466"/>
+        <location filename="../gui/MainWindow.py" line="3464"/>
+        <source>Close the pipeline editor first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/MainWindow.py" line="3469"/>
+        <source>Pages are still in progress. Try again when they are ready.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/MainWindow.py" line="3485"/>
         <source>Pipeline saved but no live-swap callback is wired.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3471"/>
+        <location filename="../gui/MainWindow.py" line="3490"/>
         <source>Applying pipeline + reprocessing…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3472"/>
+        <location filename="../gui/MainWindow.py" line="3491"/>
         <source>Applying pipeline…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3489"/>
+        <location filename="../gui/MainWindow.py" line="3508"/>
         <source>Apply failed: {err}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3491"/>
+        <location filename="../gui/MainWindow.py" line="3510"/>
         <source>Pipeline updated.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3492"/>
+        <location filename="../gui/MainWindow.py" line="3511"/>
         <source>Pipeline applied. Reprocessing started.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3493"/>
+        <location filename="../gui/MainWindow.py" line="3512"/>
         <source>Pipeline applied.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3707"/>
+        <location filename="../gui/MainWindow.py" line="3712"/>
         <source>{n} scans produced no pages. See the Log tab.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3972"/>
+        <location filename="../gui/MainWindow.py" line="3977"/>
         <source>Stopping OCR…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3978"/>
+        <location filename="../gui/MainWindow.py" line="3983"/>
         <source>Force rerun not wired in this build.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3981"/>
+        <location filename="../gui/MainWindow.py" line="3986"/>
         <source>No scans to reprocess.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3985"/>
+        <location filename="../gui/MainWindow.py" line="3990"/>
         <source>Reprocess every active scan ({n})?
 
 This wipes every branch + intermediate node for those scans (including any page selection) and re-enqueues the raw inputs.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3992"/>
-        <location filename="../gui/MainWindow.py" line="4027"/>
-        <location filename="../gui/MainWindow.py" line="4054"/>
+        <location filename="../gui/MainWindow.py" line="3997"/>
+        <location filename="../gui/MainWindow.py" line="4032"/>
+        <location filename="../gui/MainWindow.py" line="4059"/>
         <source>Force rerun</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3995"/>
+        <location filename="../gui/MainWindow.py" line="4000"/>
         <source>Manual per-page tuning (deskew angle, page ROI, dewarp curl) survives a rerun — the pages come back as you corrected them. Clear it only if you want the pipeline&apos;s own estimate back.
 
 Per-page step disables are a different thing and are NOT cleared: keep using their toggles in the scans views.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4000"/>
+        <location filename="../gui/MainWindow.py" line="4005"/>
         <source>Reprocess all</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4005"/>
+        <location filename="../gui/MainWindow.py" line="4010"/>
         <source>Reprocess all and clear manual overrides</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4011"/>
+        <location filename="../gui/MainWindow.py" line="4016"/>
         <source>Cancel</source>
         <translation type="unfinished">Cancel</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4028"/>
-        <location filename="../gui/MainWindow.py" line="4068"/>
+        <location filename="../gui/MainWindow.py" line="4033"/>
+        <location filename="../gui/MainWindow.py" line="4073"/>
         <source>Failed: {err}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4034"/>
+        <location filename="../gui/MainWindow.py" line="4039"/>
         <source>Reprocessing {n} scan(s)…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4055"/>
+        <location filename="../gui/MainWindow.py" line="4060"/>
         <source>Could not clear the manual overrides: {err}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4062"/>
+        <location filename="../gui/MainWindow.py" line="4067"/>
         <source>Stop not wired in this build.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4067"/>
+        <location filename="../gui/MainWindow.py" line="4072"/>
         <source>Stop pipeline</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4079"/>
+        <location filename="../gui/MainWindow.py" line="4084"/>
         <source>Pipeline stopped. Dropped {n} queued item(s).</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4122"/>
+        <location filename="../gui/MainWindow.py" line="4127"/>
         <source>Batch submit failed: {e}</source>
         <translation>Batch submit failed: {e}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4125"/>
+        <location filename="../gui/MainWindow.py" line="4130"/>
         <source>Submitted {n} Mistral batch job(s). Pull results later with &apos;Check result&apos;.</source>
         <translation>Submitted {n} Mistral batch job(s). Pull results later with &apos;Check result&apos;.</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4206"/>
+        <location filename="../gui/MainWindow.py" line="4211"/>
         <source>Checking Mistral batch job(s)…</source>
         <translation>Checking Mistral batch job(s)…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4240"/>
+        <location filename="../gui/MainWindow.py" line="4245"/>
         <source>Cancelling {n} batch job(s)…</source>
         <translation>Cancelling {n} batch job(s)…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4257"/>
+        <location filename="../gui/MainWindow.py" line="4262"/>
         <source>Mistral jobs</source>
         <translation>Mistral jobs</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4287"/>
+        <location filename="../gui/MainWindow.py" line="4292"/>
         <source>Manage plugins…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4319"/>
+        <location filename="../gui/MainWindow.py" line="4324"/>
         <source>{title} cannot be opened</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4321"/>
+        <location filename="../gui/MainWindow.py" line="4326"/>
         <source>This plugin window failed to start. See the Log tab for the reason.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4352"/>
+        <location filename="../gui/MainWindow.py" line="4357"/>
         <source>Project not found: {p}</source>
         <translation>Project not found: {p}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4355"/>
+        <location filename="../gui/MainWindow.py" line="4360"/>
         <source>Open project?</source>
         <translation>Open project?</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4356"/>
+        <location filename="../gui/MainWindow.py" line="4361"/>
         <source>Close the current project and open
 {p}?</source>
         <translation>Close the current project and open
 {p}?</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4393"/>
+        <location filename="../gui/MainWindow.py" line="4398"/>
         <source>OCR · loading…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5200"/>
+        <location filename="../gui/MainWindow.py" line="5205"/>
         <source>Compact table view</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5201"/>
+        <location filename="../gui/MainWindow.py" line="5206"/>
         <source>Card grid view</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5202"/>
+        <location filename="../gui/MainWindow.py" line="5207"/>
         <source>Full-size carousel</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5266"/>
+        <location filename="../gui/MainWindow.py" line="5271"/>
         <source>Show only the scans with a page flagged for review</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5280"/>
+        <location filename="../gui/MainWindow.py" line="5285"/>
         <source>Show selected</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5283"/>
+        <location filename="../gui/MainWindow.py" line="5288"/>
         <source>Per-page view: each cell shows the starred (chosen) stage. Stage navigation is hidden.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5540"/>
+        <location filename="../gui/MainWindow.py" line="5545"/>
         <source>Settings applied.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5573"/>
-        <location filename="../gui/MainWindow.py" line="5617"/>
+        <location filename="../gui/MainWindow.py" line="5578"/>
+        <location filename="../gui/MainWindow.py" line="5622"/>
         <source>Worker processes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5574"/>
+        <location filename="../gui/MainWindow.py" line="5579"/>
         <source>The new worker count will apply on next startup.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5597"/>
+        <location filename="../gui/MainWindow.py" line="5602"/>
         <source>Theme</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5598"/>
+        <location filename="../gui/MainWindow.py" line="5603"/>
         <source>Will apply on next startup.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5619"/>
+        <location filename="../gui/MainWindow.py" line="5624"/>
         <source>Don&apos;t warn again</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5634"/>
+        <location filename="../gui/MainWindow.py" line="5639"/>
         <source>Log</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5635"/>
+        <location filename="../gui/MainWindow.py" line="5640"/>
         <source>Console log history</source>
         <translation></translation>
     </message>
@@ -3414,17 +3426,17 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 <context>
     <name>PipelineCopies</name>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="100"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="81"/>
         <source>Newer version available</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="103"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="84"/>
         <source>A newer version may exist</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="105"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="86"/>
         <source>You changed this pipeline, so Aglaïa kept your version. To use the one that comes with the app, rename or delete this file, then restart Aglaïa:
 {path}</source>
         <translation type="unfinished"></translation>
@@ -3433,27 +3445,27 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 <context>
     <name>PipelineEditorDialog</name>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1145"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="844"/>
         <source>Edit pipeline</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1170"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="869"/>
         <source>Reprocess existing scans with new pipeline</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1175"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="874"/>
         <source>If on, every active scan is re-run through the updated pipeline.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1191"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="890"/>
         <source>Cancel</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1194"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="893"/>
         <source>Apply</source>
         <translation></translation>
     </message>
@@ -3461,57 +3473,57 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 <context>
     <name>PipelineEditorTab</name>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1417"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1119"/>
         <source>← All pipelines</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1418"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1120"/>
         <source>Browse saved pipelines</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1435"/>
-        <source>Reprocess existing scans with new pipeline</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1440"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1130"/>
         <source>If on, every active scan is re-run through the updated pipeline.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1449"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1133"/>
+        <source>Redo the existing pages</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/PipelineEditorWidget.py" line="1139"/>
         <source>Save as new + apply</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1450"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1140"/>
         <source>Save current edits under a new pipeline name, then apply to the project</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1456"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1146"/>
         <source>Apply</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1458"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1148"/>
         <source>Apply to the project without saving the pipeline file</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1498"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1193"/>
         <source>Update “{name}” + apply</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1504"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1199"/>
         <source>Save as new pipeline</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1504"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1199"/>
         <source>Name:</source>
         <translation></translation>
     </message>
@@ -3519,119 +3531,104 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 <context>
     <name>PipelineEditorWidget</name>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="701"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="468"/>
         <source>Pipeline</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="711"/>
-        <source>Replay</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="713"/>
-        <source>When activated does a second pass based on estimated transform parameters and reorganized processing elements (see per-element replay_order property) to maximize output quality.</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="752"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="491"/>
         <source>Steps</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="755"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="494"/>
         <source>Move up</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="756"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="495"/>
         <source>Move down</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="757"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="496"/>
         <source>Remove step</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="769"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="506"/>
         <source>Add step</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="806"/>
-        <source>Parameters</source>
-        <translation></translation>
+        <location filename="../gui/PipelineEditorWidget.py" line="471"/>
+        <source>Load a saved pipeline</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="823"/>
-        <source>Select a step on the left to edit its parameters.</source>
-        <translation>Select a step to edit its parameters.</translation>
-    </message>
-    <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="876"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="582"/>
         <source>step</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1017"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="716"/>
         <source>Load failed</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1018"/>
-        <location filename="../gui/PipelineEditorWidget.py" line="1125"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="717"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="824"/>
         <source>{path}: {err}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1034"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="733"/>
         <source>Save pipeline as…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1034"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="733"/>
         <source>Name:</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1053"/>
-        <location filename="../gui/PipelineEditorWidget.py" line="1091"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="752"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="790"/>
         <source>Restore defaults</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1054"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="753"/>
         <source>Replace the current pipeline with the bundled default?</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1069"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="768"/>
         <source>Pipeline file actions</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1085"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="784"/>
         <source>Update &apos;{name}.yaml&apos;</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1088"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="787"/>
         <source>Save as…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1111"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="810"/>
         <source>Replace pipeline</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1112"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="811"/>
         <source>The file “{file}” already exists. Replace it?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1124"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="823"/>
         <source>Save failed</source>
         <translation></translation>
     </message>
@@ -3692,14 +3689,6 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
         <location filename="../app_data/modes.py" line="94"/>
         <source>The previous method for curved pages. Try it if the recommended one gives a poor result on your book.</source>
         <translation type="unfinished"></translation>
-    </message>
-</context>
-<context>
-    <name>PipelinePillBar</name>
-    <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="322"/>
-        <source>More pipelines</source>
-        <translation></translation>
     </message>
 </context>
 <context>
@@ -3876,12 +3865,12 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 <context>
     <name>PipelineTimingView</name>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="275"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="401"/>
         <source>Total pipeline</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="288"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="414"/>
         <source>No pipeline loaded — open one via Edit pipeline…</source>
         <translation></translation>
     </message>
@@ -4299,6 +4288,17 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../gui/step_names.py" line="48"/>
+        <source>on</source>
+        <extracomment>Values of an option, as `tr_block_text` shows them.</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/step_names.py" line="49"/>
+        <source>off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../processors/Binarizer.py" line="233"/>
         <source>Black &amp; white</source>
         <translation type="unfinished"></translation>
@@ -4306,6 +4306,27 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
     <message>
         <location filename="../processors/Binarizer.py" line="234"/>
         <source>Makes the text black and the paper white.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../processors/Binarizer.py" line="242"/>
+        <location filename="../processors/SkewFinder.py" line="148"/>
+        <source>Method</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../processors/Binarizer.py" line="243"/>
+        <source>Window (mm)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../processors/Binarizer.py" line="245"/>
+        <source>Threshold (k)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../processors/Binarizer.py" line="247"/>
+        <source>Fill small gaps</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4319,6 +4340,16 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../processors/DPIfixer.py" line="30"/>
+        <source>Lowest dpi</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../processors/DPIfixer.py" line="31"/>
+        <source>Highest dpi</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../processors/MarginSetter.py" line="141"/>
         <source>Set margins</source>
         <translation type="unfinished"></translation>
@@ -4326,6 +4357,33 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
     <message>
         <location filename="../processors/MarginSetter.py" line="142"/>
         <source>Puts an even margin around the text.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../processors/MarginSetter.py" line="148"/>
+        <location filename="../processors/PageDetector.py" line="716"/>
+        <location filename="../processors/TrapezoidalCorrection.py" line="252"/>
+        <source>Margin (mm)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../processors/MarginSetter.py" line="149"/>
+        <source>Same size for all pages</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../processors/MarginSetter.py" line="150"/>
+        <source>Page size (mm)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../processors/MarginSetter.py" line="151"/>
+        <source>Horizontal position</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../processors/MarginSetter.py" line="152"/>
+        <source>Vertical position</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4340,6 +4398,21 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../processors/PageDetector.py" line="714"/>
+        <source>Pages per photo</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../processors/PageDetector.py" line="715"/>
+        <source>Empty page</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../processors/PageDetector.py" line="717"/>
+        <source>Detection model</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../processors/PageDewarper.py" line="731"/>
         <source>Uncurl page</source>
         <translation type="unfinished"></translation>
@@ -4350,6 +4423,24 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../processors/PageDewarper.py" line="782"/>
+        <location filename="../processors/PageRectifier.py" line="202"/>
+        <source>Binding side</source>
+        <extracomment>The camera frame a hand-set curl or a traced line belongs to: its `mode`. None = this step&apos;s own input, behind the keystone. &quot;joint&quot; = PageRectifier&apos;s camera fit (#322). An edit made in the other frame describes another surface, so it is dropped, not misread.</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../processors/PageDewarper.py" line="783"/>
+        <location filename="../processors/PageRectifier.py" line="203"/>
+        <source>Straighten the last bends</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../processors/PageDewarper.py" line="784"/>
+        <source>Focal length</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../processors/PageRectifier.py" line="126"/>
         <source>Flatten page</source>
         <translation type="unfinished"></translation>
@@ -4357,6 +4448,11 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
     <message>
         <location filename="../processors/PageRectifier.py" line="127"/>
         <source>Corrects the perspective and the curve of the page together.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../processors/PageRectifier.py" line="201"/>
+        <source>Camera distance (mm)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4371,6 +4467,16 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../processors/SkewFinder.py" line="146"/>
+        <source>Largest angle (°)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../processors/SkewFinder.py" line="147"/>
+        <source>Smallest angle (°)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../processors/TrapezoidalCorrection.py" line="218"/>
         <source>Correct perspective</source>
         <extracomment>Curl zone as a fraction of page width — the band nearest the binding whose baseline evidence is down-weighted. 0.30 matches the iOS port.</extracomment>
@@ -4379,6 +4485,16 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
     <message>
         <location filename="../processors/TrapezoidalCorrection.py" line="219"/>
         <source>Corrects a photo taken at an angle.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../processors/TrapezoidalCorrection.py" line="251"/>
+        <source>Fewest text lines</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../processors/TrapezoidalCorrection.py" line="253"/>
+        <source>Use the binding side</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -5150,17 +5266,18 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
 <context>
     <name>StepParamsForm</name>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="407"/>
-        <source>Options</source>
-        <translation></translation>
+        <location filename="../gui/PipelineEditorWidget.py" line="248"/>
+        <source>All parameters</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="409"/>
-        <source>Show advanced</source>
-        <translation></translation>
+        <location filename="../gui/PipelineEditorWidget.py" line="284"/>
+        <source>Select a step on the left to edit its parameters.</source>
+        <extracomment>`{option: (cell, ParamSpec, is a main option)}`</extracomment>
+        <translation type="unfinished">Select a step to edit its parameters.</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="577"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="353"/>
         <source>No model installed for this backend — open the model downloader.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5531,42 +5648,42 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
 <context>
     <name>_SavedPipelinesListView</name>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1250"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="949"/>
         <source>Pipelines</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1254"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="953"/>
         <source>New pipeline</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1255"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="954"/>
         <source>Start from the bundled default</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1322"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1021"/>
         <source>1 step  ·  {filename}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1325"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1024"/>
         <source>{n} steps  ·  {filename}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1340"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1039"/>
         <source>Active</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1349"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1048"/>
         <source>Properties</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1350"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1049"/>
         <source>Open this pipeline in the editor</source>
         <translation></translation>
     </message>
@@ -5587,9 +5704,39 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
 <context>
     <name>_StepRow</name>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="184"/>
-        <source>Click for all parameters</source>
-        <translation></translation>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="222"/>
+        <source>Close</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="223"/>
+        <source>Change the main parameters</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="255"/>
+        <source>Redo the existing pages</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="257"/>
+        <source>Off: only the next pages use the new values. On: all pages of this project are processed again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="262"/>
+        <source>All parameters…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="272"/>
+        <source>Set</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="274"/>
+        <source>Change the pipeline of this project only. The saved pipeline file does not change.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>

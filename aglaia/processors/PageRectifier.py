@@ -197,7 +197,11 @@ class PageRectifier(PageDewarper):
                                 "steps (and options) are the fallback.",
                                 advanced=True),
     }
-    _ESSENTIAL_PARAMS = ("camera_distance_mm", "margin_weight", "fallback_pipeline")
+    MAIN_OPTIONS = {
+        "camera_distance_mm": QT_TRANSLATE_NOOP("ProcessingBlock", "Camera distance (mm)"),
+        "binding_side": QT_TRANSLATE_NOOP("ProcessingBlock", "Binding side"),
+        "residual_mesh": QT_TRANSLATE_NOOP("ProcessingBlock", "Straighten the last bends"),
+    }
 
     def __init__(self, options: RectifierOption):
         options.principal_point = True

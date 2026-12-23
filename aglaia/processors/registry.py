@@ -287,6 +287,19 @@ def option_specs() -> dict[str, dict[str, Any]]:
     return {name: dict(info.options) for name, info in _REGISTRY.items()}
 
 
+def main_options(name: str) -> dict[str, str]:
+    """`{option: plain name}` of the options to show first (`MAIN_OPTIONS`);
+    the plain name is "" when the processor declares none."""
+    info = get_processor(name)
+    if info is None:
+        return {}
+    declared = info.processor_cls.MAIN_OPTIONS
+    if declared:
+        return {k: v for k, v in declared.items() if k in info.options}
+    return dict.fromkeys(
+        [k for k, s in info.options.items() if not s.advanced][:4], "")
+
+
 def list_summaries() -> list[dict]:
     """Used by the add-step menu in PipelineEditorWidget."""
     _discover_once()
