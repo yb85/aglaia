@@ -6,12 +6,6 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Changed
-
-- The GitHub workflows use the current versions of their actions (Node.js 24),
-  and the release page no longer repeats its notes once per platform (#364).
-- The macOS app is built on a Mac with one command, `scripts/release_macos.sh`. A
-  version tag no longer starts a macOS build at GitHub (#365).
 ### Added
 
 - **The app says when a newer version is available**, in one line on the startup
@@ -21,27 +15,6 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and the processor type; the website also records the country. It can be turned
   off in Settings → About, and a source checkout never checks. "Report a bug"
   uses the same check (#370).
-- The PyPI package waits for the test suite on Linux and Windows, not on a macOS
-  runner that may never start.
-- **Pipeline editor in three columns**: steps, parameters, preview. The parameters
-  have the full height, and the editor shows the few main ones first, with plain
-  names. "All parameters" shows the others (#376).
-- **The step cards of the project window can be edited.** A click opens a card on
-  its main parameters, and "Set" changes the pipeline of this project only. Two
-  steps of the same type now have two cards, each with its own timing (#376).
-
-### Removed
-
-- **JAX, and the old page-dewarp solvers** (JAX, MLX, Powell) with the `backend`
-  option of `PageDewarper` and the "Batched GPU dewarp" setting. Every shipped
-  pipeline already used the LM solver, so the pages do not change: 162 outputs of
-  81 real pages are identical. A worker process no longer loads about 110 MB of
-  JAX, and the install is about 360 MB smaller. An old pipeline that names a
-  removed solver still loads, with a warning. `AGLAIA_DEWARP_LM`,
-  `AGLAIA_DEWARP_BATCH`, `AGLAIA_MLX` and `AGLAIA_JAX_PAD` have no effect (#362).
-
-### Added
-
 - **JBIG2 in the Windows and Linux apps.** They compile the in-tree encoder like
   the macOS one, so black-and-white PDFs are smaller than with CCITT G4. The
   release check stops if the encoder is missing (#360). `Cargo.lock` is now in the
@@ -49,6 +22,16 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Pipeline editor in three columns**: steps, parameters, preview. The parameters
+  have the full height, and the editor shows the few main ones first, with plain
+  names. "All parameters" shows the others (#376).
+- **The step cards of the project window can be edited.** A click opens a card on
+  its main parameters, and "Set" changes the pipeline of this project only. Two
+  steps of the same type now have two cards, each with its own timing (#376).
+- The GitHub workflows use the current versions of their actions (Node.js 24),
+  and the release page no longer repeats its notes once per platform (#364).
+- The macOS app is built on a Mac with one command, `scripts/release_macos.sh`. A
+  version tag no longer starts a macOS build at GitHub (#365).
 - **OpenCV 5.** The apps and a source install use OpenCV 5.1, which `pip install
   aglaia` already gave. On 81 real pages the quality and the speed are the same as
   with 4.11 (#361).
@@ -61,6 +44,18 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   once: removing the other package deletes the shared folder (#361).
 - The app build collects the local OCR libraries on macOS only, where they are
   installed (#358).
+- The PyPI package waits for the test suite on Linux and Windows, not on a macOS
+  runner that may never start.
+
+### Removed
+
+- **JAX, and the old page-dewarp solvers** (JAX, MLX, Powell) with the `backend`
+  option of `PageDewarper` and the "Batched GPU dewarp" setting. Every shipped
+  pipeline already used the LM solver, so the pages do not change: 162 outputs of
+  81 real pages are identical. A worker process no longer loads about 110 MB of
+  JAX, and the install is about 360 MB smaller. An old pipeline that names a
+  removed solver still loads, with a warning. `AGLAIA_DEWARP_LM`,
+  `AGLAIA_DEWARP_BATCH`, `AGLAIA_MLX` and `AGLAIA_JAX_PAD` have no effect (#362).
 
 ### Fixed
 
