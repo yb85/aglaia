@@ -58,7 +58,8 @@ class WebcamThread(QThread):
         self.format_index = format_index
         self._run_flag = True
         self.cap = None
-        self.latest_frame = None
+        # (sensor frame, rotation, mirror, flip); see `_publish`.
+        self._latest = None
         self.lock = threading.Lock()
         self.rotation = 0 # 0, 90, 180, 270
         self.mirror = False
@@ -75,7 +76,7 @@ class WebcamThread(QThread):
         self._overlay_fn = None
         # Preview is downscaled to this longest-edge before convert/overlay/
         # emit — the live feed never needs full sensor res (capture grabs
-        # latest_frame at full res). ~960 px ≈ 480p/720p range, plenty for the
+        # the full-res frame). ~960 px ≈ 480p/720p range, plenty for the
         # small preview pane, and cuts the per-frame cvtColor + overlay copy
         # from ~12 MP to <1 MP.
         self.preview_max = 960
@@ -83,8 +84,29 @@ class WebcamThread(QThread):
     def set_preview_max(self, px: int) -> None:
         self.preview_max = max(320, int(px))
 
-    def _emit_preview(self, cv_img) -> None:
-        """Downscale-first preview emit shared by the real + fake loops."""
+    @staticmethod
+    def _oriented(img, rotation: int, mirror: bool, flip: bool):
+        """`img` as the user set the view; `img` itself when nothing is set."""
+        if rotation == 90:
+            img = cv2.rotate(img, cv2.ROTATE_90_CLOCKWISE)
+        elif rotation == 180:
+            img = cv2.rotate(img, cv2.ROTATE_180)
+        elif rotation == 270:
+            img = cv2.rotate(img, cv2.ROTATE_90_COUNTERCLOCKWISE)
+        if mirror:
+            img = cv2.flip(img, 1)
+        if flip:
+            img = cv2.flip(img, 0)
+        return img
+
+    def _publish(self, cv_img) -> None:
+        """One camera frame, shared by the real + fake loops. The full-size
+        frame is kept as it came: `get_frame` orients it on demand. Only the
+        small preview is oriented here, 30 times a second. `cv_img` must not
+        be written to afterwards (`VideoCapture.read()` returns a new one)."""
+        view = (self.rotation, self.mirror, self.flip)
+        with self.lock:
+            self._latest = (cv_img, *view)
         ph, pw = cv_img.shape[:2]
         longest = max(pw, ph)
         if longest > self.preview_max:
@@ -92,6 +114,10 @@ class WebcamThread(QThread):
             cv_img = cv2.resize(
                 cv_img, (max(1, int(pw * s)), max(1, int(ph * s))),
                 interpolation=cv2.INTER_AREA)
+        self._emit_preview(self._oriented(cv_img, *view))
+
+    def _emit_preview(self, cv_img) -> None:
+        """Emit an already downscaled + oriented frame."""
         disp = cv_img
         if self._overlay_fn is not None:
             # Overlay (capture flash) runs on the small image — the flash is
@@ -218,25 +244,7 @@ class WebcamThread(QThread):
                           f"aspect={fw / max(fh, 1):.2f}",
                           flush=True)
                     first_frame_logged = True
-                # Apply rotation
-                if self.rotation == 90:
-                    cv_img = cv2.rotate(cv_img, cv2.ROTATE_90_CLOCKWISE)
-                elif self.rotation == 180:
-                    cv_img = cv2.rotate(cv_img, cv2.ROTATE_180)
-                elif self.rotation == 270:
-                    cv_img = cv2.rotate(cv_img, cv2.ROTATE_90_COUNTERCLOCKWISE)
-                
-                if self.mirror:
-                    cv_img = cv2.flip(cv_img, 1)
-                if self.flip:
-                    cv_img = cv2.flip(cv_img, 0)
-                    
-                with self.lock:
-                    self.latest_frame = cv_img.copy()
-
-                # latest_frame (above) stays full-res for capture/get_frame;
-                # the preview is downscaled-first inside _emit_preview.
-                self._emit_preview(cv_img)
+                self._publish(cv_img)
 
                 # Cap FPS (e.g. 30 FPS)
                 self.msleep(30)
@@ -260,20 +268,7 @@ class WebcamThread(QThread):
         print(f"[WebcamThread] FAKE camera: {path} "
               f"shape={img.shape[1]}x{img.shape[0]}", flush=True)
         while self._run_flag:
-            cv_img = img.copy()
-            if self.rotation == 90:
-                cv_img = cv2.rotate(cv_img, cv2.ROTATE_90_CLOCKWISE)
-            elif self.rotation == 180:
-                cv_img = cv2.rotate(cv_img, cv2.ROTATE_180)
-            elif self.rotation == 270:
-                cv_img = cv2.rotate(cv_img, cv2.ROTATE_90_COUNTERCLOCKWISE)
-            if self.mirror:
-                cv_img = cv2.flip(cv_img, 1)
-            if self.flip:
-                cv_img = cv2.flip(cv_img, 0)
-            with self.lock:
-                self.latest_frame = cv_img.copy()
-            self._emit_preview(cv_img)
+            self._publish(img)
             self.msleep(100)
 
     def _choose_format(self, dev):
@@ -317,10 +312,13 @@ class WebcamThread(QThread):
         return (best[1], best[2], best[3])
 
     def get_frame(self):
+        """The newest full-size frame, oriented; the caller owns it."""
         with self.lock:
-            if self.latest_frame is not None:
-                return self.latest_frame.copy()
+            latest = self._latest
+        if latest is None:
             return None
+        out = self._oriented(*latest)
+        return out.copy() if out is latest[0] else out
 
     def rotate(self, delta=90):
         self.rotation = (self.rotation + delta) % 360
