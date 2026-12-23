@@ -741,16 +741,16 @@ class DebugViewerWidget(QWidget):
     #: rest is extrapolated (bounded by #252). The arch tooltip says where it
     #: falls on the selected page.
     #:
-    #: Ranges cover every fitted page of the Dec 2026 corpus (7,670 pages:
-    #: |arch| ≤ 0.421, |tilt| ≤ 0.372); the earlier ranges came from one book
-    #: and left 1.4 % of the corpus untunable. γ reaches past the fit's own
+    #: Arch and tilt run to the solver's own slope bound (`CURL_CLIP`): joint
+    #: fits do sit on it, and a slider that stops short throws such a page at
+    #: the first touch. γ reaches past the fit's own
     #: grid (±0.10), where the best hand-found points sat. The curl sliders
     #: are non-linear (`_CURVE`): fine near 0, where most pages live, coarse
     #: at the ends.
     _RANGES = {
         "skew_deg": (-15.0, 15.0, 0.05),
-        "arch": (-0.45, 0.45, 0.001),
-        "tilt": (-0.40, 0.40, 0.001),
+        "arch": (-0.5, 0.5, 0.001),
+        "tilt": (-0.5, 0.5, 0.001),
         "gamma": (-0.15, 0.15, 0.001),
     }
     #: Non-linear curl sliders: value = hi·(a·t + (1 − a)·t³), t ∈ [−1, 1]
@@ -825,15 +825,31 @@ class DebugViewerWidget(QWidget):
                 "Past the solver's slope limit (|arch| + |tilt| ≤ 0.5): this "
                 "part of the slider changes nothing.") if dead else "")
 
+    def _soft_clip(self) -> bool:
+        """Whether the selected row's fit bounds its slopes smoothly (#259)."""
+        rp = self._row_meta(self.strip.currentRow()).get("replay_params")
+        return bool((rp or {}).get("soft_clip"))
+
+    # The sliders speak in the sheet's EFFECTIVE slopes. With the soft clip a
+    # curl holds the raw α, β, which run to any size once a slope nears the
+    # bound (−273 for an effective −0.5): shown as they are, the sliders start
+    # from nonsense and the first touch throws the page.
     @staticmethod
-    def _to_curl(arch: float, tilt: float, gamma: float) -> dict:
-        return {"alpha": tilt + arch, "beta": tilt - arch,
-                "gamma": gamma}
+    def _to_curl(arch: float, tilt: float, gamma: float,
+                 soft: bool = False) -> dict:
+        from aglaia.processors.sheet_models import raw_curl_slopes
+        a, b = tilt + arch, tilt - arch
+        if soft:
+            a, b = raw_curl_slopes(a, b)
+        return {"alpha": a, "beta": b, "gamma": gamma}
 
     @staticmethod
-    def _from_curl(curl: dict) -> dict:
+    def _from_curl(curl: dict, soft: bool = False) -> dict:
+        from aglaia.processors.sheet_models import curl_slopes
         a = float(curl.get("alpha", 0.0) or 0.0)
         b = float(curl.get("beta", 0.0) or 0.0)
+        if soft:
+            a, b = curl_slopes(a, b, soft_clip=True)
         return {"arch": (a - b) / 2.0, "tilt": (a + b) / 2.0,
                 "gamma": float(curl.get("gamma", 0.0) or 0.0)}
 
@@ -1673,7 +1689,7 @@ class DebugViewerWidget(QWidget):
 
         curl = stored.get("curl") or (geom.get("curl") or {})
         values = {"skew_deg": skew}
-        values.update(self._from_curl(curl) if curl
+        values.update(self._from_curl(curl, self._soft_clip()) if curl
                       else {"arch": None, "tilt": None, "gamma": None})
         for k, sl in self._sliders.items():
             v = values.get(k)
@@ -1852,10 +1868,11 @@ class DebugViewerWidget(QWidget):
             row = self.strip.currentRow()
             base = (self._stored(row).get("curl")
                     or (self._current_geom.get("curl") or {}))
-            derived = self._from_curl(base)
+            soft = self._soft_clip()
+            derived = self._from_curl(base, soft)
             derived[key] = float(value)
             curl = self._to_curl(derived["arch"], derived["tilt"],
-                                 derived["gamma"])
+                                 derived["gamma"], soft)
             self._keep_curl_extras(base, curl)
             if self._live_coming():
                 # The real result is on its way: the old-pose grid would only
@@ -2096,7 +2113,7 @@ class DebugViewerWidget(QWidget):
             b.setIconSize(QSize(pix.width(), pix.height()).scaled(
                 QSize(120, 160), Qt.AspectRatioMode.KeepAspectRatio))
             b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-            d = self._from_curl(fit.curl)
+            d = self._from_curl(fit.curl, self._soft_clip())
             b.setText(self.tr("cost ×{r:.2f}").format(r=fit.cost / float(cur))
                       if cur else self.tr("fit {n}").format(n=i + 1))
             b.setToolTip(self.tr(
@@ -2110,7 +2127,8 @@ class DebugViewerWidget(QWidget):
     def _use_candidate(self, curl: dict) -> None:
         """Set the sliders to a candidate, show it live, and store it — as a
         plain `manual_overrides.curl`, so nothing new is stored."""
-        values = self._from_curl(curl)
+        soft = self._soft_clip()
+        values = self._from_curl(curl, soft)
         for k in ("arch", "tilt", "gamma"):
             sl = self._sliders[k]
             sl.blockSignals(True)
@@ -2118,7 +2136,8 @@ class DebugViewerWidget(QWidget):
             sl.blockSignals(False)
             self._slider_labels[k].setText(self._fmt(k, values[k]))
         self._sync_dead_zones()
-        curl = self._to_curl(values["arch"], values["tilt"], values["gamma"])
+        curl = self._to_curl(values["arch"], values["tilt"], values["gamma"],
+                             soft)
         self._live_pending = curl
         self._submit_live()
         self._store({"curl": curl})
