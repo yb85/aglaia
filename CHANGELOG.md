@@ -6,6 +6,13 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **PageDetector: faster DBnet detection.** The high-resolution pass covers the
+  text found by the 960 px pass and its margins instead of the whole frame, and
+  the pre- and post-processing of the network is cheaper. About 38 % less CPU
+  per capture, with the same pages, titles and page numbers.
+
 ### Added
 
 - **Geometry harness: glyph ruler** (#320). Reports how evenly the letters of

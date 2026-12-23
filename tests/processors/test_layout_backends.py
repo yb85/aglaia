@@ -234,30 +234,114 @@ def test_page_detector_forwards_target_size(monkeypatch):
     assert pd.detector.target_size == 1280
 
 
+def _fake_passes(b, hi, lo, seen=None):
+    """Replace `_detect_at`: `lo` for the 960 pass; for the other one, the
+    boxes of `hi` (frame pixels) lying wholly inside the image it is given."""
+    b.net, b._net_lo, b.min_area_px = "hi-net", "lo-net", 16.0
+    frame = np.zeros((1080, 1920, 3), np.uint8)
+    frame[..., 0] = (np.arange(1920) // 32)[None]       # the window's origin
+    frame[..., 1] = (np.arange(1920) % 32)[None]
+    frame[..., 2] = (np.arange(1080) // 8)[:, None]
+
+    def detect_at(img, side, net=None, min_area=None):
+        h, w = img.shape[:2]
+        if net == "lo-net":
+            return [(x, (x[2] - x[0], x[3] - x[1])) for x in lo]
+        x0 = int(img[0, 0, 0]) * 32 + int(img[0, 0, 1])
+        step = np.flatnonzero(np.diff(img[:, 0, 2].astype(int)))
+        y0 = int(img[0, 0, 2]) * 8 + (7 - int(step[0]))
+        if seen is not None:
+            seen.append(((x0, y0, x0 + w, y0 + h), side, min_area))
+        return [((x[0] - x0, x[1] - y0, x[2] - x0, x[3] - y0), (side, 1))
+                for x in hi if x[0] >= x0 and x[1] >= y0
+                and x[2] <= x0 + w and x[3] <= y0 + h]
+    b._detect_at = detect_at
+    return frame
+
+
+def _lines(x0, x1, y0, y1, h=9, pitch=20):
+    return [(x0, y, x1, y + h) for y in range(y0, y1, pitch)]
+
+
+#: A spread as the 960 pass sees it, small print (kernels 9 px thick).
+_SPREAD = _lines(450, 900, 200, 860) + _lines(1000, 1450, 200, 860)
+
+
 def test_dbnet_high_resolution_pass_is_completed_at_960():
     """Above 960 a second pass at 960 adds the boxes the network only sees
     there (a centred "- 5 -" folio), and only those: a box touching a
     high-resolution one is the same text, already found."""
     b = _bare_dbnet(0)
-    b.net = b._net_lo = object()
-    hi = [(100, 100, 900, 130), (100, 140, 900, 170)]
-    lo = [(98, 98, 902, 132),            # same line, coarser
-          (480, 20, 520, 40)]            # the folio only 960 sees
-    b._detect_at = lambda img, side, net=None: [(x, (side, 1)) for x in
-                                                (hi if side > 960 else lo)]
-    img = np.zeros((1080, 1920, 3), np.uint8)
-    assert b.detect(img) == hi + [(480, 20, 520, 40)]
-    assert b.kernel_sizes == [(1920, 1)] * 2 + [(960, 1)]   # index-aligned
+    hi = list(_SPREAD)
+    lo = [(x0 - 2, y0 - 2, x1 + 2, y1 + 2) for x0, y0, x1, y1 in _SPREAD]
+    folio = (660, 150, 700, 165)
+    img = _fake_passes(b, hi, lo + [folio])
+    assert b.detect(img) == hi + [folio]
+    assert len(b.kernel_sizes) == len(hi) + 1           # index-aligned
+    assert b.kernel_sizes[-1] == (40, 15)
     b.target_size = 960
-    assert b.detect(img) == lo
+    b._detect_at = lambda img, side, net=None: [(folio, (side, 1))]
+    assert b.detect(img) == [folio]
+
+
+def test_dbnet_high_resolution_pass_covers_the_text_window():
+    """The table around the book is not worth the pixels; the folio 45 px
+    under the last line, which only this pass sees, is inside."""
+    b, seen = _bare_dbnet(0), []
+    folio = (452, 885, 462, 894)
+    img = _fake_passes(b, _SPREAD + [folio], _SPREAD, seen)
+    assert folio in b.detect(img)
+    assert len(seen) == 1
+    (x0, y0, x1, y1), side, _ = seen[0]
+    assert x0 <= 370 and y0 <= 120 and x1 >= 1530 and y1 >= 929
+    assert (x1 - x0) * (y1 - y0) < 0.55 * 1920 * 1080
+    assert (x1 - x0) % 32 == 0 and (y1 - y0) % 32 == 0   # no resampling
+    assert side == x1 - x0
+
+
+def test_dbnet_window_reopens_when_text_reaches_its_edge():
+    """The 960 pass missed the small print under the body: the window cuts
+    it, so the second look goes down to the frame edge."""
+    b, seen = _bare_dbnet(0), []
+    notes = _lines(450, 900, 860, 1060)
+    img = _fake_passes(b, _SPREAD + notes, _SPREAD, seen)
+    found = b.detect(img)
+    assert len(seen) == 2 and seen[1][0][3] == 1080
+    assert set(notes) <= set(found)
+
+
+def test_text_window_opens_where_the_960_pass_may_have_missed_text():
+    from aglaia.processors.layout_backends.dbnet import text_window
+    W, H = 1920, 1080
+    assert text_window([], W, H) == (0, 0, W, H)
+    # A spread: the bounds and their margin.
+    assert text_window(_SPREAD, W, H) == (370, 120, 1530, 929)
+    # One page, room for another on its left: the window reaches over there,
+    # not to a hand at the frame edge. No room on its right: margin only.
+    x0, _, x1, _ = text_window(_lines(1250, 1700, 200, 860), W, H)
+    assert 0 < x0 <= 1250 - 450 and x1 == 1780
+    # Two short chapter ends: a folio can sit far below.
+    _, y0, _, y1 = text_window(_lines(450, 900, 200, 400)
+                               + _lines(1000, 1450, 200, 400), W, H)
+    assert (y0, y1) == (0, H)
 
 
 def test_dbnet_960_pass_has_its_own_net():
     """cv2.dnn reallocates a net on each change of input shape: the 960 pass
-    runs on a second net, so neither net switches shape between frames."""
+    runs on a second net."""
     b = _bare_dbnet(0)
-    b.net, b._net_lo = "hi-net", "lo-net"
+    b.net, b._net_lo, b.min_area_px = "hi-net", "lo-net", 16.0
     seen = []
-    b._detect_at = lambda img, side, net=None: seen.append((side, net)) or []
+    b._detect_at = (lambda img, side, net=None, min_area=None:
+                    seen.append((side, net)) or [])
     b.detect(np.zeros((1080, 1920, 3), np.uint8))
-    assert seen == [(1920, None), (960, "lo-net")]
+    assert seen == [(960, "lo-net"), (1920, None)]
+
+
+def test_dbnet_normalize_matches_the_formula():
+    from aglaia.processors.layout_backends import dbnet
+    img = np.random.default_rng(0).integers(0, 256, (32, 64, 3), np.uint8)
+    want = ((img.astype(np.float32) - dbnet._MEAN) / dbnet._STD).transpose(2, 0, 1)
+    got = dbnet._normalize(img)
+    assert got.shape == (1, 3, 32, 64) and got.flags.c_contiguous
+    np.testing.assert_array_equal(got[0], want)
