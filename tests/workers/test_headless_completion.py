@@ -19,6 +19,7 @@ Observed twice on real corpora before the fix: 2 of 4 pages lost under the
 Silence is not the same as finished. The chain knows whether work is in flight
 (`is_idle`), so completion asks it instead of guessing.
 """
+import pickle
 import queue
 import threading
 import time
@@ -135,6 +136,39 @@ def test_a_chain_that_raises_does_not_hang_the_run():
     assert waited < 5.0, "a broken idle probe must degrade, not block"
 
 
+class _CountingChain(_StubChain):
+    def __init__(self, busy_s: float, left: int):
+        super().__init__(busy_s)
+        self.left = left
+
+    def outstanding(self) -> int:
+        return self.left
+
+
+def _wait(chain, quiesce_s):
+    d = _drainer_with_one_finished_scan(quiesce_s)
+    try:
+        t0 = time.monotonic()
+        d.wait_for_completion(timeout_s=10, quiesce_s=quiesce_s, chain=chain)
+        return time.monotonic() - t0
+    finally:
+        d.stop()
+
+
+def test_an_exact_count_of_zero_skips_the_silence_floor():
+    assert _wait(_CountingChain(0.0, left=0), quiesce_s=6.0) < 3.0
+
+
+def test_the_floor_stays_when_the_count_is_not_zero():
+    """An idle reading with work still counted: a worker decoding the page it
+    just took, or one that died with an item. The floor decides."""
+    assert _wait(_CountingChain(0.0, left=1), quiesce_s=2.5) >= 2.4
+
+
+def test_a_zero_count_does_not_override_a_busy_chain():
+    assert _wait(_CountingChain(1.5, left=0), quiesce_s=0.1) >= 1.5
+
+
 # ── the signal completion now depends on, in a real spawn-worker chain ──
 
 #: Seconds either half of the busy/idle assertion may take. Not a performance
@@ -194,10 +228,12 @@ def test_chain_reports_busy_while_a_worker_is_mid_page(tmp_path):
     chain.start()
     try:
         assert chain.is_idle(), "a chain with no work should read idle"
+        assert chain.outstanding() == 0
         chain.enqueue(ImageBuffer(
             raw.copy(), ImageType.COLOR, dpi=300.0, path=None,
             filestem="t_001", scan_id=scan_id, parent_node_id=root,
             pipeline_version_id=pid, depth=0))
+        assert chain.outstanding() == 1, "counted as soon as it is queued"
 
         # What is asserted is the STATE MACHINE — busy while working, idle
         # after — not how fast SkewFinder is. So the budget is generous: on a
@@ -233,5 +269,15 @@ def test_chain_reports_busy_while_a_worker_is_mid_page(tmp_path):
         assert streak >= 5, (
             f"chain never returned to idle (waited "
             f"{time.monotonic() - started:.0f}s)")
+        assert chain.outstanding() == 0, "a finished page is marked done"
+        # Work handed back after a crash is counted again, and marked done by
+        # whoever takes it — here a worker that finds its node gone.
+        chain._reenqueue_one(pickle.dumps(
+            {"node_id": 10 ** 9, "start_idx": 0, "scan_id": scan_id}), "w")
+        assert chain._ledger[0] == 2
+        deadline = time.monotonic() + _BUDGET_S
+        while time.monotonic() < deadline and chain.outstanding():
+            time.sleep(0.05)
+        assert chain.outstanding() == 0
     finally:
         chain.stop()
