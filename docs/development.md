@@ -10,6 +10,15 @@ uv sync                                  # install all deps into .venv
 uv run python -c "import cv2, doxapy, PySide6, pikepdf"   # sanity check
 ```
 
+`[tool.uv] override-dependencies` keeps `opencv-python` out: `page-dewarp` and
+`mlx-vlm` require it, but it writes into the same `cv2/` folder as our
+`opencv-python-headless` (#361). An environment synced before that change loses
+`cv2/` when uv removes the package. Repair it once, with your usual extras:
+
+```bash
+uv sync --extra … --reinstall-package opencv-python-headless
+```
+
 ## Runtime requirements
 
 - **macOS** at runtime only for the `apple_vision` page-detector backend and the Apple OCR engines. Voice control is Vosk, offline and cross-platform. Off macOS, `PageDetector` resolves to DBnet or EAST, so the default pipeline runs — install a layout model first (`aglaia setup`).

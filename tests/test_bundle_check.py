@@ -9,9 +9,13 @@
 from __future__ import annotations
 
 import sys
+import tomllib
+from pathlib import Path
 
 from aglaia import bundle_check
 from aglaia.app_data.downloads import DownloadTarget
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_a_library_that_does_not_import_is_reported(monkeypatch, capsys):
@@ -27,6 +31,22 @@ def test_nothing_missing_is_ok(monkeypatch):
     monkeypatch.setattr(bundle_check, "COMMON", {"x": ("json",)})
     monkeypatch.setattr(bundle_check, "MACOS", {})
     assert bundle_check.main() == 0
+
+
+def test_jbig2_is_checked_on_every_system():
+    """The Windows and Linux apps quietly wrote G4 (#360)."""
+    assert "aglaia_jbig2._native" in bundle_check.COMMON["jbig2"]
+
+
+def test_opencv_is_installed_once():
+    """`opencv-python` writes into the same cv2/ as the headless one (#361)."""
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    edges = [d for p in lock["package"]
+             for deps in (p.get("dependencies", []),
+                          *p.get("optional-dependencies", {}).values())
+             for d in deps
+             if d["name"] == "opencv-python"]
+    assert all(d.get("marker") == "sys_platform == 'never'" for d in edges), edges
 
 
 def _target(platform: str) -> DownloadTarget:

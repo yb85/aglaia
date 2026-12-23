@@ -23,6 +23,28 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   removed solver still loads, with a warning. `AGLAIA_DEWARP_LM`,
   `AGLAIA_DEWARP_BATCH`, `AGLAIA_MLX` and `AGLAIA_JAX_PAD` have no effect (#362).
 
+### Added
+
+- **JBIG2 in the Windows and Linux apps.** They compile the in-tree encoder like
+  the macOS one, so black-and-white PDFs are smaller than with CCITT G4. The
+  release check stops if the encoder is missing (#360). `Cargo.lock` is now in the
+  repository, so that each build uses the same Rust libraries.
+
+### Changed
+
+- **OpenCV 5.** The apps and a source install use OpenCV 5.1, which `pip install
+  aglaia` already gave. On 81 real pages the quality and the speed are the same as
+  with 4.11 (#361).
+- **OpenCV is installed once.** `page-dewarp` and `mlx-vlm` also asked for
+  `opencv-python`, which writes into the same `cv2/` folder as
+  `opencv-python-headless`; a source install and the apps now hold only the
+  headless one. The Linux app is 14 MB smaller
+  (650 to 636 MB unpacked). In an existing checkout, run
+  `uv sync` with your extras and `--reinstall-package opencv-python-headless`
+  once: removing the other package deletes the shared folder (#361).
+- The app build collects the local OCR libraries on macOS only, where they are
+  installed (#358).
+
 ### Fixed
 
 - **An upgrade brings the new shipped pipelines.** The copies in the user's folder
