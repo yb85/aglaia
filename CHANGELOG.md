@@ -66,6 +66,10 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Title pages no longer drop to the bottom.** With one page size and automatic
+  vertical alignment, the PDF export placed a page holding only a title at the
+  foot, as if it were a chapter opening. Such a page is now centred at the
+  nearest quarter of the text height: ¼, ½ or ¾.
 - **Flagged pages say why.** Hovering the flag now gives a readable reason for
   pages the joint page-shape step doubted, instead of an internal code, and the
   flag and the page's border are both yellowish green: a flagged page is worth

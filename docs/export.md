@@ -152,10 +152,16 @@ page_h)`). A heuristic, not a measurement.
   agree on a new level (the book moved). A first value that opens a run of
   one joins the next run.
 - **Magnets**: full / short pages put their run's top on one output line `T`
-  (the median of where the run's top lands with the page centred). Chapter
-  heads put their bottom on the output bottom line when it is stable (60 % of
-  the full pages end within `tol` of the median), else keep the run's offset
-  plus the drop they had in the scan. Empty / unknown pages copy the next
+  (the median of where the run's top lands with the page centred). Pages
+  that start low (*chapter head*) sit on a magnetic grid. Text that runs down
+  to where a full page ends (within the same max(10 %, 3 tol) margin) puts its
+  bottom on the output bottom line when that is stable (60 % of the full pages
+  end within `tol` of the median), else keeps the run's offset plus the drop it
+  had in the scan. Text that ends earlier (a title page, a copyright page) has
+  its centre pulled to the nearest of ¼, ½, ¾ of the full text block
+  (`CENTRE_MAGNETS`), so a book's title pages all sit at one height. The top and the foot
+  have priority: text within 10 % of either goes there even when a quarter is
+  nearer. Empty / unknown pages copy the next
   decided page's offset, else the previous one's.
 - **No crop**: the gap is clamped to `[0, H − h]`; a page clamped by more
   than 5 % of `H` is centred instead. Horizontal placement is the chosen
