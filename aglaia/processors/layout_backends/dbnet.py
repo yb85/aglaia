@@ -20,6 +20,7 @@ Resolution order:
   2. `./model/en_PP-OCRv4_mobile_det.onnx`
   3. Common absolute paths used by this repo
 """
+import math
 import os
 from pathlib import Path
 from typing import List
@@ -138,6 +139,57 @@ def _try_enable_gpu(net) -> bool:
 AUTO_MIN_SIDE = 960
 AUTO_MAX_SIDE = 1920
 
+# Margin kept around the 960 pass's text by `text_window`, as a fraction of
+# the long side: 80 px at 100 dpi, 20 mm. The furthest folio that only the
+# high-resolution pass sees was 45 px out, on 350 real captures.
+WINDOW_MARGIN = 80 / 1920
+
+
+def text_window(boxes, W: int, H: int):
+    """(x0, y0, x1, y1): the part of a W×H image worth a high-resolution
+    pass, given the `boxes` of the 960 pass. About half the frame: the rest
+    is the table around the book and its blank margins.
+
+    The boxes' bounds plus WINDOW_MARGIN, which holds the corner folios the
+    960 pass misses. The 960 pass can also miss more than a folio, so the
+    window opens further where the bounds leave room for it:
+
+    - sideways by 1.5 page widths, when the text is not wider than one page
+      (width < 1.1 × height; a spread is wider) and the free side could hold
+      another one: the facing page may carry a few faint lines only. Not to
+      the frame edge: a hand or a tool there is no page;
+    - to the full height, when the text is too short for a full page: a
+      short chapter end has its folio far below the last line.
+    """
+    if not boxes:
+        return 0, 0, W, H
+    bx0, by0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
+    bx1, by1 = max(b[2] for b in boxes), max(b[3] for b in boxes)
+    w, h = bx1 - bx0, by1 - by0
+    m = int(round(WINDOW_MARGIN * max(W, H)))
+    x0, y0 = max(0, bx0 - m), max(0, by0 - m)
+    x1, y1 = min(W, bx1 + m), min(H, by1 + m)
+    if w < 1.1 * h:
+        reach = int(1.5 * w)
+        if bx0 >= 0.6 * w:
+            x0 = max(0, bx0 - reach)
+        if W - bx1 >= 0.6 * w:
+            x1 = min(W, bx1 + reach)
+    if h < max(0.5 * H, 0.55 * w):
+        y0, y1 = 0, H
+    return x0, y0, x1, y1
+
+
+def _grow32(a: int, b: int, size: int, scale: float):
+    """[a, b) grown inside [0, size) to a length that is a multiple of 32
+    network pixels at `scale`, if the frame has room for it (else the whole
+    frame: `_detect_at` then stretches it to the next multiple)."""
+    need = int(math.ceil(_round32(int(math.ceil((b - a) * scale))) / scale))
+    if need >= size:
+        return 0, size
+    a = min(max(0, a - (need - (b - a)) // 2), size - need)
+    return a, a + need
+
 
 class DbnetBackend(LayoutBackend):
     """
@@ -205,19 +257,31 @@ class DbnetBackend(LayoutBackend):
         sees at 960: a centred "- 5 -" folio above a chapter title scores
         ~1e-9 at 1600 px against 1.0 at 960 (10 pages in 306 lost one that
         way). So the 960 pass runs too, at a quarter of the pixels, and adds
-        each box of its own that touches none of the high-resolution boxes."""
+        each box of its own that touches none of the high-resolution boxes.
+
+        It runs first, and the high-resolution pass then only covers the
+        `text_window` around what it found."""
         self.kernel_sizes = []
         if self.net is None or img_rgb is None or img_rgb.size == 0:
             return []
         H, W = img_rgb.shape[:2]
         side = self.input_side(H, W)
-        found = self._detect_at(img_rgb, side)
-        if side > AUTO_MIN_SIDE:
+        if side <= AUTO_MIN_SIDE:
+            found = self._detect_at(img_rgb, side)
+        else:
+            lo = self._detect_at(img_rgb, AUTO_MIN_SIDE, net=self._second_net())
+            scale = side / max(H, W)
+            x0, y0, x1, y1 = text_window([b for b, _ in lo], W, H)
+            x0, x1 = _grow32(x0, x1, W, scale)
+            y0, y1 = _grow32(y0, y1, H, scale)
+            found = [((b[0] + x0, b[1] + y0, b[2] + x0, b[3] + y0), k)
+                     for b, k in self._detect_at(
+                         img_rgb[y0:y1, x0:x1], int(round(scale * max(y1 - y0, x1 - x0))))]
+
             def touches(a, b):
                 return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
             hi = [b for b, _ in found]
-            found += [(b, k) for b, k in self._detect_at(
-                          img_rgb, AUTO_MIN_SIDE, net=self._second_net())
+            found += [(b, k) for b, k in lo
                       if not any(touches(b, o) for o in hi)]
         self.kernel_sizes = [k for _, k in found]
         return [b for b, _ in found]
