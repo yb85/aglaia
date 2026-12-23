@@ -497,7 +497,7 @@ class Objective:
         theorem on the 2×2 system of `_glyph`."""
         g = self.glyphs
         a, b, ra, rb, x, y, z, zp, nx, pc2, on_x, on_y = geo
-        R, R2 = view.R, view.R[2]
+        R2 = view.R[2]
         G = self.n_glob
         K = len(a)
         # partial derivatives at a fixed page point: of the two ray equations

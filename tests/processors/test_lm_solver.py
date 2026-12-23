@@ -12,7 +12,6 @@ import numpy as np
 import pytest
 from scipy.optimize import minimize as sp_minimize
 
-from aglaia.processors import lm_solver as L
 from aglaia.processors.lm_solver import (Objective, SpineCurl, keypoint_index,
                                          minimize, spine_weights)
 
