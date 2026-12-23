@@ -78,7 +78,7 @@ from aglaia.processors.manual import manual_value
 from aglaia.processors.option_specs import _b, _f, _s
 from aglaia.processors.PageDewarper import DewarpOption, PageDewarper
 from aglaia.processors.TrapezoidalCorrection import TrapezoidalCorrection
-from aglaia.Status import flag_for_review
+from aglaia.Status import Status, flag_for_review
 
 
 class _NotJoint(Exception):
@@ -405,6 +405,9 @@ class PageRectifier(PageDewarper):
     def process(self, img_buf):
         if self._in_joint:              # a failure-ladder rung re-enters
             return PageDewarper.process(self, img_buf)
+        if img_buf.meta.get("blank_page"):      # white: nothing to flatten
+            img_buf.meta["status"] = int(Status.SUCCESS)
+            return img_buf
         saved = (img_buf.buffer, img_buf.type, img_buf.dpi,
                  copy.deepcopy(img_buf.meta))
         reason, flag = None, False

@@ -105,3 +105,18 @@ def test_overlapping_pages_never_give_an_empty_crop():
              for y in range(top, end, 30)]
     kids = _run("delete", boxes)
     assert kids and all(min(k.buffer.shape[:2]) > 20 for k in kids)
+
+
+@pytest.mark.parametrize("name", ["TrapezoidalCorrection", "PageDewarper", "PageRectifier"])
+@pytest.mark.parametrize("size", [(1, 1), (900, 600)])
+def test_a_blank_page_passes_the_geometry_steps_unflagged(name, size):
+    """It has no text to fit: that is no reason to ask for a review."""
+    from aglaia.processors import registry
+    from aglaia.Status import REVIEW_REASONS, Status
+    info = registry.get_processor(name)
+    buf = ImageBuffer(np.full(size, 255, np.uint8), ImageType.BW, dpi=200.0, filestem="s")
+    buf.meta["blank_page"] = True
+    out = info.processor_cls(info.option_cls()).run(buf)
+    assert out.buffer.shape == size and (out.buffer == 255).all()
+    assert out.meta["status"] == Status.SUCCESS
+    assert not out.meta.get(REVIEW_REASONS)
