@@ -59,6 +59,9 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A page number alone at the foot or head of a page is no longer cut off.** The
+  text detector does not see some isolated digits, mostly 1 to 9. The page crop
+  now looks for them in the image itself, whatever the detector.
 - **An upgrade brings the new shipped pipelines.** The copies in the user's folder
   stayed at the version of the first install, so an upgraded app ran old
   pipelines. A copy without a change now follows the app, on existing installs

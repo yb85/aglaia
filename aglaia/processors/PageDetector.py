@@ -492,6 +492,141 @@ def tighten_x(inner, *, rect_x, gap_frac=0.10,
     return tight_x1, tight_x2
 
 
+# `stray_folios`: sizes in mm on the page, contrasts as a fraction of the
+# page's own ink range. Measured on real captures, see docs/processors.md.
+FOLIO_DPI = 150.0
+FOLIO_REACH_MM = 34.0
+FOLIO_OVERLAP_MM = 15.0
+FOLIO_SIDE_MM = 10.0
+FOLIO_H_MM = (1.9, 4.5)
+FOLIO_MAX_W_MM = 14.0
+FOLIO_MIN_INK = 0.4
+FOLIO_MAX_RING = 0.15
+
+
+def stray_folios(img, boxes, *, dpi, x_limits=None):
+    """Page numbers printed above or below a page's text that the detector
+    gave no box for: a list of boxes, in the pixels of `img`.
+
+    The detectors look for lines of text, and one or two isolated digits are
+    hardly a line: neither DBnet nor Apple Vision sees some of them, at any
+    input size. This looks at the pixels instead, so it is the same for every
+    backend. `boxes` are the ink boxes of ONE page. The two bands above and
+    below them, FOLIO_REACH_MM high, are searched for a cluster of ink that
+
+    - is as tall as a printed digit, and short (three digits, "- 12 -");
+    - is as black as the page's own print: show-through is paler;
+    - stands alone on plain paper. The 2 mm around it are even, which a
+      finger, a stamp, the spine or the edge of the leaf is not;
+    - is on the page: the paper between it and the text is even too, which
+      rules out a mark on the table.
+
+    `x_limits` are the columns this page may use (the gutter of a spread)."""
+    if len(boxes) < 3:
+        return []
+    H, W = img.shape[:2]
+    s = min(1.0, FOLIO_DPI / dpi) if dpi > 0 else 1.0
+    mm = dpi * s / 25.4
+    if mm < 2.0:
+        return []  # under ~50 dpi a digit is a few pixels
+    b = np.asarray(boxes, dtype=np.float64)
+    tx1, ty1 = b[:, :2].min(axis=0)
+    tx2, ty2 = b[:, 2:].max(axis=0)
+    side, reach = FOLIO_SIDE_MM * mm / s, FOLIO_REACH_MM * mm / s
+    lo, hi = x_limits if x_limits is not None else (0, W)
+    x0, x1 = int(max(0, lo, tx1 - side)), int(min(W, hi, tx2 + side))
+    y0, y1 = int(max(0, ty1 - reach)), int(min(H, ty2 + reach))
+    if x1 - x0 < 8 or y1 - y0 < 8:
+        return []
+    part = img[y0:y1, x0:x1]
+    if part.ndim == 3:
+        part = cv2.cvtColor(part, cv2.COLOR_RGB2GRAY)
+    part = cv2.resize(part, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
+    ph, pw = part.shape
+    q = (b - (x0, y0, x0, y0)) * s
+
+    # The page's own ink range, and the text to leave out: the hull of the
+    # boxes, padded as `_hull_roi` pads it.
+    px = np.concatenate([part[max(0, int(r[1])):int(r[3]) + 1,
+                              max(0, int(r[0])):int(r[2]) + 1].ravel()
+                         for r in q])
+    if not px.size:
+        return []
+    p5, p95 = np.percentile(px[::5], (5, 95))
+    ink_range = float(p95 - p5)
+    if ink_range < 8.0:
+        return []
+    pad = PageDetector.HULL_PAD_MM * mm
+    grown = q + (-pad, -pad, pad, pad)
+    pts = np.concatenate([grown[:, [0, 1]], grown[:, [2, 1]],
+                          grown[:, [2, 3]], grown[:, [0, 3]]])
+    text = np.zeros((ph, pw), np.uint8)
+    cv2.fillPoly(text, [cv2.convexHull(np.int32(pts))], 1)
+
+    out = []
+    k = int(4.5 * mm) | 1
+    # Joins the digits of a number, and the dashes around it.
+    join = cv2.getStructuringElement(
+        cv2.MORPH_RECT, (int(3.0 * mm) | 1, int(0.6 * mm) | 1))
+    ring_w, guard = int(2 * mm), max(1, int(0.4 * mm))
+    # Each band overlaps the text box: a slanted or short last line leaves
+    # room for a number beside it.
+    inside = int(FOLIO_OVERLAP_MM * mm)
+    top, bottom = int((ty1 - y0) * s), math.ceil((ty2 - y0) * s)
+    for head, c0, c1 in ((True, 0, min(ph, top + inside)),
+                         (False, max(0, bottom - inside), ph)):
+        g, t = part[c0:c1], text[c0:c1]
+        if g.shape[0] < k:
+            continue
+        drop = cv2.subtract(cv2.medianBlur(g, k), g)
+        ink = (drop > 0.3 * ink_range).astype(np.uint8)
+        _, labels, stats, _ = cv2.connectedComponentsWithStats(
+            cv2.dilate(ink, join))
+        for i in range(1, len(stats)):
+            gx, gy, gw, gh = stats[i, :4]
+            if gw > (FOLIO_MAX_W_MM + 3.0) * mm or gh > (FOLIO_H_MM[1] + 1) * mm:
+                continue
+            m = (labels[gy:gy + gh, gx:gx + gw] == i) & (
+                ink[gy:gy + gh, gx:gx + gw] > 0)
+            ys, xs = np.nonzero(m)
+            ax, ay = gx + int(xs.min()), gy + int(ys.min())
+            bx, by = gx + int(xs.max()) + 1, gy + int(ys.max()) + 1
+            if not (FOLIO_H_MM[0] * mm <= by - ay <= FOLIO_H_MM[1] * mm
+                    and bx - ax <= FOLIO_MAX_W_MM * mm):
+                continue
+            if t[ay:by, ax:bx].all():
+                continue
+            if (np.percentile(drop[gy:gy + gh, gx:gx + gw][m], 80)
+                    < FOLIO_MIN_INK * ink_range):
+                continue
+            # The ring around it. One that leaves the image is no margin.
+            rx0, ry0, rx1, ry1 = (ax - ring_w, ay - ring_w,
+                                  bx + ring_w, by + ring_w)
+            if rx0 < 0 or ry0 < 0 or rx1 > pw or ry1 > g.shape[0]:
+                continue
+            keep = np.ones((ry1 - ry0, rx1 - rx0), bool)
+            keep[ring_w - guard:-(ring_w - guard),
+                 ring_w - guard:-(ring_w - guard)] = False
+            ring = g[ry0:ry1, rx0:rx1][keep]
+            d_lo, paper, d_hi = np.percentile(ring, (1, 50, 99))
+            if max(paper - d_lo, d_hi - paper) > FOLIO_MAX_RING * ink_range:
+                continue
+            # The paper from the cluster to the text, row by row.
+            col = g[:, ax:bx]
+            col = col[by:] if head else col[:ay]
+            rows = np.flatnonzero(t[by:, ax:bx].any(axis=1) if head
+                                  else t[:ay, ax:bx].any(axis=1))
+            if rows.size:
+                col = col[:rows[0]] if head else col[rows[-1] + 1:]
+            if col.size and np.abs(np.median(col, axis=1) - paper).max() \
+                    > 0.3 * ink_range:
+                continue
+            out.append((int(ax / s) + x0, int((ay + c0) / s) + y0,
+                        math.ceil(bx / s) + x0,
+                        math.ceil((by + c0) / s) + y0))
+    return out
+
+
 def _pair_score(a, b, *, page_w, page_h,
                 gap_weight, width_weight, gap_norm_cap,
                 contrast_bonus=0.0):
@@ -1214,6 +1349,26 @@ class PageDetector(AbstractImageProcessor):
             if xcol:
                 tight_ly1 = min(tight_ly1, min(b[1] for b in xcol))
                 tight_ly2 = max(tight_ly2, max(b[3] for b in xcol))
+            # A page number the detector has no box for joins the page here,
+            # after the grouping, so it can only ever widen this ROI.
+            page_boxes = ink_boxes
+            if hand_poly is None:
+                limits = None
+                if spine_side is not None:
+                    limits = ((0, spread_gutter) if spine_side == "right"
+                              else (spread_gutter, w_orig))
+                strays = stray_folios(
+                    img_cv, [b for b in inner
+                             if tight_lx1 <= (b[0] + b[2]) / 2 <= tight_lx2],
+                    dpi=dpi, x_limits=limits)
+                if strays:
+                    page_boxes = ink_boxes + strays
+                    tight_lx1 = min([tight_lx1] + [b[0] for b in strays])
+                    tight_ly1 = min([tight_ly1] + [b[1] for b in strays])
+                    tight_lx2 = max([tight_lx2] + [b[2] for b in strays])
+                    tight_ly2 = max([tight_ly2] + [b[3] for b in strays])
+                    self.last_stats["folios"] = (
+                        self.last_stats.get("folios", 0) + len(strays))
 
             # ROI = tight text bbox + roi_margin_mm — the region the Binarizer
             # KEEPS. The crop is the ROI + margin_mm (the masked halo), computed
@@ -1250,7 +1405,7 @@ class PageDetector(AbstractImageProcessor):
                              for x, y in hand_poly]
             elif self.roi_hull:
                 hull = self._hull_roi(
-                    ink_boxes,
+                    page_boxes,
                     rect=(tight_lx1, tight_ly1, tight_lx2, tight_ly2),
                     pad=hull_pad,
                     crop=(fx1, fy1, fx2, fy2),
