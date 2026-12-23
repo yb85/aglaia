@@ -45,6 +45,12 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   default. The explicit `mlx-lm` dependency of the `macos` extra went with it
   (only this engine imported it); `mlx-vlm` stays for `glm` and `surya`.
 
+### Fixed
+
+- **Debug view: the Arch and Tilt sliders start from the page's real curl.** On
+  pages of the joint fit they could show values like −136 and throw the page at
+  the first touch.
+
 ## [0.1.0rc12] — 2026-11-11
 
 Every page of a book at the same size, and the blank pages of a spread kept.

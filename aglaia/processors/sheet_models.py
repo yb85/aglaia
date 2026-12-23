@@ -84,6 +84,16 @@ def curl_slopes(alpha: float, beta: float, soft_clip: bool = False
             float(np.clip(beta, -CURL_CLIP, CURL_CLIP)))
 
 
+def raw_curl_slopes(alpha: float, beta: float) -> tuple[float, float]:
+    """Inverse of the soft `curl_slopes`: the raw α, β whose effective slopes
+    are these. The bound itself is only reached at infinity, so it maps to
+    99.95 % of it."""
+    def raw(v: float) -> float:
+        r = float(np.clip(float(v) / CURL_CLIP, -0.9995, 0.9995))
+        return float(CURL_CLIP * np.arctanh(r))
+    return raw(alpha), raw(beta)
+
+
 def _cubic_z(x, alpha: float, beta: float, spine=None, cubic_w=None):
     """The cubic profile. `cubic_w` (#259): the cubic in u = x / W, scaled
     by W — its zeros and its slopes α, β sit at the page edges x = 0 and

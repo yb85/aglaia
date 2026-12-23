@@ -194,9 +194,10 @@ not fitted (bounded by #252). The old label "arch = mid-page rise" was
 therefore wrong on most pages. The arch slider's tooltip now gives the page's
 own fixed point, and the value label shows the raw value only (#281).
 
-**Ranges, scale, dead zone (#281).** The ranges cover every fitted page of
-the Dec 2026 corpus (7,670 pages: |arch| ≤ 0.421, |tilt| ≤ 0.372): arch
-±0.45, tilt ±0.40, γ ±0.15. γ reaches past the fit's own grid (±0.10), to
+**Ranges, scale, dead zone (#281).** Arch and tilt run to ±0.5, the solver's own
+slope bound, because joint fits do reach it; γ to ±0.15. The sliders show the
+sheet's **effective** slopes. The stored curl keeps the solver's raw α, β,
+which can be any size once a slope is at the bound (soft clip, #259). γ reaches past the fit's own grid (±0.10), to
 where the best hand-found points sat. The old ranges came from one book and
 left 1.4 % of the corpus untunable. The curl sliders are non-linear
 (`_CURVE`: value = hi·(0.3·t + 0.7·t³) over the knob position t ∈ [−1, 1]).

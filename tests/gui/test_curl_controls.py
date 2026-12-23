@@ -289,7 +289,8 @@ def test_a_drag_never_queues_more_than_one_solve(project_viewer):
           and not v._live_timer.isActive())
     assert 1 <= len(started) <= 3
     # ...and the last thing shown is the LAST position.
-    assert v._from_curl(v._pending_slider["curl"])["arch"] == pytest.approx(
+    assert v._from_curl(v._pending_slider["curl"],
+                        v._soft_clip())["arch"] == pytest.approx(
         v._value_of("arch", sl.value()))
 
 
@@ -543,3 +544,52 @@ def test_an_edge_is_traced_as_a_vertical_line(viewer):
     with db_session(viewer.db_path) as c:
         lines = ManualOverrideRepo(c).get(sid, "A")["lines"]
     assert [ln["kind"] for ln in lines] == ["vertical"]
+
+
+# ── slopes past the soft bound ────────────────────────────────────────
+
+def test_the_sliders_reach_the_slope_bound():
+    from aglaia.processors.sheet_models import CURL_CLIP
+    for key in ("arch", "tilt"):
+        lo, hi, _ = DebugViewerWidget._RANGES[key]
+        assert (lo, hi) == (-CURL_CLIP, CURL_CLIP)
+
+
+def _saturated_meta():
+    """A joint fit whose left slope sits on its bound: the raw value the
+    solver leaves there is arbitrary, only its soft clip (−0.5) is real."""
+    rp = _plain_cubic_stamp()
+    rp["params"] = list(rp["params"])
+    rp["params"][6:8] = [-273.0, 0.359]
+    rp["soft_clip"] = True
+    return {"replay_params": rp, "dewarp_spine_axis": {"s_x": 0.2, "x0": 0.0}}
+
+
+def test_sliders_show_the_effective_slopes(viewer):
+    viewer.add_row(_saturated_meta())
+    beta = 0.5 * np.tanh(0.359 / 0.5)
+    assert float(viewer._slider_labels["arch"].text()) == pytest.approx(
+        (-0.5 - beta) / 2, abs=2e-3)
+    assert float(viewer._slider_labels["tilt"].text()) == pytest.approx(
+        (-0.5 + beta) / 2, abs=2e-3)
+
+
+@pytest.mark.parametrize("key", ["tilt", "gamma"])
+def test_the_first_slider_step_does_not_throw_the_page(viewer, key):
+    from aglaia.processors.sheet_models import curl_slopes
+    meta = _saturated_meta()
+    viewer.add_row(meta)
+    sl = viewer._sliders[key]
+    sl.setValue(sl.value() + 1)
+    curl = viewer._pending_slider["curl"]
+    before = curl_slopes(*meta["replay_params"]["params"][6:8], soft_clip=True)
+    after = curl_slopes(curl["alpha"], curl["beta"], soft_clip=True)
+    assert np.allclose(before, after, atol=5e-3)
+
+
+def test_raw_slopes_invert_the_soft_clip():
+    from aglaia.processors.sheet_models import curl_slopes, raw_curl_slopes
+    for a, b in ((0.0, 0.2), (-0.45, 0.31), (0.49, -0.49)):
+        assert curl_slopes(*raw_curl_slopes(a, b), soft_clip=True) == \
+            pytest.approx((a, b), abs=1e-9)
+    assert np.all(np.isfinite(raw_curl_slopes(0.5, -7.0)))
