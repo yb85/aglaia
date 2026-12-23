@@ -7,11 +7,11 @@
 # - Needs a published GitHub release: the `vX.Y.Z` tag's DMG asset
 #   (`Aglaia-X.Y.Z.dmg`) and its real sha256. Until a release is cut this
 #   cask can't install — replace the placeholder sha256 below per tag:
-#     shasum -a 256 dist/Aglaia-1.0.0.dmg   (or read SHA256SUMS.txt in the release)
+#     shasum -a 256 dist/Aglaia-1.0.1.dmg   (or read SHA256SUMS.txt in the release)
 #   (The release CI already builds + uploads the DMG + SHA256SUMS.txt.)
 cask "aglaia" do
-  version "1.0.0"
-  sha256 "b369a21fc22bb1305c5ccae55348b2fe236f919902d958c23eee0b2a29311f59"
+  version "1.0.1"
+  sha256 "ab48277f39ae43226583e179e4cd38314950eab024734e22f6a4a2a9328d3004"
 
   url "https://github.com/yb85/aglaia/releases/download/v#{version}/Aglaia-#{version}.dmg",
       verified: "github.com/yb85/aglaia/"
