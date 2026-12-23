@@ -281,3 +281,104 @@ def test_chain_reports_busy_while_a_worker_is_mid_page(tmp_path):
         assert chain.outstanding() == 0
     finally:
         chain.stop()
+
+
+# ── a page that fails must not hold the run until the timeout ──
+
+def _wait_with_no_branch(chain, monkeypatch, *, stall_s, timeout_s):
+    """One scan expected, no branch event ever: what a failed page looks like."""
+    monkeypatch.setattr(_LogDrainer, "_STALL_S", stall_s)
+    d = _LogDrainer(queue.Queue(), total_expected=1)
+    d.start()
+    try:
+        t0 = time.monotonic()
+        n = d.wait_for_completion(timeout_s=timeout_s, quiesce_s=0.1, chain=chain)
+        return n, time.monotonic() - t0
+    finally:
+        d.stop()
+
+
+def test_a_failed_page_does_not_hold_the_run_until_the_timeout(monkeypatch, capsys):
+    n, waited = _wait_with_no_branch(_StubChain(0.0), monkeypatch,
+                                     stall_s=0.6, timeout_s=20)
+    assert n == 0
+    assert 0.6 <= waited < 5.0
+    assert "0/1 scans finished; no work is left" in capsys.readouterr().err
+
+
+def test_a_slow_first_page_is_not_taken_for_a_failed_one(monkeypatch):
+    """The idle time counts from the last busy reading, not from the start."""
+    _, waited = _wait_with_no_branch(_StubChain(1.5), monkeypatch,
+                                     stall_s=0.6, timeout_s=20)
+    assert waited >= 2.0
+
+
+def test_a_broken_probe_does_not_give_pages_up(monkeypatch):
+    class _Broken:
+        def is_idle(self):
+            raise RuntimeError("manager gone")
+
+    _, waited = _wait_with_no_branch(_Broken(), monkeypatch,
+                                     stall_s=0.2, timeout_s=1.5)
+    assert waited >= 1.4
+
+
+def test_an_error_out_of_the_pipeline_leaves_no_busy_marker(tmp_path):
+    """A database error is raised outside the per-step guard and reaches the
+    worker loop. The worker survives, so nobody else clears its marker."""
+    import multiprocessing
+    import numpy as np
+
+    from aglaia.ImageBuffer import ImageBuffer, ImageType
+    from aglaia.processors.SkewFinder import SkewFinderOption
+    from aglaia.storage.db import open_db
+    from aglaia.storage.persister import Persister
+    from aglaia.storage.repo import PipelineRepo, ProjectRepo, ScanRepo
+    from aglaia.workers.chain_abstraction import SimpleChainElement
+    from aglaia.workers.IntegratedProcessingChain import IntegratedProcessingChain
+
+    multiprocessing.set_start_method("spawn", force=True)
+    db_path = tmp_path / "proj.sqlite"
+    conn = open_db(db_path)
+    ProjectRepo(conn).init("Test", "test")
+    pid = PipelineRepo(conn).upsert("name: stub\npipeline: []\n", "stub",
+                                    step_count=1)
+    raw = np.full((200, 200, 3), 255, dtype=np.uint8)
+    persister = Persister(conn)
+    image_id = persister.persist_image(raw, "COLOR", dpi=300.0)
+    scan_id = ScanRepo(conn).create("import", pid, capture_dpi=300.0)
+    root = persister.persist_node(
+        scan_id=scan_id, parent_id=None, pipeline_version_id=pid, step_idx=0,
+        step_name=None, processor_name=None, branch_label=None, depth=0,
+        filestem="t_001", image_id=image_id)
+    ScanRepo(conn).set_root(scan_id, root)
+
+    log_q = multiprocessing.Queue()
+    el = SimpleChainElement("SkewFinder", SkewFinderOption(),
+                            instance_name="01_skew")
+    chain = IntegratedProcessingChain([el], num_workers=1, log_queue=log_q,
+                                      db_path=str(db_path))
+    chain.start()
+    try:
+        # Read at the top of `run_pipeline`, before any step.
+        conn.execute("ALTER TABLE step_overrides RENAME TO step_overrides_gone")
+        conn.close()
+        chain.enqueue(ImageBuffer(
+            raw.copy(), ImageType.COLOR, dpi=300.0, path=None,
+            filestem="t_001", scan_id=scan_id, parent_node_id=root,
+            pipeline_version_id=pid, depth=0))
+        deadline = time.monotonic() + _BUDGET_S
+        failed = False
+        while time.monotonic() < deadline and not failed:
+            try:
+                msg = log_q.get(timeout=1.0)
+            except queue.Empty:
+                continue
+            failed = (isinstance(msg, tuple) and msg[0] == "error"
+                      and "Integrated Worker Loop Error" in str(msg[1]))
+        assert failed, "the page was meant to fail in the worker loop"
+        assert chain.workers[0].is_alive(), "the worker survives the error"
+        assert dict(chain._inflight) == {}
+        assert chain.is_idle()
+    finally:
+        chain.stop()

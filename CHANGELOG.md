@@ -80,6 +80,8 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`aglaia run` no longer waits up to an hour after a page fails.** When no
+  work is left, it says how many scans finished and goes on to OCR and export.
 - **Pipeline editor: the preview shows the final output again** (#326). The
   `replay` frame was missing for every pipeline. It now comes from the engine
   of a real run, and a failure is written in the status line.
