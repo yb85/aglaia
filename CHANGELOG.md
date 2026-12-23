@@ -25,6 +25,9 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **OpenCV 5.** The apps and a source install use OpenCV 5.1, which `pip install
+  aglaia` already gave. On 81 real pages the quality and the speed are the same as
+  with 4.11 (#361).
 - **OpenCV is installed once.** `page-dewarp` and `mlx-vlm` also asked for
   `opencv-python`, which writes into the same `cv2/` folder as
   `opencv-python-headless`; a source install and the apps now hold only the

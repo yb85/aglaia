@@ -24,7 +24,7 @@ dependencies = [
     "html2text>=2024.2.26",
     "langcodes[data]>=3.5.1",
     "numpy>=1.26.0, <2.1.0",
-    "opencv-python-headless>=4.8.0",
+    "opencv-python-headless>=5.1",
     "page-dewarp>=0.2.7",
     "pikepdf>=10.0.0",
     "pillow>=10.0.0",
@@ -248,7 +248,4 @@ override-dependencies = [
     # only the headless one is kept: this marker is never true, hence the GUI
     # build is never installed (#361). `cv2.imshow` & co raise; nothing uses them.
     "opencv-python; sys_platform == 'never'",
-    # mlx-vlm asks for >=4.12, which needs numpy>=2.1; aglaia holds numpy<2.1.
-    # Verified functional: mlx-vlm's cv2 use works on 4.11.
-    "opencv-python-headless==4.11.0.86",
 ]
