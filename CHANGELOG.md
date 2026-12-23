@@ -6,6 +6,17 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **PageDetector: faster DBnet detection.** The high-resolution pass covers the
+  text found by the 960 px pass and its margins instead of the whole frame, and
+  the pre- and post-processing of the network is cheaper. About 38 % less CPU
+  per capture, with the same pages, titles and page numbers.
+- **PageDetector: 0.8 input scale for ordinary print.** The high-resolution
+  pass uses fewer pixels unless the print is small. With the change above, about
+  57 % less CPU per capture; page crops move by 0.3 mm (median).
+- **Binarizer: `wolf++` takes a third less CPU**, same pixels out.
+
 ### Added
 
 - **Geometry harness: glyph ruler** (#320). Reports how evenly the letters of
