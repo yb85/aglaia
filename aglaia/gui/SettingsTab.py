@@ -107,6 +107,7 @@ class SettingsTab(QWidget):
         self._build_general()
         self._build_scanning()
         self._build_ocr()
+        self._build_export()
         self._build_files()
         self._build_updates()
         self._column.addStretch(1)
@@ -275,6 +276,13 @@ class SettingsTab(QWidget):
         self._row(self.tr("Voice commands"), self.voice_check,
                   self.tr("Listens as soon as a capture project opens."))
 
+        from aglaia.gui import capture_sound
+        self.sound_check = self._switch(cfg.KEY_CAPTURE_SOUND, False)
+        # Hear it before you choose it.
+        self.sound_check.toggled.connect(lambda on: on and capture_sound.play())
+        self._row(self.tr("Sound at each capture"), self.sound_check, self.tr(
+            "Tells you that the page is saved, without a look at the screen."))
+
         # Slider position 0 = AUTO (CPU-budget derived); 1..N = manual count.
         from aglaia.worker_count import auto_workers
         auto = auto_workers()
@@ -322,6 +330,20 @@ class SettingsTab(QWidget):
             pass
         self._row(self.tr("Languages of the texts"), self.ocr_langs,
                   self.tr("For the Apple engines. The others find the language."))
+
+    def _build_export(self) -> None:
+        from aglaia.gui.sidebar.tabs.ExportTab import jbig2_available
+        self._section(self.tr("PDF export"))
+        self.jbig2_check = self._switch(cfg.KEY_PDF_JBIG2, True)
+        self._row(self.tr("Smallest black and white pages (JBIG2)"),
+                  self.jbig2_check, self.tr(
+            "About 30% smaller. Turn it off if another program cannot read "
+            "the PDF.") if jbig2_available() else self.tr(
+            "Not available in this version of the app."))
+        self.jbig2_check.setEnabled(jbig2_available())
+        self.ocr_layer_check = self._switch(cfg.KEY_PDF_OCR_LAYER, True)
+        self._row(self.tr("Searchable text"), self.ocr_layer_check, self.tr(
+            "Adds the OCR text to the PDF, when the project has it."))
 
     def _build_files(self) -> None:
         from aglaia.app_data import app_data_dir
@@ -475,6 +497,9 @@ class SettingsTab(QWidget):
                 cfg.set(conn, cfg.KEY_DEFAULT_PIPELINE,
                         self.pipeline_combo.currentData())
             cfg.set(conn, cfg.KEY_VOICE_AT_STARTUP, self.voice_check.isChecked())
+            cfg.set(conn, cfg.KEY_CAPTURE_SOUND, self.sound_check.isChecked())
+            cfg.set(conn, cfg.KEY_PDF_JBIG2, self.jbig2_check.isChecked())
+            cfg.set(conn, cfg.KEY_PDF_OCR_LAYER, self.ocr_layer_check.isChecked())
             cfg.set(conn, cfg.KEY_WORKERS, int(self.workers_slider.value()))
             # The OCR tab keeps its own choices under this key ("complement").
             cfg.set(conn, cfg.KEY_OCR_DEFAULTS, {

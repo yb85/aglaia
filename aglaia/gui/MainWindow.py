@@ -2724,6 +2724,8 @@ class MainWindow(QMainWindow):
         self.processing_queue.put(buf)
         self.current_idx = max(self.current_idx, scan_idx + 1)
         self.status_label.setText(self.tr("Captured {stem}").format(stem=filestem))
+        from aglaia.gui import capture_sound
+        capture_sound.play_if_enabled()     # the page is saved: it can be turned
         self._scan_added_to_views(scan_id)
 
     def undo(self):
@@ -5621,6 +5623,8 @@ class MainWindow(QMainWindow):
         except Exception:
             pass
         self._show_tip_button()
+        if hasattr(self, "_export_tab"):
+            self._export_tab.apply_pdf_defaults()
         if hasattr(self, "ocr_frame"):
             langs = list(ocr_defaults.get("languages") or [])
             engine = ocr_defaults.get("engine")

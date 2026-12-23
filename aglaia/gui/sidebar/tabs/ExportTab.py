@@ -82,6 +82,25 @@ QPushButton:disabled {{ background-color: {COLOR_FONT_DIM}; color: {COLOR_FONT_P
 _FORMATS = ("pdf", "md", "textpack")
 
 
+def jbig2_available() -> bool:
+    """Probe the encoder itself, not the package: the repo's `aglaia_jbig2/`
+    crate directory is a namespace-package false positive."""
+    try:
+        from aglaia_jbig2 import encode_page_lossless  # noqa: F401
+    except Exception:
+        return False
+    return True
+
+
+def _pdf_default(key: str) -> bool:
+    from aglaia.app_data import db as cfg
+    try:
+        with cfg.session() as conn:
+            return bool(cfg.get(conn, key, True))
+    except Exception:
+        return True
+
+
 class ExportTab(QWidget):
     """Format-cards picker + single Export button."""
 
@@ -128,16 +147,11 @@ class ExportTab(QWidget):
         pdf_extras_l.setSpacing(4)
 
         self.chk_jbig2 = ToggleSwitch(self.tr("Use JBIG2 for monochrome"))
-        # Only offer JBIG2 when its encoder is actually built — probe the
-        # symbol, not the package (the repo's `aglaia_jbig2/` crate dir is a
-        # namespace-package false positive). Unavailable → disabled + OFF
-        # (so export uses G4); no silent fallback surprise.
-        try:
-            from aglaia_jbig2 import encode_page_lossless  # noqa: F401
-            _jbig2_ok = True
-        except Exception:
-            _jbig2_ok = False
-        self.chk_jbig2.setChecked(_jbig2_ok)
+        # Only offer JBIG2 when its encoder is actually built. Unavailable →
+        # disabled + OFF (so export uses G4); no silent fallback surprise.
+        _jbig2_ok = jbig2_available()
+        self._pdf_defaults = self._read_pdf_defaults()
+        self.chk_jbig2.setChecked(_jbig2_ok and self._pdf_defaults[0])
         self.chk_jbig2.setEnabled(_jbig2_ok)
         self.chk_jbig2.setToolTip(
             self.tr(
@@ -548,16 +562,30 @@ class ExportTab(QWidget):
         self._set_ocr_hint(available)
 
     def set_ocr_layer_available(self, available: bool) -> None:
-        """OCR layer checkbox lives inside the PDF card; flip enable +
-        default-checked together. Re-checking on enable transition is
-        what the user almost always wants."""
+        """OCR layer checkbox lives inside the PDF card. When it becomes
+        available, it takes the value chosen in Settings (on by default)."""
         was_enabled = self.chk_ocr_layer.isEnabled()
         self.chk_ocr_layer.setEnabled(available)
         self._set_ocr_hint(available)
         if not available:
             self.chk_ocr_layer.setChecked(False)
         elif not was_enabled:
-            self.chk_ocr_layer.setChecked(True)
+            self.chk_ocr_layer.setChecked(self._pdf_defaults[1])
+
+    @staticmethod
+    def _read_pdf_defaults() -> tuple[bool, bool]:
+        from aglaia.app_data import db as cfg
+        return (_pdf_default(cfg.KEY_PDF_JBIG2), _pdf_default(cfg.KEY_PDF_OCR_LAYER))
+
+    def apply_pdf_defaults(self) -> None:
+        """After a change in Settings. A default that did not change leaves
+        the choice made in this tab alone."""
+        old, new = self._pdf_defaults, self._read_pdf_defaults()
+        self._pdf_defaults = new
+        if new[0] != old[0] and self.chk_jbig2.isEnabled():
+            self.chk_jbig2.setChecked(new[0])
+        if new[1] != old[1] and self.chk_ocr_layer.isEnabled():
+            self.chk_ocr_layer.setChecked(new[1])
 
     def set_ocr_layers(self, layers) -> None:
         """Populate the OCR-layer selector from `OcrRepo.available_ocr_layers()`

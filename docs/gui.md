@@ -128,6 +128,15 @@ The tip buttons (startup screen, sidebar) hide with a **supporter key**
 (`aglaia/app_data/supporter.py`). The source has its hash only: never write the key
 in the repository. After that, a switch replaces the field.
 
+The **capture sound** (`gui/capture_sound.py`, `capture_sound`, off by default) plays
+at the end of `MainWindow.capture`, when the page is in the project. The player is the
+system's own (`afplay`, `winsound`, `pw-play` / `paplay` / `aplay`), because the app
+ships without QtMultimedia. Without a player there is no sound and no error.
+
+The **PDF defaults** (`pdf_jbig2`, `pdf_ocr_layer`) are how the Export tab starts. A
+change made in that tab counts for the session only. The page size options are
+different: the Export tab itself remembers them.
+
 *Original pipelines* moves the changed copies to `pipelines/replaced-<date>/` before it
 puts the shipped versions back.
 

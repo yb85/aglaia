@@ -13,6 +13,10 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **New settings**: the pipeline selected first for new projects, the keyboard
   shortcuts (also still in the Capture tab), a button that restores the original
   pipelines and keeps your versions, and one that shows the hidden warnings again.
+- **A sound at each capture**, if you turn it on in Settings: it tells you that the
+  page is saved. It is off by default.
+- **PDF defaults** in Settings: JBIG2 compression and searchable text. The Export tab
+  starts with your choice.
 - **Supporter key**: the key in the thank-you message of a tip hides the tip buttons,
   in the startup screen and in the sidebar. Who hid them in 1.0.1 keeps them hidden.
 - **A warning on the "Set resolution" card** when its lowest dpi is under 200 and

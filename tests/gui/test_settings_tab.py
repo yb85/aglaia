@@ -173,3 +173,92 @@ def test_the_key_reaches_the_startup_screen_and_the_sidebar(tab, monkeypatch):
     tab.supporter_edit.setText("TEST-KEY")
     tab._save_and_apply()
     assert tips_shown() == (False, 0)
+
+
+def test_the_capture_sound_is_off_until_the_user_turns_it_on(tab, monkeypatch):
+    from aglaia.gui import capture_sound
+    played = []
+    monkeypatch.setattr(capture_sound, "play", lambda: played.append(1))
+    assert not tab.sound_check.isChecked()
+    capture_sound.play_if_enabled()
+    assert played == []
+    tab.sound_check.setChecked(True)        # the preview
+    assert played == [1]
+    tab._save_and_apply()
+    capture_sound.play_if_enabled()
+    assert played == [1, 1]
+
+
+@pytest.mark.parametrize("platform", ["darwin", "linux"])
+def test_the_sound_uses_the_player_of_the_system(monkeypatch, platform):
+    import wave
+    from types import SimpleNamespace
+
+    from aglaia.gui import capture_sound as cs
+    ran = []
+    monkeypatch.setattr(cs, "sys", SimpleNamespace(platform=platform, frozen=True))
+    monkeypatch.setattr(cs.shutil, "which", lambda n: n if n == "paplay" else None)
+    monkeypatch.setattr(cs.subprocess, "run", lambda c, **k: ran.append((c, k["env"])))
+    monkeypatch.setattr(cs.threading, "Thread", lambda target, args, daemon:
+                        SimpleNamespace(start=lambda: target(*args)))
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/bundle")
+    monkeypatch.setenv("LD_LIBRARY_PATH_ORIG", "/system")
+    cs.play()
+    (command, env), = ran
+    assert command[0] == {"darwin": "afplay", "linux": "paplay"}[platform]
+    assert env["LD_LIBRARY_PATH"] == "/system"
+    with wave.open(command[1]) as w:
+        assert 0.05 < w.getnframes() / w.getframerate() < 0.5
+    monkeypatch.setattr(cs.shutil, "which", lambda n: None)
+    if platform == "linux":
+        cs.play()                           # no player: no sound, no error
+        assert len(ran) == 1
+
+
+def test_the_export_tab_starts_with_the_pdf_defaults(tab, monkeypatch):
+    from aglaia.gui.sidebar.tabs import ExportTab
+    from aglaia.gui.SettingsTab import SettingsTab
+    module = __import__("sys").modules[ExportTab.__module__]
+    monkeypatch.setattr(module, "jbig2_available", lambda: True)
+    export = ExportTab()
+    export.set_ocr_layer_available(True)
+    assert export.chk_jbig2.isChecked() and export.chk_ocr_layer.isChecked()
+    settings = SettingsTab()
+    settings.jbig2_check.setChecked(False)
+    settings._save_and_apply()
+    export.chk_ocr_layer.setChecked(False)  # a choice for this export
+    export.apply_pdf_defaults()
+    assert not export.chk_jbig2.isChecked()
+    assert not export.chk_ocr_layer.isChecked()
+    settings.ocr_layer_check.setChecked(False)
+    settings._save_and_apply()
+    fresh = ExportTab()
+    fresh.set_ocr_layer_available(True)
+    assert not fresh.chk_jbig2.isChecked() and not fresh.chk_ocr_layer.isChecked()
+
+
+def test_a_capture_sounds_only_when_a_page_was_saved(tab, monkeypatch):
+    import sys
+    from unittest.mock import MagicMock
+
+    import numpy as np
+
+    from aglaia.gui import capture_sound
+    from aglaia.gui.MainWindow import MainWindow
+    module = sys.modules[MainWindow.__module__]
+    played = []
+    monkeypatch.setattr(capture_sound, "play_if_enabled", lambda: played.append(1))
+    for name in ("db_session", "Persister", "ScanRepo"):
+        monkeypatch.setattr(module, name, MagicMock())
+    module.ScanRepo.return_value.get.return_value = {"idx": 1}
+    module.ScanRepo.return_value.create.return_value = 1
+    module.Persister.return_value.persist_node.return_value = 1
+    window = MagicMock(calibration=None, _ocr_worker=None, current_idx=0,
+                       slug_name="s", pipeline_version_id=1)
+    window.args.options = {"general": {"input_dpi": 300}}
+    window.webcam_thread.get_frame.return_value = None
+    MainWindow.capture(window)
+    assert played == []
+    window.webcam_thread.get_frame.return_value = np.zeros((8, 8, 3), np.uint8)
+    MainWindow.capture(window)
+    assert played == [1] and window.processing_queue.put.call_count == 1
