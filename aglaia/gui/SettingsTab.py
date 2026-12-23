@@ -334,11 +334,10 @@ class SettingsTab(QWidget):
     def _build_export(self) -> None:
         from aglaia.gui.sidebar.tabs.ExportTab import jbig2_available
         self._section(self.tr("PDF export"))
-        self.jbig2_check = self._switch(cfg.KEY_PDF_JBIG2, True)
+        self.jbig2_check = self._switch(cfg.KEY_PDF_JBIG2, False)
         self._row(self.tr("Smallest black and white pages (JBIG2)"),
                   self.jbig2_check, self.tr(
-            "About 30% smaller. Turn it off if another program cannot read "
-            "the PDF.") if jbig2_available() else self.tr(
+            "About 30% smaller, but some programs cannot read these PDFs.") if jbig2_available() else self.tr(
             "Not available in this version of the app."))
         self.jbig2_check.setEnabled(jbig2_available())
         self.ocr_layer_check = self._switch(cfg.KEY_PDF_OCR_LAYER, True)

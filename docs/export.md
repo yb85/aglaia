@@ -18,18 +18,17 @@ cover keeps its colour and the text pages stay 1 bit. `build_bitonal_pdf`
 handles both kinds; `build_native_pdf` makes every page a JPEG.
 
 - **Bitonal (BW)** → `build_bitonal_pdf(rows, out, engine=...)`:
-  - `"jbig2"` *(default, smallest)* — lossless JBIG2 via the in-tree
+  - `"jbig2"` *(smallest, only on request)* — lossless JBIG2 via the in-tree
     `aglaia_jbig2` PyO3 wrapper (`encode_page_lossless`), embedded as a
     `/JBIG2Decode` image XObject.
-  - `"g4"` — CCITT Group 4 fallback. Used when JBIG2 is unavailable; the
+  - `"g4"` *(default)* — CCITT Group 4. Also used when JBIG2 is unavailable; the
     encoder probe (`from aglaia_jbig2 import encode_page_lossless`)
     degrades gracefully to G4 if the native extension isn't built.
 - **Colour / gray** → JPEG (`/DCTDecode`).
 
 Compression mode (`PDFprocessor.create_pdf_from_db`): `"jbig2"` / `"g4"` /
 `"native"` / `"auto"`. `jbig2` / `g4` name the codec of the BW pages;
-colour and grey pages are JPEGs in both. `auto` is `jbig2` (G4 if it is not
-installed). `native` embeds every row as a JPEG regardless of type.
+colour and grey pages are JPEGs in both. `auto` is `g4`. `native` embeds every row as a JPEG regardless of type.
 
 An **invisible OCR text layer** (Helvetica, WinAnsi, render mode 3) is
 overlaid per page when OCR results exist, so the PDF is selectable /

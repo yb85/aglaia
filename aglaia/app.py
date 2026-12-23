@@ -1079,7 +1079,7 @@ def _wire_ocr_export_on_done(window, cfg: CliConfig, *, db_path: str, slug: str)
             for task in cfg.exports:
                 if task.kind == "pdf":
                     if hasattr(window, "_export_tab"):
-                        window._export_tab.set_compression(task.profile or "jbig2")
+                        window._export_tab.set_compression(task.profile or "g4")
                     if cfg.do_ocr and hasattr(window, "chk_pdf_ocr_layer"):
                         window.chk_pdf_ocr_layer.setChecked(True)
                     window.make_pdf("output")

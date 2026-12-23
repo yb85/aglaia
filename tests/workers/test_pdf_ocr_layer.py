@@ -159,6 +159,18 @@ def test_a_grey_page_is_exported_with_its_text(tmp_path, compression):
     assert [p[0] in t for p, t in zip((PAGE_1, PAGE_2, PAGE_3), texts)] == [True] * 3
 
 
+@pytest.mark.parametrize("asked, codec", [
+    ({}, "g4"), ({"compression": "auto"}, "g4"), ({"compression": "jbig2"}, "jbig2")])
+def test_jbig2_is_used_only_on_request(tmp_path, monkeypatch, asked, codec):
+    """Some programs cannot read it."""
+    from aglaia.workers import pdf_export
+    used = []
+    monkeypatch.setattr(pdf_export, "build_bitonal_pdf",
+                        lambda *a, engine, **k: used.append(engine))
+    create_pdf_from_db(_project(tmp_path, [("BW", PAGE_1)]), tmp_path / "o.pdf", **asked)
+    assert used == [codec]
+
+
 def test_a_blank_page_is_not_a_failure(tmp_path):
     """A page with no OCR run has nothing to embed — that is not an error."""
     db = _project(tmp_path, [("BW", PAGE_1), ("BW", None)])

@@ -4,7 +4,7 @@
 <context>
     <name>AboutDialog</name>
     <message>
-        <location filename="../gui/AboutDialog.py" line="162"/>
+        <location filename="../gui/AboutDialog.py" line="169"/>
         <source>About {name}</source>
         <translation></translation>
     </message>
@@ -1314,33 +1314,33 @@ Waiting on %s:%d…
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="597"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="598"/>
         <source>Latest layer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="700"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="701"/>
         <source>Export as</source>
         <extracomment>Card keys for plugin exporters are prefixed so they cannot collide with a built-in format, and so the host can tell them apart with a string test instead of a second lookup.</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="704"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="705"/>
         <source>Textpack</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="719"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="720"/>
         <source>What this destination is given.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="723"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="724"/>
         <source>Settings…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="735"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="736"/>
         <source>Not set up yet — needs {what}.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4829,7 +4829,7 @@ Image…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="365"/>
+        <location filename="../gui/SettingsTab.py" line="364"/>
         <source>Models</source>
         <translation></translation>
     </message>
@@ -4899,22 +4899,27 @@ Image…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="363"/>
+        <location filename="../gui/SettingsTab.py" line="340"/>
+        <source>About 30% smaller, but some programs cannot read these PDFs.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="362"/>
         <source>Open model downloader…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="371"/>
+        <location filename="../gui/SettingsTab.py" line="370"/>
         <source>Register</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="403"/>
+        <location filename="../gui/SettingsTab.py" line="402"/>
         <source>{name} v{ver}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="396"/>
+        <location filename="../gui/SettingsTab.py" line="395"/>
         <source>Look for a new version once a day</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4961,8 +4966,8 @@ Image…</source>
     </message>
     <message>
         <location filename="../gui/SettingsTab.py" line="266"/>
-        <location filename="../gui/SettingsTab.py" line="421"/>
-        <location filename="../gui/SettingsTab.py" line="430"/>
+        <location filename="../gui/SettingsTab.py" line="420"/>
+        <location filename="../gui/SettingsTab.py" line="429"/>
         <source>Original pipelines</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5047,92 +5052,87 @@ Image…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="340"/>
-        <source>About 30% smaller. Turn it off if another program cannot read the PDF.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../gui/SettingsTab.py" line="342"/>
+        <location filename="../gui/SettingsTab.py" line="341"/>
         <source>Not available in this version of the app.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="345"/>
+        <location filename="../gui/SettingsTab.py" line="344"/>
         <source>Searchable text</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="346"/>
+        <location filename="../gui/SettingsTab.py" line="345"/>
         <source>Adds the OCR text to the PDF, when the project has it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="352"/>
+        <location filename="../gui/SettingsTab.py" line="351"/>
         <source>Files</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="355"/>
+        <location filename="../gui/SettingsTab.py" line="354"/>
         <source>Default folder</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="356"/>
+        <location filename="../gui/SettingsTab.py" line="355"/>
         <source>Folder of the models</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="366"/>
+        <location filename="../gui/SettingsTab.py" line="365"/>
         <source>Page detection, voice commands and local OCR use them.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="383"/>
+        <location filename="../gui/SettingsTab.py" line="382"/>
         <source>Project files (.agl)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="384"/>
+        <location filename="../gui/SettingsTab.py" line="383"/>
         <source>A double click on a project opens it in Aglaïa.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="386"/>
+        <location filename="../gui/SettingsTab.py" line="385"/>
         <source>Show the folder</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="388"/>
+        <location filename="../gui/SettingsTab.py" line="387"/>
         <source>Settings, pipelines and plugins</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="394"/>
+        <location filename="../gui/SettingsTab.py" line="393"/>
         <source>Updates</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="398"/>
+        <location filename="../gui/SettingsTab.py" line="397"/>
         <source>This sends the version of Aglaïa, the system and its version, and the processor type to aglaia.bibli.cc, which also records the country. Nothing is installed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="401"/>
+        <location filename="../gui/SettingsTab.py" line="400"/>
         <source>About Aglaïa…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="373"/>
+        <location filename="../gui/SettingsTab.py" line="372"/>
         <source>Unregister</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="379"/>
+        <location filename="../gui/SettingsTab.py" line="378"/>
         <source>Available only from the installed Aglaïa.app — not a CLI / source run.</source>
         <translation>Available only from the installed Aglaïa.app — not a CLI / source run.</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="422"/>
+        <location filename="../gui/SettingsTab.py" line="421"/>
         <source>Replace these pipelines with the version of the app?
 
 {names}
@@ -5141,12 +5141,12 @@ Your versions are kept in a folder beside them. Projects that exist do not chang
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="472"/>
+        <location filename="../gui/SettingsTab.py" line="471"/>
         <source>File-type registration</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="472"/>
+        <location filename="../gui/SettingsTab.py" line="471"/>
         <source>File-type registration failed</source>
         <translation></translation>
     </message>

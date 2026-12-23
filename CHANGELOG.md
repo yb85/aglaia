@@ -15,8 +15,8 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   pipelines and keeps your versions, and one that shows the hidden warnings again.
 - **A sound at each capture**, if you turn it on in Settings: it tells you that the
   page is saved. It is off by default.
-- **PDF defaults** in Settings: JBIG2 compression and searchable text. The Export tab
-  starts with your choice.
+- **PDF defaults** in Settings: JBIG2 compression (off) and searchable text (on). The
+  Export tab starts with your choice.
 - **Supporter key**: the key in the thank-you message of a tip hides the tip buttons,
   in the startup screen and in the sidebar. Who hid them in 1.0.1 keeps them hidden.
 - **A warning on the "Set resolution" card** when its lowest dpi is under 200 and
@@ -32,12 +32,15 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   off in Settings → About, and a source checkout never checks. "Report a bug"
   uses the same check (#370).
 - **JBIG2 in the Windows and Linux apps.** They compile the in-tree encoder like
-  the macOS one, so black-and-white PDFs are smaller than with CCITT G4. The
+  the macOS one, so black-and-white PDFs can be smaller than with CCITT G4. The
   release check stops if the encoder is missing (#360). `Cargo.lock` is now in the
   repository, so that each build uses the same Rust libraries.
 
 ### Changed
 
+- **JBIG2 is off by default**, in the app and on the command line: some programs cannot
+  read it. Black-and-white pages use CCITT G4. Turn JBIG2 on in the Export tab or in
+  Settings, or write `--export pdf:jbig2`.
 - **A simpler Settings view**: one column, one line per setting with a short
   explanation. Settings without any effect are gone (project and export folder,
   export compression, image format and stage, camera number), and so are the copies

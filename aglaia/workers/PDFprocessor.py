@@ -280,7 +280,7 @@ def create_pdf_from_db(
       - "jbig2"  → BW pages as lossless JBIG2 (G4 if not installed),
                    colour and grey pages as JPEG.
       - "g4"     → the same with CCITT G4 for the BW pages.
-      - "auto"   → "jbig2".
+      - "auto"   → "g4": every PDF reader knows it. JBIG2 is a choice.
       - "native" → pikepdf JPEG embedding for every row (colour or gray).
 
     `step_name` filters by node step; `None` exports each branch's chosen
@@ -318,7 +318,7 @@ def create_pdf_from_db(
     ok: bool
     if compression in ("jbig2", "g4", "auto"):
         from aglaia.workers.pdf_export import build_bitonal_pdf
-        bw_engine = "jbig2" if compression in ("auto", "jbig2") else "g4"
+        bw_engine = "jbig2" if compression == "jbig2" else "g4"
         ok = build_bitonal_pdf(rows, output_path, engine=bw_engine, pages=kept,
                                layout=layout)
     else:

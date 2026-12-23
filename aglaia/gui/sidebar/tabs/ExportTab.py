@@ -92,13 +92,13 @@ def jbig2_available() -> bool:
     return True
 
 
-def _pdf_default(key: str) -> bool:
+def _pdf_default(key: str, fallback: bool) -> bool:
     from aglaia.app_data import db as cfg
     try:
         with cfg.session() as conn:
-            return bool(cfg.get(conn, key, True))
+            return bool(cfg.get(conn, key, fallback))
     except Exception:
-        return True
+        return fallback
 
 
 class ExportTab(QWidget):
@@ -575,7 +575,8 @@ class ExportTab(QWidget):
     @staticmethod
     def _read_pdf_defaults() -> tuple[bool, bool]:
         from aglaia.app_data import db as cfg
-        return (_pdf_default(cfg.KEY_PDF_JBIG2), _pdf_default(cfg.KEY_PDF_OCR_LAYER))
+        return (_pdf_default(cfg.KEY_PDF_JBIG2, False),
+                _pdf_default(cfg.KEY_PDF_OCR_LAYER, True))
 
     def apply_pdf_defaults(self) -> None:
         """After a change in Settings. A default that did not change leaves

@@ -120,7 +120,7 @@ KEY_MISTRAL_SAME_LINE = "mistral_same_line"  # bool — at markdown export, spli
 KEY_MISTRAL_HEADERS = "mistral_headers"  # bool — at markdown export, wrap the
                                    # page's running head / number in <header>/
                                    # <footer> tags (else keep them inline).
-KEY_PDF_JBIG2 = "pdf_jbig2"            # bool — how the Export tab starts
+KEY_PDF_JBIG2 = "export_jbig2"         # bool — how the Export tab starts
 KEY_PDF_OCR_LAYER = "pdf_ocr_layer"    # bool — the same, once a project has OCR
 KEY_PDF_MATCH_PAGE = "pdf_match_page"  # {"on": bool, "valign": str, "halign": str}
                                    # — PDF card's "Match page size" (#225). The
@@ -162,7 +162,7 @@ BUILTIN_DEFAULTS: dict[str, Any] = {
     KEY_MISTRAL_FOOTNOTES: "numeric",
     KEY_MISTRAL_HEADERS: True,
     KEY_MISTRAL_SAME_LINE: False,
-    KEY_PDF_JBIG2: True,
+    KEY_PDF_JBIG2: False,
     KEY_PDF_OCR_LAYER: True,
     KEY_PDF_MATCH_PAGE: {"on": False, "valign": "auto", "halign": "center"},
     KEY_MODELS_PROMPT_DISMISSED: False,
