@@ -640,6 +640,8 @@ pinhole, so these options are forced off on those backends:
   the x-scale, so grid starts end at the seeds' cost with another page width
   (G1: up to 1.9× wider). The spine search then starts from the winning
   start, as for a seed. Weak pages skip it; a hand-set curl never runs it.
+  So does a fit that costs less than 4 noise variances a keypoint
+  (`_GRID_MIN_COST`; the stuck pages sit above 20): 99 % of 1,009 real pages.
 
   *Measured (Dec 2026).* D12 objective 1.08e-2 → 3.65e-4 (keypoint
   straightness rms 0.335 → 0.048 mm), the second stuck page 8.18e-3 →
@@ -1171,7 +1173,15 @@ with `glyph_weight: 0`.
 
 It runs in two stages: the plain cubic + margins with the focal free, from
 both curl seeds; then PageDewarper's own solve (spine term, BIC, failure
-ladder) at that focal, from that pose.
+ladder) at that focal, from that pose. The frozen-curl screen of #275 is off
+here (`multistart_grid: false`): from a pose already fitted with all the
+evidence it changed none of 1,091 real pages.
+
+*Cost (Dec 2026, one core of a desktop CPU, 20 real pages).* In ms per
+page, before → after the solver and evidence speedups: 727 → 186 in all; the
+lines and the start pose 76 → 27, letter sizes 78 → 38, the solve 454 → 92,
+page size, mesh and remap 80 → 27, coordinate meta 48 → 2. A refused page
+pays for stage 1 and the pair.
 
 *Fallback: the pair.* The page goes to TrapezoidalCorrection → PageDewarper,
 with the options of `fallback_pipeline`'s `pages_trap` / `pages_dewarp` steps

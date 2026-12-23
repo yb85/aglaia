@@ -354,6 +354,42 @@ def xband_baseline_per_col(mask: np.ndarray) -> np.ndarray:
     return out
 
 
+def line_contours(mask: np.ndarray) -> list:
+    """`page_dewarp.contours.get_contours` on a text mask: the external
+    contours that pass its size filters (the library's `cfg`, as set by the
+    caller), as `ContourInfo`. The library projects every contour point on
+    the tangent in a Python loop, ~40 000 calls a page; this one projects each
+    contour at once."""
+    import cv2
+    from page_dewarp.contours import (
+        ContourInfo,
+        blob_mean_and_tangent,
+        make_tight_mask,
+    )
+    from page_dewarp.options import cfg
+
+    out = []
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    for contour in contours:
+        x, y, w, h = rect = cv2.boundingRect(contour)
+        if (w < cfg.TEXT_MIN_WIDTH or h < cfg.TEXT_MIN_HEIGHT
+                or w < cfg.TEXT_MIN_ASPECT * h):
+            continue
+        tight = make_tight_mask(contour, x, y, w, h)
+        if tight.sum(axis=0).max() > cfg.TEXT_MAX_THICKNESS:
+            continue
+        moments = blob_mean_and_tangent(contour)
+        if moments is None:
+            continue
+        # The constructor needs only the extreme points along the tangent.
+        along = (contour.reshape(-1, 2) - moments[0]) @ moments[1]
+        ci = ContourInfo(contour[[along.argmin(), along.argmax()]], moments,
+                         rect, tight)
+        ci.contour = contour
+        out.append(ci)
+    return out
+
+
 def span_bottom_series(cinfos, side: str = "bottom"
                        ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Concatenate per-column ink-extremum samples over all contours of

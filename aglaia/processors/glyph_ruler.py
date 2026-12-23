@@ -30,11 +30,11 @@ touching or cursive scripts give no reading.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import cv2
 import numpy as np
-from scipy import sparse
 
 #: A size step between consecutive lines above this (ln) starts a new block.
 BLOCK_JUMP = 0.035
@@ -95,14 +95,12 @@ def _letters(img: np.ndarray):
         return None
     shapes = np.empty((len(ids), 256), np.float32)
     geo = np.empty((len(ids), 4))
-    for k, i in enumerate(ids):
-        x, y, w, h = st[i, :4]
+    for k, (i, (x, y, w, h)) in enumerate(zip(ids.tolist(), st[ids, :4].tolist())):
         m = (lab[y:y + h, x:x + w] == i).astype(np.float32)
-        a, ax, ay = m.sum(), np.arange(w), np.arange(h)
-        px, py = m.sum(0) / a, m.sum(1) / a
+        q = cv2.moments(m)
         geo[k] = (x + w / 2, y + h / 2,
-                  np.sqrt(px @ (ax - px @ ax) ** 2 + 1 / 12),
-                  np.sqrt(py @ (ay - py @ ay) ** 2 + 1 / 12))
+                  math.sqrt(q["mu20"] / q["m00"] + 1 / 12),
+                  math.sqrt(q["mu02"] / q["m00"] + 1 / 12))
         shapes[k] = cv2.resize(m, (16, 16), interpolation=cv2.INTER_AREA).ravel()
     shapes -= shapes.mean(1, keepdims=True)
     shapes /= np.linalg.norm(shapes, axis=1, keepdims=True) + 1e-6
@@ -126,43 +124,93 @@ def _lines(y: np.ndarray, h: np.ndarray, xh: float) -> tuple[np.ndarray, int]:
     return np.abs(y[:, None] - mid[None]).argmin(1), len(mid)
 
 
-def _gram(A, w: np.ndarray) -> np.ndarray:
-    """AᵀWA, dense, for a dense or sparse A."""
-    if sparse.issparse(A):
-        return (A.T @ A.multiply(w[:, None]).tocsr()).toarray()
-    return (A * w[:, None]).T @ A
+class _Differences:
+    """The design matrix of pairwise differences size[a] − size[b] over `n`
+    unknowns, plus optional dense columns. Its weighted Gram matrix is a
+    graph Laplacian: one sum over the pairs, no sparse product."""
+
+    def __init__(self, a: np.ndarray, b: np.ndarray, n: int, dense=None):
+        self.a, self.b, self.n = a, b, n
+        self.dense = np.zeros((len(a), 0)) if dense is None else dense
+        self.shape = (len(a), n + self.dense.shape[1])
+
+    def _to_nodes(self, v: np.ndarray) -> np.ndarray:
+        """Dᵀv."""
+        return (np.bincount(self.a, v, self.n) - np.bincount(self.b, v, self.n))
+
+    def gram(self, w: np.ndarray) -> np.ndarray:
+        n = self.n
+        off = np.bincount(self.a * n + self.b, w, n * n).reshape(n, n)
+        off = off + off.T
+        G = np.empty((self.shape[1],) * 2)
+        G[:n, :n] = np.diag(off.sum(1)) - off
+        wx = self.dense * w[:, None]
+        for k in range(self.dense.shape[1]):
+            G[:n, n + k] = G[n + k, :n] = self._to_nodes(wx[:, k])
+        G[n:, n:] = wx.T @ self.dense
+        return G
+
+    def __matmul__(self, x: np.ndarray) -> np.ndarray:
+        return x[self.a] - x[self.b] + self.dense @ x[self.n:]
+
+    def rhs(self, v: np.ndarray) -> np.ndarray:
+        return np.r_[self._to_nodes(v), v @ self.dense]
 
 
-def _differences(a: np.ndarray, b: np.ndarray, n: int):
-    """Sparse rows e_a − e_b."""
-    row, one = np.arange(len(a)), np.ones(len(a))
-    return sparse.csr_matrix((np.r_[one, -one], (np.r_[row, row], np.r_[a, b])),
-                             shape=(len(a), n))
+class _Dense:
+    """The same three products for a plain dense design matrix."""
+
+    def __init__(self, A: np.ndarray):
+        self.A, self.shape = A, A.shape
+
+    def gram(self, w: np.ndarray) -> np.ndarray:
+        return (self.A * w[:, None]).T @ self.A
+
+    def __matmul__(self, x: np.ndarray) -> np.ndarray:
+        return self.A @ x
+
+    def rhs(self, v: np.ndarray) -> np.ndarray:
+        return v @ self.A
 
 
 def _robust_lsq(A, t: np.ndarray, ridge: float) -> np.ndarray:
     w = np.ones(len(t))
     x = np.zeros(A.shape[1])
     for _ in range(12):
-        x = np.linalg.solve(_gram(A, w * w) + ridge * np.eye(A.shape[1]),
-                            A.T @ (t * w * w))
+        x = np.linalg.solve(A.gram(w * w) + ridge * np.eye(A.shape[1]),
+                            A.rhs(t * w * w))
         e = t - A @ x
         scale = max(1.4826 * float(np.median(np.abs(e))), _MIN_NOISE)
         w = 1 / np.sqrt(1 + (e / (2 * scale)) ** 2)
     return x
 
 
-def _pairs(shapes: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray]:
-    """Each letter with its k most similar ones, when similar enough. Brute
-    force: a tree does not prune in 256 dimensions."""
-    n = len(shapes)
-    k = min(k, n - 1)
-    like = shapes @ shapes.T                # unit vectors: d² = 2 − 2·like
-    np.fill_diagonal(like, -1.0)
-    j = np.argpartition(-like, k - 1, axis=1)[:, :k].ravel()
-    i = np.repeat(np.arange(n), k)
-    ok = like[i, j] > 1.0 - _SHAPE_TOL ** 2 / 2
-    return i[ok], j[ok]
+class _LookAlikes:
+    """Every pair of letters similar enough to compare, best first per letter.
+    Brute force: a tree does not prune in 256 dimensions — so it is done once
+    for the page."""
+
+    def __init__(self, shapes: np.ndarray):
+        n = len(shapes)
+        like = shapes @ shapes.T            # unit vectors: d² = 2 − 2·like
+        np.fill_diagonal(like, -1.0)
+        flat = np.flatnonzero(like > 1.0 - _SHAPE_TOL ** 2 / 2)
+        i, j = np.divmod(flat, n)
+        order = np.lexsort((-like.ravel()[flat], i))
+        self.i, self.j, self.n = i[order], j[order], n
+
+    def pairs(self, k: int, among: np.ndarray | None = None
+              ) -> tuple[np.ndarray, np.ndarray]:
+        """(i, j): each letter i of `among` (default: all) with its k most
+        similar ones there."""
+        i, j = self.i, self.j
+        if among is not None:
+            on = np.zeros(self.n, bool)
+            on[among] = True
+            ok = on[i] & on[j]
+            i, j = i[ok], j[ok]
+        ok = np.arange(len(i)) - np.searchsorted(i, i) < k
+        return i[ok], j[ok]
 
 
 def _blocks(size: np.ndarray, count: np.ndarray) -> np.ndarray:
@@ -205,12 +253,12 @@ def _cell_sizes(a, b, t, n_cells: int, n_letters: int):
     """ln size per cell from pairwise ratios t = size[a] − size[b], and the
     square root of its precision. Pairs share letters, so the precision is
     scaled down to one observation per letter."""
-    A = _differences(a, b, n_cells)
+    A = _Differences(a, b, n_cells)
     c = _robust_lsq(A, t, ridge=1e-3)
     e = t - A @ c
     var = max(1.4826 * float(np.median(np.abs(e))), _MIN_NOISE) ** 2
     w = 1 / (1 + e * e / (4 * var))
-    L = _gram(A, w) * (n_letters / len(a)) / var
+    L = A.gram(w) * (n_letters / len(a)) / var
     val, vec = np.linalg.eigh(L)
     return c, np.sqrt(np.maximum(val, 0.0))[:, None] * vec.T
 
@@ -239,7 +287,8 @@ def size_map(img: np.ndarray, lines: list[np.ndarray],
     # Line sizes, as in `measure`, next to one profile across the page: the
     # curl shrinks the letters at the binding, and a short line that lies
     # there is not set in a smaller font.
-    i, j = _pairs(shapes, 12)
+    alike = _LookAlikes(shapes)
+    i, j = alike.pairs(12)
     ok = (line[i] != line[j]) & (np.abs(np.log(h[i] / h[j])) < 0.45)
     i, j = i[ok], j[ok]
     if len(i) < _MIN_PAIRS:
@@ -250,8 +299,7 @@ def size_map(img: np.ndarray, lines: list[np.ndarray],
     u = np.clip((x - x0) / (x1 - x0), 0, 1)
     v = np.clip((y - y0) / (y1 - y0), 0, 1)
     across = np.stack([(2 * u - 1) ** k for k in (1, 2, 3)], 1)
-    A = sparse.hstack([_differences(line[i], line[j], n_lines),
-                       sparse.csr_matrix(across[i] - across[j])]).tocsr()
+    A = _Differences(line[i], line[j], n_lines, across[i] - across[j])
     size = np.log(sx * sy) / 2
     line_size = _robust_lsq(A, size[i] - size[j], ridge=0.5)[:n_lines]
     block = _blocks(line_size, np.bincount(line, minlength=n_lines))[line]
@@ -265,8 +313,7 @@ def size_map(img: np.ndarray, lines: list[np.ndarray],
     ids, idx = np.unique(cell[keep], return_inverse=True)
     node = np.full(len(x), -1)
     node[keep] = idx
-    i, j = _pairs(shapes[keep], 8)
-    i, j = keep[i], keep[j]
+    i, j = alike.pairs(8, keep)
     ok = ((block[i] == block[j]) & (node[i] != node[j])
           & (np.abs(np.log(h[i] / h[j])) < 0.25))
     i, j = i[ok], j[ok]
@@ -292,21 +339,21 @@ def measure(img: np.ndarray, dpi: float) -> GlyphField | None:
     if n_lines < _MIN_BLOCK_LINES:
         return None
 
-    i, j = _pairs(shapes, 12)
+    alike = _LookAlikes(shapes)
+    i, j = alike.pairs(12)
     ok = (line[i] != line[j]) & (np.abs(np.log(h[i] / h[j])) < 0.45)
     i, j = i[ok], j[ok]
     if len(i) < _MIN_PAIRS:
         return None
     size = np.log(sx * sy) / 2
-    A = _differences(line[i], line[j], n_lines)
+    A = _Differences(line[i], line[j], n_lines)
     line_size = _robust_lsq(A, size[i] - size[j], ridge=0.5)
     block = _blocks(line_size, np.bincount(line, minlength=n_lines))[line]
 
     use = np.flatnonzero(block >= 0)
     if len(use) < _MIN_LETTERS:
         return None
-    i, j = _pairs(shapes[use], 8)
-    i, j = use[i], use[j]
+    i, j = alike.pairs(8, use)
     ok = (block[i] == block[j]) & (np.abs(np.log(h[i] / h[j])) < 0.12)
     i, j = i[ok], j[ok]
     if len(i) < _MIN_PAIRS:
@@ -317,7 +364,7 @@ def measure(img: np.ndarray, dpi: float) -> GlyphField | None:
     u = np.clip((x - x0) / (x1 - x0), 0, 1) * 2 - 1
     v = np.clip((y - y0) / (y1 - y0), 0, 1) * 2 - 1
     basis = np.stack([u, u**2, u**3, v, v**2, u * v], 1)
-    A = basis[i] - basis[j]
+    A = _Dense(basis[i] - basis[j])
     return GlyphField(
         width=_robust_lsq(A, np.log(sx[i] / sx[j]), ridge=1.0),
         height=_robust_lsq(A, np.log(sy[i] / sy[j]), ridge=1.0),

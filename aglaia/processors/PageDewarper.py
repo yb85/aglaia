@@ -83,7 +83,6 @@ try:
     from page_dewarp.spans import assemble_spans, keypoints_from_samples, sample_spans
     from page_dewarp.solve import get_default_params
     from page_dewarp.mask import Mask
-    from page_dewarp.contours import get_contours
     from page_dewarp.options import cfg as pd_cfg
     from page_dewarp.dewarp import round_nearest_multiple, norm2pix
     from page_dewarp.keypoints import make_keypoint_index, project_keypoints
@@ -93,7 +92,7 @@ except ImportError:
     HAS_LIBRARY = False
 
 
-from aglaia.processors.geometry import (xband_baseline_per_col,
+from aglaia.processors.geometry import (xband_baseline_per_col, line_contours,
                                      span_bottom_series, fit_span_baseline)
 
 
@@ -1242,9 +1241,9 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         ``residual`` is the straightening mesh (#276, a
         `residual_mesh.ResidualMesh`): row Y samples page-y Y + D(X, Y).
         None = no mesh, the grid every pre-#276 stamp was built on."""
-        from page_dewarp.dewarp import norm2pix, round_nearest_multiple
+        from page_dewarp.dewarp import round_nearest_multiple
 
-        from aglaia.processors.sheet_models import arclength_x, project_xy_model
+        from aglaia.processors.sheet_models import arclength_x, project_grid_model
         # `page_dims` is in norm2pix units, whose scale is 0.5 * max(h, w) —
         # so the output height must be measured against the LONGER reference
         # side, not against ref_h. Upstream page-dewarp used img.shape[0]
@@ -1269,17 +1268,23 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
         h_small, w_small = int(target_h / decimate), int(target_w / decimate)
         page_x = np.interp(np.linspace(0.0, arc_total, w_small), arc_s, arc_xs)
         page_y = np.linspace(0, page_dims_h, h_small)
-        gx, gy = np.meshgrid(page_x, page_y)
+        rows = page_y[:, None]
         if residual is not None:
-            gy = gy + residual.grid(page_x, page_y)
-        page_xy = np.hstack((gx.flatten().reshape((-1, 1)),
-                             gy.flatten().reshape((-1, 1)))).astype(np.float32)
-        image_points = project_xy_model(
-            page_xy, params.astype(np.float32), focal_length=focal,
+            rows = rows + residual.grid(page_x, page_y)
+        u, v = project_grid_model(
+            page_x.astype(np.float32), rows.astype(np.float32),
+            params.astype(np.float32), focal_length=focal,
             n_cam=n_cam, spine=spine, x_support=x_support, cubic_w=cubic_w,
             soft_clip=soft_clip)
-        image_points = norm2pix((ref_h, ref_w), image_points, False)
-        return image_points, gx.shape, target_w, target_h, w_small, h_small
+        # norm2pix, in place
+        scl = max(ref_h, ref_w) * 0.5
+        image_points = np.empty((h_small, w_small, 2))
+        for k, (axis, side) in enumerate(((u, ref_w), (v, ref_h))):
+            axis *= scl
+            axis += 0.5 * side
+            image_points[:, :, k] = axis
+        image_points = image_points.reshape((-1, 1, 2))
+        return image_points, (h_small, w_small), target_w, target_h, w_small, h_small
 
     @staticmethod
     def _replay_sample_map(in_hw, params, coarse: bool = False):
@@ -1993,7 +1998,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             pd_cfg.SPAN_MIN_WIDTH = max(30, w // 20)
         pd_cfg.EDGE_MAX_ANGLE = 7.5
         try:
-            cinfo_list = get_contours("dewarp", small, text_mask)
+            cinfo_list = line_contours(text_mask)
             spans = assemble_spans("dewarp", small, pagemask, cinfo_list)
             if self.debug_enabled():
                 widths = [int(getattr(c, "local_xrng", (0, 0))[1] -
@@ -2035,7 +2040,7 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             if self.debug_enabled():
                 # (a) text_mask after threshold + line-join MORPH_CLOSE.
                 self.debug_save(text_mask, "0a_text_mask", img_buf)
-                # (b) contours returned by get_contours after TEXT_MIN_WIDTH /
+                # (b) contours returned by line_contours after TEXT_MIN_WIDTH /
                 # TEXT_MIN_HEIGHT / TEXT_MAX_THICKNESS filters — missing body
                 # lines here means filters too tight or text_mask didn't capture.
                 vis_cinfo = small.copy()
@@ -2551,7 +2556,9 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
             fit = _fit(None, seed)
             if best is None or fit.fun < best.fun:
                 best, x_seed = fit, seed
-        if not weak and self.multistart_grid:
+        if (not weak and self.multistart_grid
+                and best.fun > (self._GRID_MIN_COST * self._cost_unit(ctx)
+                                * sum(ctx.span_counts))):
             best, x_seed = self._grid_start(ctx, best, x_seed,
                                             _objective, _minimize)
         # No spine term on a weak page (#248): with a few short lines any γ
@@ -2597,6 +2604,17 @@ class PageDewarper(AbstractImageProcessor, BatchableTrait):
     _GRID_DIMS = (0.5, 2.0)
     _GRID_ASPECT = 1.25
     _GRID_ITERATIONS = 15
+    #: The screen runs only on a fit that costs more than this per keypoint,
+    #: in noise variances (`_cost_unit`): the stuck pages it is for sit above
+    #: 20. Of 1,009 real pages 1 % are above 4, and it released none of all.
+    _GRID_MIN_COST = 4.0
+
+    @staticmethod
+    def _cost_unit(ctx) -> float:
+        """One unit of evidence in cost: the objective sums squared residuals
+        in pix2norm units, so it is the keypoint noise variance (≈ 0.5
+        analysis px)."""
+        return (0.5 * 2.0 / max(ctx.small.shape[:2])) ** 2
 
     def _grid_start(self, ctx, best, x_seed, objective, minimize):
         """Escape a poor optimum with the candidate gallery's seeds (#275).

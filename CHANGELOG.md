@@ -39,6 +39,11 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Debug view: larger page images.** The controls moved from under the image
   to a panel beside it, so the page uses the full height of the window. "Large
   image" hides the step list and the controls.
+- **PageRectifier is about 3.5 times faster**, with the same output. The solver does
+  not repeat work after a rejected step, letters are matched once, the remap
+  grid is built once and without unused derivatives, and nine trial fits that
+  never changed a page are gone. The classic pipeline (keystone + dewarp) gains
+  from the same changes. Stored projects replay to the same pixels.
 
 ### Removed
 

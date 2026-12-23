@@ -33,6 +33,7 @@ from aglaia.Status import Status, flag_for_review
 from aglaia.meta_schema import MetaKind
 from aglaia.processors.abstraction import AbstractImageProcessor, AbstractProcessorOption, ReplayTrait
 from aglaia.processors.geometry import (
+    line_contours,
     detect_column_quad_from_baselines, baseline_from_ink,
     zhang_he_aspect_and_focal,
 )
@@ -436,11 +437,10 @@ class TrapezoidalCorrection(AbstractImageProcessor):
           1. Horizontal MORPH_CLOSE with a kernel sized from DPI (covers
              inter-word gaps without growing blob bounds). Same kernel used
              for dilate + erode steps, so line bboxes stay tight.
-          2. ``get_contours`` filters by aspect/size/thickness.
+          2. ``line_contours`` filters by aspect/size/thickness.
           3. ``assemble_spans`` chains word contours into per-line spans by
              overlap + angle compatibility.
         """
-        from page_dewarp.contours import get_contours
         from page_dewarp.spans import assemble_spans
         from page_dewarp.options import cfg
 
@@ -512,7 +512,7 @@ class TrapezoidalCorrection(AbstractImageProcessor):
         cfg.EDGE_MAX_ANGLE = 7.5
         try:
             rgb = cv2.cvtColor(ink, cv2.COLOR_GRAY2BGR)
-            cinfos = get_contours("trap", rgb, morphed)
+            cinfos = line_contours(morphed)
             if not cinfos:
                 return []
             pagemask = np.full((H_img, W_img), 255, dtype=np.uint8)

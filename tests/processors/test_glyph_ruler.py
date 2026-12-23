@@ -111,3 +111,37 @@ def test_title_page_gives_no_reading():
     page = _page().copy()
     page[int(35 * DPI / 25.4):] = 238
     assert glyph_ruler.measure(page, DPI) is None
+
+
+def test_look_alikes_are_the_brute_force_ones():
+    rng = np.random.default_rng(0)
+    proto = rng.normal(size=(12, 256))
+    shapes = (proto[rng.integers(0, 12, 300)] + 0.4 * rng.normal(size=(300, 256))
+              ).astype(np.float32)
+    shapes -= shapes.mean(1, keepdims=True)
+    shapes /= np.linalg.norm(shapes, axis=1, keepdims=True)
+    among = np.flatnonzero(rng.random(300) < 0.7)
+    for ids in (None, among):
+        got = glyph_ruler._LookAlikes(shapes).pairs(5, ids)
+        on = np.arange(300) if ids is None else ids
+        want = []
+        for i in on:
+            d = np.linalg.norm(shapes[on] - shapes[i], axis=1)
+            d[on == i] = np.inf
+            want += [(i, on[k]) for k in np.argsort(d)[:5]
+                     if d[k] < glyph_ruler._SHAPE_TOL]
+        assert want and set(zip(*got)) == set(want)
+
+
+def test_pair_differences_equal_their_dense_matrix():
+    rng = np.random.default_rng(1)
+    a, b, x = rng.integers(0, 9, 80), rng.integers(0, 9, 80), rng.normal(size=(80, 2))
+    D = np.zeros((80, 9))
+    np.add.at(D, (np.arange(80), a), 1.0)
+    np.add.at(D, (np.arange(80), b), -1.0)
+    dense = glyph_ruler._Dense(np.hstack([D, x]))
+    fast = glyph_ruler._Differences(a, b, 9, x)
+    w, c, t = rng.random(80), rng.normal(size=11), rng.normal(size=80)
+    assert np.allclose(fast.gram(w), dense.gram(w))
+    assert np.allclose(fast @ c, dense @ c)
+    assert np.allclose(fast.rhs(t), dense.rhs(t))

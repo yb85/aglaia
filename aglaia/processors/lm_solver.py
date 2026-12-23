@@ -30,6 +30,17 @@ Measured on iOS (M4, release, aglaia test_data fixtures): 7.4 ms/page vs
 539 ms for Powell and 3.0 s for MLX L-BFGS, at an equal-or-better final
 objective on every fixture page.
 
+A linearisation belongs to a point, not to an iteration: a rejected step
+(nearly half of them, see below) tries again from the blocks it already has,
+and an accepted one linearises the geometry its cost was computed from.
+
+The iteration cap is part of the model. The objective has a long curved
+valley (focal, pitch and page scale trade against each other), and most
+fits stop on the cap inside it, not at its end. Run to convergence, the joint
+fit gets worse: focals run off, 48 of 177 real pages fall back instead of 13.
+So a faster iteration is a free gain, and a step rule that travels further
+per iteration is a change of results: measure it as one (docs/lessons.md).
+
 Same variables, clip semantics and rvec (axis-angle) parameterisation as the
 Powell path, so the curl seeds and replay params are untouched. The Rodrigues
 derivative is the Gallego-Yezzi closed form; the α/β clip is handled like
@@ -42,6 +53,7 @@ while the accept/reject check evaluates the true robust cost.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -283,6 +295,13 @@ class Objective:
             w = np.asarray(weights, dtype=np.float64).ravel().copy()
             w[0] = 1.0                        # the origin row is not a span pt
             self.weights = w
+        # Per-span reductions: keypoint rows start at 1 and are contiguous per
+        # span (one reduceat); an anchor belongs to a span through `on_span`.
+        self.starts = np.r_[0, np.cumsum(self.span_counts)[:-1]].astype(int)
+        self.on_span = None
+        if self.anchors is not None:
+            self.on_span = np.zeros((self.anchors.n, len(self.span_counts)))
+            self.on_span[np.arange(self.anchors.n), self.anchors.span] = 1.0
 
     # -- shared geometry ---------------------------------------------------
 
@@ -290,19 +309,20 @@ class Objective:
         """(x, y, α, β, cx, cy) with the clips applied and the origin row
         pinned to (0, 0)."""
         p = np.asarray(pvec, dtype=np.float64)
-        x = np.where(self.xi >= 0, p[np.maximum(self.xi, 0)], 0.0)
-        y = np.where(self.yi >= 0, p[np.maximum(self.yi, 0)], 0.0)
-        alpha, beta, cx, cy = self.unpack_shape(p)
-        return x, y, alpha, beta, cx, cy
+        x, y = np.zeros(self.n), np.zeros(self.n)
+        x[1:] = p[self.xi[1:]]
+        y[1:] = p[self.yi[1:]]
+        return (x, y, *self.unpack_shape(p))
 
     def unpack_shape(self, p):
         """(α, β, cx, cy) with the clips applied."""
+        a, b = float(p[6]), float(p[7])
         if self.soft_clip:
-            alpha = float(CURL_CLIP * np.tanh(p[6] / CURL_CLIP))
-            beta = float(CURL_CLIP * np.tanh(p[7] / CURL_CLIP))
+            alpha = CURL_CLIP * math.tanh(a / CURL_CLIP)
+            beta = CURL_CLIP * math.tanh(b / CURL_CLIP)
         else:
-            alpha = float(np.clip(p[6], -CURL_CLIP, CURL_CLIP))
-            beta = float(np.clip(p[7], -CURL_CLIP, CURL_CLIP))
+            alpha = min(max(a, -CURL_CLIP), CURL_CLIP)
+            beta = min(max(b, -CURL_CLIP), CURL_CLIP)
         cx = float(p[8]) if self.n_cam > 8 else 0.0
         cy = float(p[9]) if self.n_cam > 9 else 0.0
         return alpha, beta, cx, cy
@@ -311,140 +331,226 @@ class Objective:
         """The focal at `pvec`: the constant, or the free one's exp(σ)."""
         if self.focal_free is None:
             return self.focal
-        return float(np.exp(np.asarray(pvec, dtype=np.float64)[self.i_focal]))
+        return math.exp(float(pvec[self.i_focal]))
 
     def spine_of(self, pvec) -> SpineCurl | None:
         """The spine term at `pvec`: the fixed one, or the free one's
         current (γ, s)."""
         if self.spine_free is None:
             return self.spine
-        p = np.asarray(pvec, dtype=np.float64)
-        return SpineCurl(float(p[self.i_gamma]),
-                         float(np.exp(p[self.i_gamma + 1])), self.spine_free.x0)
+        return SpineCurl(float(pvec[self.i_gamma]),
+                         math.exp(float(pvec[self.i_gamma + 1])),
+                         self.spine_free.x0)
 
     def height(self, x, alpha: float, beta: float, spine=None):
         """z(x) and z′(x) for the cubic sheet (+ the spine term: `spine`,
         else the fixed one)."""
         c3 = alpha + beta
         c2 = -2.0 * alpha - beta
-        if self.cubic_w is not None:
-            w = self.cubic_w
-            u = x / w
-            z = w * ((c3 * u + c2) * u + alpha) * u
-            zp = 3.0 * c3 * u * u + 2.0 * c2 * u + alpha
-        else:
-            z = ((c3 * x + c2) * x + alpha) * x
-            zp = 3.0 * c3 * x * x + 2.0 * c2 * x + alpha
+        w = self.cubic_w
+        u = x if w is None else x / w
+        z = ((c3 * u + c2) * u + alpha) * u
+        if w is not None:
+            z = w * z
+        zp = (3.0 * c3 * u + 2.0 * c2) * u + alpha
         spine = spine if spine is not None else self.spine
         if spine is not None:
-            z = z + spine.z(x)
-            zp = zp + spine.dz(x)
+            e = spine.z(x)
+            z = z + e
+            zp = zp + np.where(x >= spine.x0, -e, e) / spine.s_x
         return z, zp
 
-    def residuals(self, pvec):
-        """Unweighted (ex, ey) = projection − target, plus the geometry the
-        Jacobian assembly reuses."""
-        p = np.asarray(pvec, dtype=np.float64)
-        x, y, alpha, beta, cx, cy = self.unpack(p)
-        z, zp = self.height(x, alpha, beta, self.spine_of(p))
-        R = _rodrigues(p[0:3])
-        t = p[3:6]
-        pc0 = R[0, 0] * x + R[0, 1] * y + R[0, 2] * z + t[0]
-        pc1 = R[1, 0] * x + R[1, 1] * y + R[1, 2] * z + t[1]
-        pc2 = R[2, 0] * x + R[2, 1] * y + R[2, 2] * z + t[2]
+    def _project(self, view: _View, x, y, dst_x, dst_y):
+        """(ex, ey, geo): the page points (x, y, z(x)) projected, minus the
+        observed points, and the geometry the Jacobian reuses."""
+        z, zp = self.height(x, view.alpha, view.beta, view.spine)
+        X = np.stack([x, y, z])
+        pc0, pc1, pc2 = view.R @ X + view.t[:, None]
         inv_z = 1.0 / pc2
-        fz = self.focal_of(p) * inv_z
-        ex = fz * pc0 + cx - self.dst_x
-        ey = fz * pc1 + cy - self.dst_y
-        return ex, ey, (x, y, z, zp, alpha, beta, R, pc0, pc1, inv_z, fz)
+        fz = view.f * inv_z
+        ex = fz * pc0 + view.cx - dst_x
+        ey = fz * pc1 + view.cy - dst_y
+        return ex, ey, (X, zp, pc0, pc1, inv_z, fz)
+
+    def residuals(self, pvec):
+        """Unweighted (ex, ey) = projection − target of the keypoints, plus
+        the geometry the Jacobian assembly reuses."""
+        view = _View(self, pvec)
+        x, y = np.zeros(self.n), np.zeros(self.n)
+        x[1:] = view.p[self.xi[1:]]
+        y[1:] = view.p[self.yi[1:]]
+        return self._project(view, x, y, self.dst_x, self.dst_y)
 
     def anchor_residuals(self, pvec):
         """(ex, ey) of the margin anchors: the page point (x_m, y_i, z(x_m))
         — margin m's page-x, the anchored span's height — projected, minus
         the observed line end. Plus the geometry the Jacobian reuses."""
         a = self.anchors
-        p = np.asarray(pvec, dtype=np.float64)
-        _x, _y, alpha, beta, cx, cy = self.unpack(p)
-        xm = p[self.n_cam + a.margin]
-        ym = p[self.n_glob + a.span]
-        z, zp = self.height(xm, alpha, beta, self.spine_of(p))
-        R = _rodrigues(p[0:3])
-        t = p[3:6]
-        pc0 = R[0, 0] * xm + R[0, 1] * ym + R[0, 2] * z + t[0]
-        pc1 = R[1, 0] * xm + R[1, 1] * ym + R[1, 2] * z + t[1]
-        pc2 = R[2, 0] * xm + R[2, 1] * ym + R[2, 2] * z + t[2]
-        inv_z = 1.0 / pc2
-        fz = self.focal_of(p) * inv_z
-        ex = fz * pc0 + cx - a.dst[:, 0]
-        ey = fz * pc1 + cy - a.dst[:, 1]
-        return ex, ey, (xm, ym, z, zp, R, pc0, pc1, inv_z, fz)
+        view = _View(self, pvec)
+        return self._project(view, view.p[self.n_cam + a.margin],
+                             view.p[self.n_glob + a.span],
+                             a.dst[:, 0], a.dst[:, 1])
+
+    def global_columns(self, view: _View, geo, s_w, dR, active):
+        """∂(ex, ey)/∂globals of projected points, scaled by `s_w`, as an
+        (n_glob, 2N) array (the N ex columns, then the N ey ones); and the
+        2N columns ∂/∂x and ∂/∂y of the points themselves.
+
+        `active` is dα/d(raw α), dβ/d(raw β): 0 where the curl is frozen or
+        railed. The margins' own columns stay zero."""
+        X, zp, pc0, pc1, inv_z, fz = geo
+        n = len(zp)
+        # an image column is A·v₀ + B·v₂ for a displacement v of the point
+        A = s_w * fz
+        Bx, By = -A * pc0 * inv_z, -A * pc1 * inv_z
+
+        def image(v0, v1, v2):
+            return np.concatenate([A * v0 + Bx * v2, A * v1 + By * v2])
+
+        R = view.R
+        J = np.zeros((self.n_glob, 2 * n))
+        for i in range(3):
+            J[i] = image(*(dR[i] @ X))
+        J[3, :n] = A
+        J[4, n:] = A
+        J[5, :n] = Bx
+        J[5, n:] = By
+        along_z = image(R[0, 2], R[1, 2], R[2, 2])
+        x = X[0]
+        z_cols = _dz_dshape(x, self.cubic_w)
+        if active[0]:
+            J[6] = active[0] * np.tile(z_cols[0], 2) * along_z
+        if active[1]:
+            J[7] = active[1] * np.tile(z_cols[1], 2) * along_z
+        if self.n_cam > 8 and not self.fixed_pp:
+            J[8, :n] = s_w
+            J[9, n:] = s_w
+        if self.spine_free is not None:
+            # ∂z/∂γ = e, ∂z/∂ln s = γ·e·|x − x₀|/s, e = exp(−|x − x₀|/s)
+            sp = view.spine
+            d = np.abs(x - sp.x0) / sp.s_x
+            e = np.exp(-d)
+            J[self.i_gamma] = np.tile(e, 2) * along_z
+            J[self.i_gamma + 1] = np.tile(sp.gamma * e * d, 2) * along_z
+        if self.focal_free is not None:
+            # u = f·pc/z + c  →  ∂u/∂ln f = f·pc/z
+            J[self.i_focal, :n] = A * pc0
+            J[self.i_focal, n:] = A * pc1
+        # ∂X/∂x = R·(1, 0, z′), ∂X/∂y = R·e₂
+        j_x = image(R[0, 0], R[1, 0], R[2, 0]) + np.tile(zp, 2) * along_z
+        j_y = image(R[0, 1], R[1, 1], R[2, 1])
+        return J, j_x, j_y
 
     def glyph_residuals(self, pvec):
         """Letter-size residuals (2K,), weighted (#321)."""
-        return self._glyph_batch(np.asarray(pvec, dtype=np.float64)[None])[0][0]
+        return self._glyph(_View(self, pvec))[0]
 
-    def _glyph_batch(self, P, start=None):
-        """Letter-size residuals (B, 2K) at B parameter vectors, and the
-        page-x (B, K) of the cells. The page point under each cell is found
-        by Newton, from the flat page or from the page-x of a nearby solution
-        (`start`); there, a letter's width lies along the sheet (arc length)
-        and its height along page-y. B > 1 is one Jacobian (finite
-        differences) at about the price of one evaluation."""
+    def _glyph(self, view: _View, start=None):
+        """(letter-size residuals (2K,), the geometry their Jacobian reuses).
+        The page point under each cell is found by Newton, from the flat page
+        or from the page-x of a nearby solution (`start`); there, a letter's
+        width lies along the sheet (arc length) and its height along page-y."""
         g = self.glyphs
-        R = np.stack([_rodrigues(p[0:3]) for p in P])[:, :, :, None]   # B,3,3,1
-        t = P[:, 3:6, None]
-        geo = [self.unpack_shape(p) for p in P]
-        alpha, beta, cx, cy = (np.array(c)[:, None] for c in zip(*geo))
-        f = np.array([self.focal_of(p) for p in P])[:, None]
-        spine = self.spine
-        if self.spine_free is not None:
-            spine = SpineCurl(P[:, self.i_gamma, None],
-                              np.exp(P[:, self.i_gamma + 1, None]),
-                              self.spine_free.x0)
-        a = (g.pts[None, :, 0] - cx) / f
-        b = (g.pts[None, :, 1] - cy) / f
+        R, t = view.R, view.t
+        a = (g.pts[:, 0] - view.cx) / view.f
+        b = (g.pts[:, 1] - view.cy) / view.f
         # rows of the 2×2 system (R₀ − a·R₂)·X = a·t₂ − t₀, same for b
-        ra = [R[:, 0, k] - a * R[:, 2, k] for k in range(3)]
-        rb = [R[:, 1, k] - b * R[:, 2, k] for k in range(3)]
-        ca, cb = a * t[:, 2] - t[:, 0], b * t[:, 2] - t[:, 1]
-        x = y = z = zp = np.zeros_like(a)
-        if start is not None:
-            x = np.broadcast_to(start, a.shape)
-            z, zp = self.height(x, alpha, beta, spine)
-        for _ in range(6 if start is None else 2):
+        ra = R[0][:, None] - a * R[2][:, None]
+        rb = R[1][:, None] - b * R[2][:, None]
+        ca, cb = a * t[2] - t[0], b * t[2] - t[1]
+        x = np.zeros(len(a)) if start is None else start
+        z, zp = self.height(x, view.alpha, view.beta, view.spine)
+        for _ in range(8):
             # the sheet linearised at x: z(x') = k₀ + z′·x'
             k0 = z - zp * x
             m00, m10 = ra[0] + ra[2] * zp, rb[0] + rb[2] * zp
             q0, q1 = ca - ra[2] * k0, cb - rb[2] * k0
             det = m00 * rb[1] - ra[1] * m10
-            x = (q0 * rb[1] - ra[1] * q1) / det
+            x0, x = x, (q0 * rb[1] - ra[1] * q1) / det
             y = (m00 * q1 - m10 * q0) / det
-            z, zp = self.height(x, alpha, beta, spine)
-        pc2 = R[:, 2, 0] * x + R[:, 2, 1] * y + R[:, 2, 2] * z + t[:, 2]
-        sx = (ra[0] + ra[2] * zp) / (pc2 * np.sqrt(1.0 + zp * zp))
+            z, zp = self.height(x, view.alpha, view.beta, view.spine)
+            # quadratic: the step after one of 1e-7 is below rounding
+            if not float(np.abs(x - x0).max()) > 1e-7:
+                break
+        pc2 = R[2, 0] * x + R[2, 1] * y + R[2, 2] * z + t[2]
+        nx = ra[0] + ra[2] * zp
+        sx = nx / (pc2 * np.sqrt(1.0 + zp * zp))
         sy = rb[1] / pc2
         eps = 1e-9                       # a cell seen edge-on: finite, costly
         w = np.log(np.maximum(sx, eps)) - g.width
         h = np.log(np.maximum(sy, eps)) - g.height
-        r = np.concatenate([w @ g.root_w.T, h @ g.root_h.T], axis=1)
-        return np.sqrt(g.weight) * r, x
+        r = math.sqrt(g.weight) * np.concatenate([g.root_w @ w, g.root_h @ h])
+        return r, (a, b, ra, rb, x, y, z, zp, nx, pc2, sx > eps, sy > eps)
 
     def glyph_jacobian(self, pvec, frozen=()):
         """(residuals, d residuals / d globals)."""
-        p = np.asarray(pvec, dtype=np.float64)
-        r, x = self._glyph_batch(p[None])
-        skip = set(frozen) | set(range(self.n_cam, self.n_cam + self.n_margin))
-        if self.fixed_pp:
-            skip |= {8, 9}
-        free = [c for c in range(self.n_glob) if c not in skip]
-        e = 1e-6
-        # the first row is the base point again: same start, same Newton error
-        P = np.repeat(p[None, :self.n_glob], len(free) + 1, axis=0)
-        P[np.arange(1, len(free) + 1), free] += e
-        rows, _ = self._glyph_batch(P, x)
-        J = np.zeros((self.n_glob, r.shape[1]))
-        J[free] = (rows[1:] - rows[0]) / e
-        return r[0], J
+        view = _View(self, pvec)
+        r, geo = self._glyph(view)
+        return r, self._glyph_columns(view, geo, view.dR(), tuple(
+            0.0 if c in frozen else s for c, s in zip((6, 7), view.active())))
+
+    def _glyph_columns(self, view: _View, geo, dR, active):
+        """d (letter-size residuals) / d globals, (n_glob, 2K).
+
+        A global moves the page point under a cell too: the point stays on
+        the cell's ray, which gives its (dx, dy) by the implicit function
+        theorem on the 2×2 system of `_glyph`."""
+        g = self.glyphs
+        a, b, ra, rb, x, y, z, zp, nx, pc2, on_x, on_y = geo
+        R2 = view.R[2]
+        G = self.n_glob
+        K = len(a)
+        # partial derivatives at a fixed page point: of the two ray equations
+        # (g1, g2), of the depth, of nx and rb₁, and of z and z′
+        g1, g2, dpc, dnx, drb, dz, dzp = np.zeros((7, G, K))
+        X = np.stack([x, y, z])
+        for i in range(3):
+            d = dR[i] @ X
+            g1[i], g2[i], dpc[i] = d[0] - a * d[2], d[1] - b * d[2], d[2]
+            dnx[i] = (dR[i][0, 0] - a * dR[i][2, 0]
+                      + (dR[i][0, 2] - a * dR[i][2, 2]) * zp)
+            drb[i] = dR[i][1, 1] - b * dR[i][2, 1]
+        g1[3], g2[4] = 1.0, 1.0
+        g1[5], g2[5], dpc[5] = -a, -b, 1.0
+        z_cols, zp_cols = _dz_dshape(x, self.cubic_w), _dzp_dshape(x, self.cubic_w)
+        for k in (0, 1):
+            dz[6 + k], dzp[6 + k] = active[k] * z_cols[k], active[k] * zp_cols[k]
+        nr2 = R2[0] + R2[2] * zp
+        if self.n_cam > 8 and not self.fixed_pp:
+            g1[8], dnx[8] = pc2 / view.f, nr2 / view.f
+            g2[9], drb[9] = pc2 / view.f, R2[1] / view.f
+        if self.focal_free is not None:
+            i = self.i_focal
+            g1[i], g2[i] = a * pc2, b * pc2
+            dnx[i], drb[i] = a * nr2, b * R2[1]
+        sp = view.spine
+        w = self.cubic_w or 1.0
+        zpp = (6.0 * (view.alpha + view.beta) * (x / w)
+               - 2.0 * (2.0 * view.alpha + view.beta)) / w
+        if sp is not None:
+            d = np.abs(x - sp.x0) / sp.s_x
+            e = np.exp(-d)
+            zpp = zpp + sp.gamma * e / sp.s_x ** 2
+            if self.spine_free is not None:
+                sg = np.where(x >= sp.x0, -1.0, 1.0)
+                i = self.i_gamma
+                dz[i], dzp[i] = e, sg * e / sp.s_x
+                dz[i + 1] = sp.gamma * e * d
+                dzp[i + 1] = sg * sp.gamma * e * (d - 1.0) / sp.s_x
+        g1 += ra[2] * dz
+        g2 += rb[2] * dz
+        m10 = rb[0] + rb[2] * zp
+        det = nx * rb[1] - ra[1] * m10
+        dx = (ra[1] * g2 - rb[1] * g1) / det
+        dy = (m10 * g1 - nx * g2) / det
+        dz += zp * dx
+        dzp += zpp * dx
+        dpc += R2[0] * dx + R2[1] * dy + R2[2] * dz
+        dpc /= pc2
+        dw = (dnx + ra[2] * dzp) / nx - dpc - zp * dzp / (1.0 + zp * zp)
+        dh = drb / rb[1] - dpc
+        return math.sqrt(g.weight) * np.concatenate(
+            [(dw * on_x) @ g.root_w.T, (dh * on_y) @ g.root_h.T], axis=1)
 
     def _robust(self, r2) -> float:
         if self.huber_delta > 0.0:
@@ -455,22 +561,35 @@ class Objective:
     # -- cost --------------------------------------------------------------
 
     def __call__(self, pvec) -> float:
-        ex, ey, _ = self.residuals(pvec)
-        r2 = ex * ex + ey * ey
+        return self.evaluate(pvec).cost
+
+    def evaluate(self, pvec, near: _View | None = None) -> _View:
+        """The cost at `pvec`, with all the geometry it took — which the
+        Jacobian at the same point starts from. `near`: an evaluated point
+        close by, where the letter cells' page points are looked for."""
+        v = _View(self, pvec)
+        p = v.p
+        x, y = np.zeros(self.n), np.zeros(self.n)
+        x[1:] = p[self.xi[1:]]
+        y[1:] = p[self.yi[1:]]
+        v.lines = self._project(v, x, y, self.dst_x, self.dst_y)
+        r2 = v.lines[0] ** 2 + v.lines[1] ** 2
         if self.weights is not None:
             r2 = self.weights * r2
-        if self.huber_delta > 0.0:
-            d2 = self.huber_delta * self.huber_delta
-            err = float(np.sum(2.0 * d2 * (np.sqrt(1.0 + r2 / d2) - 1.0)))
-        else:
-            err = float(np.sum(r2))
-        if self.anchors is not None:
-            ax, ay, _ = self.anchor_residuals(pvec)
-            err += self._robust(self.anchors.weight * (ax * ax + ay * ay))
+        v.lines_r2 = r2
+        err = self._robust(r2)
+        a = self.anchors
+        if a is not None:
+            v.margins = self._project(v, p[self.n_cam + a.margin],
+                                      p[self.n_glob + a.span],
+                                      a.dst[:, 0], a.dst[:, 1])
+            v.margins_r2 = a.weight * (v.margins[0] ** 2 + v.margins[1] ** 2)
+            err += self._robust(v.margins_r2)
         if self.glyphs is not None:
-            r = self.glyph_residuals(pvec)
+            v.glyphs = self._glyph(v, near.glyphs[1][4] if near is not None
+                                   else None)
+            r = v.glyphs[0]
             err += float(r @ r)
-        p = np.asarray(pvec, dtype=np.float64)
         if self.shear_cost > 0.0:
             err += self.shear_cost * float(p[0]) ** 2
         if self.yaw_roll_cost > 0.0:
@@ -485,7 +604,137 @@ class Objective:
         ff = self.focal_free
         if ff is not None:
             err += ff.cost * (float(p[self.i_focal]) - ff.ln_f0) ** 2
-        return err
+        v.cost = float(err)
+        return v
+
+    # -- normal equations --------------------------------------------------
+
+    def linearise(self, at: _View, freeze_curl: bool = False):
+        """The normal equations at the evaluated point `at`, as the blocks
+        (U, g, a_i, g_y, W_Y, b_j, c_j, g_x, W_X) of the module docstring:
+        one O(N) pass, valid for every step tried from there."""
+        anc, starts, on_span = self.anchors, self.starts, self.on_span
+        dR = at.dR()
+        active = (0.0, 0.0) if freeze_curl else at.active()
+        d2 = self.huber_delta ** 2
+        # IRLS: Gauss-Newton on the pseudo-Huber loss is plain least squares
+        # with weight dρ/d(r²); the accept test still uses the robust cost.
+        w = (self.weights if self.weights is not None
+             else np.ones(self.n))
+        if d2 > 0.0:
+            w = w / np.sqrt(1.0 + at.lines_r2 / d2)
+        s_w = np.sqrt(w)
+        ex, ey, geo = at.lines
+        E = np.concatenate([s_w * ex, s_w * ey])
+        JG, jx, jy = self.global_columns(at, geo, s_w, dR, active)
+        U = JG @ JG.T
+        gg = JG @ E
+
+        # ---- per-span arrowhead blocks (origin row carries no locals) -----
+        n = self.n
+
+        def dot(u, v):
+            """Per keypoint: the two image components of u·v summed."""
+            uv = u * v
+            return uv[..., 1:n] + uv[..., n + 1:]
+
+        a_i = np.add.reduceat(dot(jy, jy), starts)
+        g_y = np.add.reduceat(dot(jy, E), starts)
+        WY = np.add.reduceat(dot(JG, jy), starts, axis=1)
+        if anc is not None:
+            # Margin anchors (#254): globals + the anchored span's y_i, no
+            # x_ij — they add to U/g, to the span blocks a_i/g_y and to the
+            # global↔span coupling WY, and nothing else.
+            aex, aey, ageo = at.margins
+            aw = anc.weight * np.ones(anc.n)
+            if d2 > 0.0:
+                aw = aw / np.sqrt(1.0 + at.margins_r2 / d2)
+            a_sw = np.sqrt(aw)
+            JA, ajx, ajy = self.global_columns(at, ageo, a_sw, dR, active)
+            # ∂/∂x_m on that anchor's margin column.
+            m, k = anc.n, np.arange(anc.n)
+            JA[self.n_cam + anc.margin, k] = ajx[:m]
+            JA[self.n_cam + anc.margin, m + k] = ajx[m:]
+            aE = np.concatenate([a_sw * aex, a_sw * aey])
+            U += JA @ JA.T
+            gg += JA @ aE
+
+            def adot(u, v):
+                uv = u * v
+                return (uv[..., :m] + uv[..., m:]) @ on_span
+
+            a_i = a_i + adot(ajy, ajy)
+            g_y = g_y + adot(ajy, aE)
+            WY = WY + adot(JA, ajy)
+        if self.glyphs is not None:
+            # Letter sizes (#321): a term of the globals alone.
+            gr, ggeo = at.glyphs
+            gJ = self._glyph_columns(at, ggeo, dR, active)
+            U += gJ @ gJ.T
+            gg += gJ @ gr
+        p = at.p
+        # shear penalty: E += λs·p₀² → U₀₀ += λs, g₀ += λs·p₀
+        U[0, 0] += self.shear_cost
+        gg[0] += self.shear_cost * float(p[0])
+        # yaw/roll prior, same form on rvec[1], rvec[2]
+        for c in (1, 2):
+            U[c, c] += self.yaw_roll_cost
+            gg[c] += self.yaw_roll_cost * float(p[c])
+        sf = self.spine_free
+        if sf is not None:
+            # sign hinge on γ and the ln-s prior (see SpineFree)
+            ig = self.i_gamma
+            g = float(p[ig])
+            if sf.sign * g < 0.0:
+                U[ig, ig] += sf.sign_cost * sf.sign * sf.sign
+                gg[ig] += sf.sign_cost * sf.sign * sf.sign * g
+            U[ig + 1, ig + 1] += sf.s_cost
+            gg[ig + 1] += sf.s_cost * (float(p[ig + 1]) - sf.ln_s0)
+        ff = self.focal_free
+        if ff is not None:
+            i_f = self.i_focal
+            U[i_f, i_f] += ff.cost
+            gg[i_f] += ff.cost * (float(p[i_f]) - ff.ln_f0)
+        if self.cubic_cost > 0.0 and not freeze_curl:
+            # L2 on the RAW slopes — the clamp does not gate this penalty
+            # (it is what pulls a railed coefficient back inside).
+            for c in (6, 7):
+                U[c, c] += self.cubic_cost
+                gg[c] += self.cubic_cost * float(p[c])
+        return (U, gg, a_i, g_y, WY, dot(jy, jx), dot(jx, jx), dot(jx, E),
+                dot(JG, jx))
+
+
+class _View:
+    """One parameter vector: its camera and sheet unpacked, and (after
+    `Objective.evaluate`) the residuals and geometry computed there."""
+
+    __slots__ = ("p", "obj", "R", "t", "alpha", "beta", "cx", "cy", "f",
+                 "spine", "cost", "lines", "lines_r2", "margins",
+                 "margins_r2", "glyphs")
+
+    def __init__(self, obj: Objective, pvec):
+        p = np.asarray(pvec, dtype=np.float64)
+        self.p, self.obj = p, obj
+        self.R, self.t = _rodrigues(p[0:3]), p[3:6]
+        self.alpha, self.beta, self.cx, self.cy = obj.unpack_shape(p)
+        self.f = obj.focal_of(p)
+        self.spine = obj.spine_of(p)
+
+    def dR(self) -> np.ndarray:
+        return _rodrigues_derivatives(self.p[0:3], self.R)
+
+    def active(self) -> tuple[float, float]:
+        """dα/d(raw α), dβ/d(raw β). The clip is handled like
+        autodiff-of-clamp: zero when railed. The soft one (#259),
+        d(C·tanh(r/C))/dr = 1 − tanh², never is."""
+        out = []
+        for raw in (float(self.p[6]), float(self.p[7])):
+            if self.obj.soft_clip:
+                out.append(1.0 - math.tanh(raw / CURL_CLIP) ** 2)
+            else:
+                out.append(1.0 if -CURL_CLIP < raw < CURL_CLIP else 0.0)
+        return out[0], out[1]
 
 
 @dataclass
@@ -496,33 +745,37 @@ class LMResult:
     evaluations: int
 
 
-def _dz_dalpha(x, cubic_w=None):
-    """∂z/∂α of the cubic (effective α), plain or on u = x / W."""
-    if cubic_w is None:
-        return x ** 3 - 2.0 * x ** 2 + x
-    u = x / cubic_w
-    return cubic_w * (u ** 3 - 2.0 * u ** 2 + u)
+def _dz_dshape(x, cubic_w=None):
+    """(∂z/∂α, ∂z/∂β) of the cubic (effective α, β), on x or u = x / W."""
+    w = cubic_w or 1.0
+    u = x / w
+    u2 = u * u
+    return w * ((u2 - 2.0 * u + 1.0) * u), w * (u2 * (u - 1.0))
 
 
-def _dz_dbeta(x, cubic_w=None):
-    if cubic_w is None:
-        return x ** 3 - x ** 2
-    u = x / cubic_w
-    return cubic_w * (u ** 3 - u ** 2)
+def _dzp_dshape(x, cubic_w=None):
+    """(∂z′/∂α, ∂z′/∂β) of the cubic."""
+    u = x / (cubic_w or 1.0)
+    return (3.0 * u - 4.0) * u + 1.0, (3.0 * u - 2.0) * u
+
+
+def _skew(v) -> np.ndarray:
+    a, b, c = v
+    return np.array([[0.0, -c, b], [c, 0.0, -a], [-b, a, 0.0]])
 
 
 def _rodrigues(rvec) -> np.ndarray:
     """Axis-angle → 3×3 rotation (same convention as cv2.Rodrigues)."""
-    r = np.asarray(rvec, dtype=np.float64).ravel()
-    theta = float(np.linalg.norm(r))
+    a, b, c = (float(v) for v in np.asarray(rvec).ravel())
+    theta = math.sqrt(a * a + b * b + c * c)
     if theta < 1e-12:
         return np.eye(3)
-    k = r / theta
-    K = np.array([[0.0, -k[2], k[1]],
-                  [k[2], 0.0, -k[0]],
-                  [-k[1], k[0], 0.0]])
-    return (np.eye(3) + np.sin(theta) * K
-            + (1.0 - np.cos(theta)) * (K @ K))
+    a, b, c = a / theta, b / theta, c / theta
+    s, k = math.sin(theta), 1.0 - math.cos(theta)
+    return np.array([
+        [1.0 - k * (b * b + c * c), k * a * b - s * c, k * a * c + s * b],
+        [k * a * b + s * c, 1.0 - k * (a * a + c * c), k * b * c - s * a],
+        [k * a * c - s * b, k * b * c + s * a, 1.0 - k * (a * a + b * b)]])
 
 
 def _rodrigues_derivatives(rvec, R: np.ndarray) -> np.ndarray:
@@ -531,23 +784,16 @@ def _rodrigues_derivatives(rvec, R: np.ndarray) -> np.ndarray:
         ∂R/∂rᵢ = ( rᵢ[r]ₓ + [ r × ((I−R)eᵢ) ]ₓ ) / ‖r‖² · R
 
     with the θ→0 limit [eᵢ]ₓ. Returns a (3, 3, 3) array indexed [i, row, col]."""
-    r = np.asarray(rvec, dtype=np.float64).ravel()
-    theta2 = float(r @ r)
-
-    def skew(v):
-        return np.array([[0.0, -v[2], v[1]],
-                         [v[2], 0.0, -v[0]],
-                         [-v[1], v[0], 0.0]])
-
+    r = [float(v) for v in np.asarray(rvec).ravel()]
+    theta2 = r[0] * r[0] + r[1] * r[1] + r[2] * r[2]
     if theta2 < 1e-14:
-        return np.stack([skew(e) for e in np.eye(3)])
-    rx = skew(r)
-    out = np.empty((3, 3, 3))
+        return np.stack([_skew(e) for e in np.eye(3)])
+    M = []
     for i in range(3):
-        imr = np.eye(3)[i] - R[:, i]           # (I − R)·eᵢ
-        m = (r[i] * rx + skew(np.cross(r, imr))) / theta2
-        out[i] = m @ R
-    return out
+        a, b, c = (float(i == k) - float(R[k, i]) for k in range(3))   # (I − R)·eᵢ
+        cr = (r[1] * c - r[2] * b, r[2] * a - r[0] * c, r[0] * b - r[1] * a)
+        M.append(_skew([r[i] * r[k] + cr[k] for k in range(3)]))
+    return np.stack(M) @ R / theta2
 
 
 # Accelerate's vectorised matmul raises SPURIOUS FPE warnings (divide-by-zero /
@@ -564,29 +810,30 @@ def minimize(objective: Objective, x0, *, max_iterations: int = 60,
     `freeze_curl` zeroes the α/β Jacobian columns and pins their step, so the
     solver fits pose (and the page dims that follow) around a caller-fixed
     curl — used by the divergence retry and by manual-curl overrides."""
-    n_cam = objective.n_cam
     # The global block: camera (n_cam) + one page-x per margin (#254).
     n_glob = objective.n_glob
-    anc = objective.anchors
     span_counts = np.asarray(objective.span_counts, dtype=int)
     nspans = span_counts.size
-    # Row 0 is the page origin (globals only); local rows start at 1 and are
-    # contiguous per span, so every per-span reduction is one reduceat.
     if nspans == 0 or np.any(span_counts <= 0):
         raise ValueError(f"LM needs >= 1 keypoint per span, got {span_counts}")
-    starts = np.concatenate([[0], np.cumsum(span_counts)[:-1]])
+    starts = objective.starts
     sid = np.repeat(np.arange(nspans), span_counts)
 
     p = np.asarray(x0, dtype=np.float64).copy()
     dim = p.size
-    cost = objective(p)
+    at = objective.evaluate(p)
+    cost = at.cost
     lam = float(initial_lambda)
     rejects = 0
     evals = 1
     iters = 0
     stall = 0
     delta = np.zeros(dim)
-
+    system = None
+    # Zeroed columns (curl, a known principal point) would leave the reduced
+    # system singular: these are pinned.
+    pinned = ((6, 7) if freeze_curl else ()) + (
+        (8, 9) if objective.fixed_pp else ())
     # Accelerate's vectorised matmul raises SPURIOUS FPE flags (divide-by-zero
     # / invalid) on perfectly finite operands — reproducible with a random
     # (8, N) @ (N, 8) product. Correctness is guarded by the explicit isfinite
@@ -594,183 +841,9 @@ def minimize(objective: Objective, x0, *, max_iterations: int = 60,
     with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
       while iters < max_iterations:
           iters += 1
-          # ---- Jacobian + normal-equation assembly (one O(N) pass) ----------
-          ex, ey, geo = objective.residuals(p)
-          x, y, z, zp, _alpha, _beta, R, pc0, pc1, inv_z, fz = geo
-
-          # IRLS: Gauss-Newton on the pseudo-Huber loss is plain least squares
-          # with weight dρ/d(r²); the accept test still uses the robust cost.
-          w = (objective.weights if objective.weights is not None
-               else np.ones_like(ex))
-          if objective.huber_delta > 0.0:
-              d2 = objective.huber_delta ** 2
-              r2 = w * (ex * ex + ey * ey)
-              w = w / np.sqrt(1.0 + r2 / d2)
-          s_w = np.sqrt(w)
-
-          dR = _rodrigues_derivatives(p[0:3], R)
-          alpha_raw, beta_raw = float(p[6]), float(p[7])
-          # Clip handled like autodiff-of-clamp: zero derivative when railed.
-          if objective.soft_clip:
-              # d(C·tanh(r/C))/dr = 1 − tanh²: never exactly zero (#259).
-              a_active = 0.0 if freeze_curl else 1.0 - np.tanh(alpha_raw / CURL_CLIP) ** 2
-              b_active = 0.0 if freeze_curl else 1.0 - np.tanh(beta_raw / CURL_CLIP) ** 2
-          else:
-              a_active = 0.0 if (freeze_curl or not (-CURL_CLIP < alpha_raw < CURL_CLIP)) else 1.0
-              b_active = 0.0 if (freeze_curl or not (-CURL_CLIP < beta_raw < CURL_CLIP)) else 1.0
-          cw = objective.cubic_w
-
-          ex = s_w * ex
-          ey = s_w * ey
-          jx3 = -fz * pc0 * inv_z
-          jy3 = -fz * pc1 * inv_z
-
-          def proj(v):
-              """(N,3) world-space column → weighted image-space Jacobian pair."""
-              return (s_w * (fz * v[..., 0] + jx3 * v[..., 2]),
-                      s_w * (fz * v[..., 1] + jy3 * v[..., 2]))
-
-          p3 = np.stack([x, y, z], axis=-1)                    # (N, 3)
-          JG = np.zeros((n_glob, 2, objective.n))
-          for a in range(3):
-              JG[a] = proj(p3 @ dR[a].T)
-          JG[3, 0] = s_w * fz
-          JG[4, 1] = s_w * fz
-          JG[5, 0] = s_w * jx3
-          JG[5, 1] = s_w * jy3
-          dz_a = _dz_dalpha(x, cw) * a_active
-          dz_b = _dz_dbeta(x, cw) * b_active
-          rz = R[:, 2]
-          JG[6] = proj(dz_a[:, None] * rz)
-          JG[7] = proj(dz_b[:, None] * rz)
-          if n_cam > 8:
-              JG[8, 0] = s_w
-              JG[9, 1] = s_w
-          sf = objective.spine_free
-          if sf is not None:
-              # ∂z/∂γ = e, ∂z/∂ln s = γ·e·|x − x₀|/s, e = exp(−|x − x₀|/s)
-              ig = objective.i_gamma
-              sp = objective.spine_of(p)
-              dx = np.abs(x - sp.x0)
-              e = np.exp(-dx / sp.s_x)
-              JG[ig] = proj((e)[:, None] * rz)
-              JG[ig + 1] = proj((sp.gamma * e * dx / sp.s_x)[:, None] * rz)
-          ff = objective.focal_free
-          if ff is not None:
-              # u = f·pc/z + c  →  ∂u/∂ln f = f·pc/z
-              JG[objective.i_focal, 0] = s_w * fz * pc0
-              JG[objective.i_focal, 1] = s_w * fz * pc1
-          if objective.fixed_pp:
-              JG[8] = 0.0
-              JG[9] = 0.0
-
-          # local columns: ∂X/∂y_i = R·e₂, ∂X/∂x_ij = R·(1, 0, z′)
-          jy_x, jy_y = proj(np.broadcast_to(R[:, 1], (objective.n, 3)))
-          jx_vec = R[:, 0] + zp[:, None] * R[:, 2]
-          jx_x, jx_y = proj(jx_vec)
-
-          U = np.einsum("aci,bci->ab", JG, JG)
-          gg = np.einsum("aci,ci->a", JG, np.stack([ex, ey]))
-          if anc is not None:
-              # Margin anchors (#254): globals + the anchored span's y_i, no
-              # x_ij — they add to U/g, to the span blocks a_i/g_y and to the
-              # global↔span coupling WY, and nothing else.
-              aex, aey, ageo = objective.anchor_residuals(p)
-              axm, aym, az, azp, _R, apc0, apc1, ainv, afz = ageo
-              aw = anc.weight * np.ones_like(aex)
-              if objective.huber_delta > 0.0:
-                  d2 = objective.huber_delta ** 2
-                  aw = aw / np.sqrt(1.0 + aw * (aex * aex + aey * aey) / d2)
-              a_sw = np.sqrt(aw)
-              ajx3 = -afz * apc0 * ainv
-              ajy3 = -afz * apc1 * ainv
-
-              def aproj(v, sw=a_sw, f=afz, jx=ajx3, jy=ajy3):
-                  return (sw * (f * v[..., 0] + jx * v[..., 2]),
-                          sw * (f * v[..., 1] + jy * v[..., 2]))
-
-              ap3 = np.stack([axm, aym, az], axis=-1)
-              JA = np.zeros((n_glob, 2, anc.n))
-              for a in range(3):
-                  JA[a] = aproj(ap3 @ dR[a].T)
-              JA[3, 0] = a_sw * afz
-              JA[4, 1] = a_sw * afz
-              JA[5, 0] = a_sw * ajx3
-              JA[5, 1] = a_sw * ajy3
-              JA[6] = aproj((_dz_dalpha(axm, cw) * a_active)[:, None] * rz)
-              JA[7] = aproj((_dz_dbeta(axm, cw) * b_active)[:, None] * rz)
-              if n_cam > 8:
-                  JA[8, 0] = a_sw
-                  JA[9, 1] = a_sw
-              if sf is not None:
-                  adx = np.abs(axm - sp.x0)
-                  ae = np.exp(-adx / sp.s_x)
-                  JA[ig] = aproj(ae[:, None] * rz)
-                  JA[ig + 1] = aproj((sp.gamma * ae * adx / sp.s_x)[:, None] * rz)
-              if ff is not None:
-                  JA[objective.i_focal, 0] = a_sw * afz * apc0
-                  JA[objective.i_focal, 1] = a_sw * afz * apc1
-              if objective.fixed_pp:
-                  JA[8] = 0.0
-                  JA[9] = 0.0
-              # ∂/∂x_m: R·(1, 0, z′(x_m)) on that anchor's margin column.
-              axv = aproj(R[:, 0] + azp[:, None] * R[:, 2])
-              cols = n_cam + anc.margin
-              JA[cols, 0, np.arange(anc.n)] = axv[0]
-              JA[cols, 1, np.arange(anc.n)] = axv[1]
-              aJy = aproj(np.broadcast_to(R[:, 1], (anc.n, 3)))
-              aE = np.stack([a_sw * aex, a_sw * aey])
-              U += np.einsum("aci,bci->ab", JA, JA)
-              gg += np.einsum("aci,ci->a", JA, aE)
-          if objective.glyphs is not None:
-              # Letter sizes (#321): a term of the globals alone.
-              gr, gJ = objective.glyph_jacobian(p, (6, 7) if freeze_curl else ())
-              U += gJ @ gJ.T
-              gg += gJ @ gr
-          # shear penalty: E += λs·p₀² → U₀₀ += λs, g₀ += λs·p₀
-          U[0, 0] += objective.shear_cost
-          gg[0] += objective.shear_cost * float(p[0])
-          # yaw/roll prior, same form on rvec[1], rvec[2]
-          for c in (1, 2):
-              U[c, c] += objective.yaw_roll_cost
-              gg[c] += objective.yaw_roll_cost * float(p[c])
-          if sf is not None:
-              # sign hinge on γ and the ln-s prior (see SpineFree)
-              g = float(p[ig])
-              if sf.sign * g < 0.0:
-                  U[ig, ig] += sf.sign_cost * sf.sign * sf.sign
-                  gg[ig] += sf.sign_cost * sf.sign * sf.sign * g
-              U[ig + 1, ig + 1] += sf.s_cost
-              gg[ig + 1] += sf.s_cost * (float(p[ig + 1]) - sf.ln_s0)
-          if ff is not None:
-              i_f = objective.i_focal
-              U[i_f, i_f] += ff.cost
-              gg[i_f] += ff.cost * (float(p[i_f]) - ff.ln_f0)
-          if objective.cubic_cost > 0.0 and not freeze_curl:
-              # L2 on the RAW slopes — the clamp does not gate this penalty
-              # (it is what pulls a railed coefficient back inside).
-              for c in (6, 7):
-                  U[c, c] += objective.cubic_cost
-                  gg[c] += objective.cubic_cost * float(p[c])
-
-          # ---- per-span arrowhead blocks (origin row carries no locals) -----
-          JGl = JG[:, :, 1:]
-          jyx, jyy = jy_x[1:], jy_y[1:]
-          jxx, jxy = jx_x[1:], jx_y[1:]
-          exl, eyl = ex[1:], ey[1:]
-          a_i = np.add.reduceat(jyx * jyx + jyy * jyy, starts)
-          g_y = np.add.reduceat(jyx * exl + jyy * eyl, starts)
-          WY = np.add.reduceat(JGl[:, 0] * jyx + JGl[:, 1] * jyy, starts, axis=1)
-          if anc is not None:
-              np.add.at(a_i, anc.span, aJy[0] * aJy[0] + aJy[1] * aJy[1])
-              np.add.at(g_y, anc.span, aJy[0] * aE[0] + aJy[1] * aE[1])
-              WYa = JA[:, 0] * aJy[0] + JA[:, 1] * aJy[1]       # (n_glob, M)
-              for k in range(anc.n):
-                  WY[:, anc.span[k]] += WYa[:, k]
-          b_j = jyx * jxx + jyy * jxy
-          c_j = jxx * jxx + jxy * jxy
-          g_x = jxx * exl + jxy * eyl
-          WX = JGl[:, 0] * jxx + JGl[:, 1] * jxy          # (n_cam, N_local)
+          if system is None:
+              system = objective.linearise(at, freeze_curl)
+          U, gg, a_i, g_y, WY, b_j, c_j, g_x, WX = system
 
           while True:
               # ---- damped arrowhead elimination (Sherman-Morrison) ----------
@@ -792,16 +865,11 @@ def minimize(objective: Objective, x0, *, max_iterations: int = 60,
               Sc -= (WX / c_d) @ WX.T
               Sc -= (HW / s_i) @ HW.T
               rhs = -gg + WX @ (g_x / c_d) + HW @ (hat_g / s_i)
-              pinned = ((6, 7) if freeze_curl else ()) + (
-                  (8, 9) if objective.fixed_pp else ())
-              if pinned:
-                  # Zeroed columns (curl, a known principal point) would
-                  # leave the system singular.
-                  for f in pinned:
-                      Sc[f, :] = 0.0
-                      Sc[:, f] = 0.0
-                      Sc[f, f] = 1.0
-                      rhs[f] = 0.0
+              for f in pinned:
+                  Sc[f, :] = 0.0
+                  Sc[:, f] = 0.0
+                  Sc[f, f] = 1.0
+                  rhs[f] = 0.0
               try:
                   dg = np.linalg.solve(Sc, rhs)
               except np.linalg.LinAlgError:
@@ -835,11 +903,12 @@ def minimize(objective: Objective, x0, *, max_iterations: int = 60,
               if rejects >= 6 or lam > 1e10:
                   break
               continue
-          new_cost = objective(p_new)
+          tried = objective.evaluate(p_new, near=at)
+          new_cost = tried.cost
           evals += 1
           if new_cost < cost:
               rel = (cost - new_cost) / max(cost, 1e-300)
-              p = p_new
+              p, at, system = p_new, tried, None
               cost = new_cost
               lam = max(lam / 3.0, 1e-12)
               rejects = 0
