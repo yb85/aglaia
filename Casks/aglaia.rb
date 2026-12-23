@@ -8,8 +8,8 @@
 #   built on a Mac, after the other files. `scripts/release_macos.sh` prints both
 #   (also in SHA256SUMS.txt of the release). See docs/distribution.md.
 cask "aglaia" do
-  version "1.0.1"
-  sha256 "ab48277f39ae43226583e179e4cd38314950eab024734e22f6a4a2a9328d3004"
+  version "1.0.2"
+  sha256 "41dcae58f86909e551fcc9af7f78459af7adbdd627daba4fdc0df7baea77fc03"
 
   url "https://github.com/yb85/aglaia/releases/download/v#{version}/Aglaia-#{version}.dmg",
       verified: "github.com/yb85/aglaia/"
