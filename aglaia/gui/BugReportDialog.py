@@ -23,8 +23,8 @@ import sys
 import traceback
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
 
+from aglaia import update_check
 from aglaia.version import get_version
 
 from PySide6.QtCore import Qt
@@ -40,81 +40,6 @@ APP_VERSION = get_version()
 
 # Config keys whose values we never write to the report.
 _SECRET_HINT = ("key", "token", "secret", "password", "api")
-
-
-RELEASES_URL = GIT_REPO + "/releases/latest"
-
-# The app's own update endpoint (a Cloudflare Pages Function that proxies the
-# latest GitHub release). Probing it with our telemetry User-Agent lets the
-# maintainer see the version/OS/arch spread of the install base — nothing more.
-UPDATE_ENDPOINT = "https://aglaia.bibli.cc/api/latest"
-
-_UPDATE_TTL_S = 6 * 3600      # re-check at most every 6 h
-_update_cache: dict = {"at": -1e18, "ok": True}
-
-
-def _ver_tuple(s: str) -> tuple[int, ...]:
-    import re
-    nums = [int(n) for n in re.findall(r"\d+", s or "")][:3]
-    return tuple(nums + [0] * (3 - len(nums)))
-
-
-def telemetry_user_agent() -> str:
-    """Privacy-respectful UA: app version + OS + arch only, no identifier.
-
-    Example: ``Aglaia/0.1.0 (macOS 14.5; arm64)``. This is the *entire*
-    telemetry payload — the update endpoint parses it for aggregate
-    version/platform stats; there is no cookie, account, or device id."""
-    import platform
-    sysname = platform.system()
-    os_name = {"Darwin": "macOS", "Windows": "Windows",
-               "Linux": "Linux"}.get(sysname, sysname or "unknown")
-    if sysname == "Darwin":
-        os_ver = platform.mac_ver()[0] or platform.release()
-    elif sysname == "Windows":
-        os_ver = platform.release()
-    else:
-        os_ver = platform.release()
-    arch = platform.machine() or "unknown"
-    return f"Aglaia/{APP_VERSION} ({os_name} {os_ver}; {arch})"
-
-
-def latest_release_version(timeout: float = 3.0) -> Optional[str]:
-    """Latest version from the app's update endpoint (leading 'v' stripped),
-    or None. The request carries `telemetry_user_agent()`."""
-    import json
-    import urllib.request
-
-    from aglaia import net as _net
-    req = urllib.request.Request(
-        UPDATE_ENDPOINT,
-        headers={"Accept": "application/json",
-                 "User-Agent": telemetry_user_agent()})
-    with _net.urlopen(req, timeout=timeout) as resp:
-        data = json.load(resp)
-    tag = (data.get("version") or "").strip().lstrip("vV")
-    return tag or None
-
-
-def is_up_to_date() -> bool:
-    """True when this build is at least the latest GitHub release.
-
-    Cached (6 h) and FAIL-OPEN: any error — no releases yet, 404, offline,
-    timeout — returns True, so a network hiccup never blocks the bug report
-    or nags falsely. Only a confirmed newer release flips it to False."""
-    import time
-    now = time.monotonic()
-    if now - _update_cache["at"] < _UPDATE_TTL_S:
-        return _update_cache["ok"]
-    ok = True
-    try:
-        latest = latest_release_version()
-        if latest:
-            ok = _ver_tuple(APP_VERSION) >= _ver_tuple(latest)
-    except Exception:
-        ok = True
-    _update_cache.update(at=now, ok=ok)
-    return ok
 
 
 def version_tag() -> str:
@@ -139,8 +64,11 @@ def open_bug_report(main_window) -> None:
     """Entry point. Warns (politely) when the build is out of date before
     letting the user file a report — a stale-version bug wastes everyone's
     time. Upgrade / submit-anyway / cancel."""
-    if not is_up_to_date():
-        from PySide6.QtWidgets import QMessageBox
+    # Same check, same once-a-day limit as the notice. A version whose notice
+    # was hidden still counts here.
+    update_check.check()
+    if update_check.available_version(include_hidden=True):
+        command = update_check.upgrade_command()
         box = QMessageBox(main_window)
         box.setWindowTitle(QMessageBox.tr("Update available"))
         box.setIcon(QMessageBox.Icon.Warning)
@@ -149,7 +77,11 @@ def open_bug_report(main_window) -> None:
             "Many bugs are already fixed upstream — filing one from an old "
             "build can waste time for you and the maintainers. Please "
             "upgrade and check whether the problem is still there first."))
-        up = box.addButton(QMessageBox.tr("Upgrade"),
+        if command:
+            box.setInformativeText(QMessageBox.tr(
+                "To upgrade, run this command in a terminal:") + "\n" + command)
+        up = box.addButton(QMessageBox.tr("Copy the command") if command
+                           else QMessageBox.tr("Upgrade"),
                            QMessageBox.ButtonRole.AcceptRole)
         anyway = box.addButton(
             QMessageBox.tr("I understand, submit anyway"),
@@ -160,8 +92,11 @@ def open_bug_report(main_window) -> None:
         clicked = box.clickedButton()
         if clicked is up:
             from PySide6.QtCore import QUrl
-            from PySide6.QtGui import QDesktopServices
-            QDesktopServices.openUrl(QUrl(RELEASES_URL))
+            from PySide6.QtGui import QDesktopServices, QGuiApplication
+            if command:
+                QGuiApplication.clipboard().setText(command)
+            else:
+                QDesktopServices.openUrl(QUrl(update_check.RELEASES_URL))
             return
         if clicked is not anyway:
             return

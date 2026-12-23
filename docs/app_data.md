@@ -39,7 +39,8 @@ SQLite, created + seeded on first connect (`aglaia/app_data/db.py`). Tables:
 - `config(key TEXT PK, value TEXT)` — JSON-encoded values; `get(key,
   default)` / `set(key, value)`. Canonical keys (`KEY_*`): theme,
   language, OCR defaults, export defaults, worker count, OCR DPI,
-  confidence gate, models dir, … `bootstrap()` seeds missing keys from
+  confidence gate, models dir, the update check (`update_check` on/off,
+  `update_checked_at`, `update_latest`, `update_hidden`), … `bootstrap()` seeds missing keys from
   `config/config_default.yaml` + `BUILTIN_DEFAULTS`.
 - `recent_projects(path PK, name, opened_at, scan_count)` — startup picker.
 - `plugins(path PK, kind, sha256, status, added_at)` — accepted drop-in

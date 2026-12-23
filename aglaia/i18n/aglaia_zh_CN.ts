@@ -123,118 +123,118 @@ Waiting on %s:%d…
 <context>
     <name>BugReportDialog</name>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="213"/>
+        <location filename="../gui/BugReportDialog.py" line="148"/>
         <source>Report a bug</source>
         <translation>报告问题</translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="218"/>
+        <location filename="../gui/BugReportDialog.py" line="153"/>
         <source>Include in the report:</source>
         <translation>报告中包含：</translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="221"/>
+        <location filename="../gui/BugReportDialog.py" line="156"/>
         <source>Machine + OS info</source>
         <translation>机器与系统信息</translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="222"/>
+        <location filename="../gui/BugReportDialog.py" line="157"/>
         <source>Enabled backends</source>
         <translation>已启用的后端</translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="223"/>
+        <location filename="../gui/BugReportDialog.py" line="158"/>
         <source>Current pipeline</source>
         <translation>当前流水线</translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="224"/>
+        <location filename="../gui/BugReportDialog.py" line="159"/>
         <source>Current settings</source>
         <translation>当前设置</translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="225"/>
+        <location filename="../gui/BugReportDialog.py" line="160"/>
         <source>Memory usage</source>
         <translation>内存占用</translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="226"/>
+        <location filename="../gui/BugReportDialog.py" line="161"/>
         <source>Thread stack traces</source>
         <translation>线程堆栈跟踪</translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="227"/>
-        <location filename="../gui/BugReportDialog.py" line="297"/>
+        <location filename="../gui/BugReportDialog.py" line="162"/>
+        <location filename="../gui/BugReportDialog.py" line="232"/>
         <source>Console logs</source>
         <translation>控制台日志</translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="235"/>
+        <location filename="../gui/BugReportDialog.py" line="170"/>
         <source>Problematic scan:</source>
         <translation>有问题的扫描：</translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="237"/>
+        <location filename="../gui/BugReportDialog.py" line="172"/>
         <source>— none —</source>
         <translation>— 无 —</translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="242"/>
+        <location filename="../gui/BugReportDialog.py" line="177"/>
         <source>Selecting a scan attaches its stage images (raw → output).</source>
         <translation>选择一个扫描会附带其各阶段图像（原始 → 输出）。</translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="247"/>
+        <location filename="../gui/BugReportDialog.py" line="182"/>
         <source>Generate report in project folder</source>
         <translation>在项目文件夹中生成报告</translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="277"/>
+        <location filename="../gui/BugReportDialog.py" line="212"/>
         <source>Report failed</source>
         <translation>报告生成失败</translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="278"/>
+        <location filename="../gui/BugReportDialog.py" line="213"/>
         <source>Could not create the report folder: {e}</source>
         <translation>无法创建报告文件夹：{e}</translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="291"/>
+        <location filename="../gui/BugReportDialog.py" line="226"/>
         <source>Machine &amp; OS</source>
         <translation>机器与系统</translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="292"/>
+        <location filename="../gui/BugReportDialog.py" line="227"/>
         <source>Backends</source>
         <translation>后端</translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="293"/>
+        <location filename="../gui/BugReportDialog.py" line="228"/>
         <source>Pipeline</source>
         <translation>流水线</translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="294"/>
+        <location filename="../gui/BugReportDialog.py" line="229"/>
         <source>Settings</source>
         <translation>设置</translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="295"/>
+        <location filename="../gui/BugReportDialog.py" line="230"/>
         <source>Memory</source>
         <translation>内存</translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="296"/>
+        <location filename="../gui/BugReportDialog.py" line="231"/>
         <source>Thread stacks</source>
         <translation>线程堆栈</translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="532"/>
+        <location filename="../gui/BugReportDialog.py" line="467"/>
         <source>Report generated</source>
         <translation>报告已生成</translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="535"/>
+        <location filename="../gui/BugReportDialog.py" line="470"/>
         <source>Saved to &lt;b&gt;{folder}&lt;/b&gt;{imgs}.&lt;br&gt;&lt;br&gt;To submit:&lt;br&gt;1. &lt;a href=&quot;{search}&quot;&gt;Check it isn&apos;t already reported&lt;/a&gt;.&lt;br&gt;2. &lt;b&gt;Review report.md&lt;/b&gt; and remove anything sensitive.&lt;br&gt;3. Sign in to GitHub, open &lt;a href=&quot;{url}&quot;&gt;a new issue&lt;/a&gt;.&lt;br&gt;4. Paste &lt;code&gt;report.md&lt;/code&gt; into the body.&lt;br&gt;5. Drag the images from &lt;code&gt;images/&lt;/code&gt; in.&lt;br&gt;6. Add your description + comments, then submit.&lt;br&gt;&lt;br&gt;&lt;i&gt;See HOW_TO_SUBMIT.md in the folder.&lt;/i&gt;</source>
         <translation>已保存到 &lt;b&gt;{folder}&lt;/b&gt;{imgs}。&lt;br&gt;&lt;br&gt;提交步骤：&lt;br&gt;1. &lt;a href=&quot;{search}&quot;&gt;检查是否已有相同报告&lt;/a&gt;。&lt;br&gt;2. &lt;b&gt;检查 report.md&lt;/b&gt;，删除任何敏感内容。&lt;br&gt;3. 登录 GitHub，打开 &lt;a href=&quot;{url}&quot;&gt;新建 issue&lt;/a&gt;。&lt;br&gt;4. 将 &lt;code&gt;report.md&lt;/code&gt; 粘贴到正文。&lt;br&gt;5. 把 &lt;code&gt;images/&lt;/code&gt; 中的图片拖入。&lt;br&gt;6. 添加描述和备注，然后提交。&lt;br&gt;&lt;br&gt;&lt;i&gt;参见文件夹中的 HOW_TO_SUBMIT.md。&lt;/i&gt;</translation>
     </message>
@@ -4394,7 +4394,7 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 <context>
     <name>QDialog</name>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="189"/>
+        <location filename="../gui/BugReportDialog.py" line="124"/>
         <source>Diagnostics</source>
         <translation>诊断</translation>
     </message>
@@ -4402,7 +4402,7 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 <context>
     <name>QDialogButtonBox</name>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="198"/>
+        <location filename="../gui/BugReportDialog.py" line="133"/>
         <source>Copy</source>
         <translation>复制</translation>
     </message>
@@ -4410,12 +4410,12 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 <context>
     <name>QMessageBox</name>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="145"/>
+        <location filename="../gui/BugReportDialog.py" line="73"/>
         <source>Update available</source>
         <translation>有可用更新</translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="148"/>
+        <location filename="../gui/BugReportDialog.py" line="76"/>
         <source>You&apos;re not running the latest version of Aglaïa.
 
 Many bugs are already fixed upstream — filing one from an old build can waste time for you and the maintainers. Please upgrade and check whether the problem is still there first.</source>
@@ -4424,17 +4424,27 @@ Many bugs are already fixed upstream — filing one from an old build can waste 
 许多问题已在上游修复 — 用旧版本提交报告可能浪费你和维护者的时间。请先升级并确认问题是否仍然存在。</translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="152"/>
+        <location filename="../gui/BugReportDialog.py" line="82"/>
+        <source>To upgrade, run this command in a terminal:</source>
+        <translation>要升级，请在终端中运行此命令：</translation>
+    </message>
+    <message>
+        <location filename="../gui/BugReportDialog.py" line="83"/>
+        <source>Copy the command</source>
+        <translation>复制命令</translation>
+    </message>
+    <message>
+        <location filename="../gui/BugReportDialog.py" line="84"/>
         <source>Upgrade</source>
         <translation>升级</translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="155"/>
+        <location filename="../gui/BugReportDialog.py" line="87"/>
         <source>I understand, submit anyway</source>
         <translation>我明白，仍要提交</translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="157"/>
+        <location filename="../gui/BugReportDialog.py" line="89"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
@@ -4841,13 +4851,13 @@ Image…</source>
     </message>
     <message>
         <location filename="../gui/SettingsTab.py" line="420"/>
-        <location filename="../gui/SettingsTab.py" line="465"/>
+        <location filename="../gui/SettingsTab.py" line="477"/>
         <source>&lt;i&gt;Effective: &lt;a href=&quot;{p}&quot;&gt;{p}&lt;/a&gt;&lt;/i&gt;</source>
         <translation>&lt;i&gt;实际生效：&lt;a href=&quot;{p}&quot;&gt;{p}&lt;/a&gt;&lt;/i&gt;</translation>
     </message>
     <message>
         <location filename="../gui/SettingsTab.py" line="424"/>
-        <location filename="../gui/SettingsTab.py" line="495"/>
+        <location filename="../gui/SettingsTab.py" line="507"/>
         <source>Click to reveal in your file manager</source>
         <translation>点击在文件管理器中显示</translation>
     </message>
@@ -4862,12 +4872,22 @@ Image…</source>
         <translation>{name} v{ver}</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="444"/>
+        <location filename="../gui/SettingsTab.py" line="445"/>
+        <source>Look for a new version once a day</source>
+        <translation>每天检查一次新版本</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="450"/>
+        <source>This sends the version of Aglaïa, the system and its version, and the processor type to aglaia.bibli.cc, which also records the country. Nothing is installed.</source>
+        <translation>这会将 Aglaïa 的版本、操作系统及其版本和处理器类型发送到 aglaia.bibli.cc，该网站还会记录所在国家/地区。不会安装任何内容。</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="456"/>
         <source>About Aglaïa…</source>
         <translation>关于 Aglaïa…</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="503"/>
+        <location filename="../gui/SettingsTab.py" line="515"/>
         <source>Open .agl files with this app</source>
         <translation>用此应用打开 .agl 文件</translation>
     </message>
@@ -4933,37 +4953,37 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
         <translation>ML 模型目录：</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="476"/>
+        <location filename="../gui/SettingsTab.py" line="488"/>
         <source>Project dir:</source>
         <translation>项目目录：</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="477"/>
+        <location filename="../gui/SettingsTab.py" line="489"/>
         <source>Export dir:</source>
         <translation>导出目录：</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="487"/>
+        <location filename="../gui/SettingsTab.py" line="499"/>
         <source>&lt;i&gt;Data folder: &lt;a href=&quot;{p}&quot;&gt;{p}&lt;/a&gt;&lt;/i&gt;&lt;br&gt;&lt;i&gt;Settings: &lt;a href=&quot;{db}&quot;&gt;aglaia-config.db&lt;/a&gt;, inside it&lt;/i&gt;</source>
         <translation>&lt;i&gt;数据文件夹：&lt;a href=&quot;{p}&quot;&gt;{p}&lt;/a&gt;&lt;/i&gt;&lt;br&gt;&lt;i&gt;设置：其中的 &lt;a href=&quot;{db}&quot;&gt;aglaia-config.db&lt;/a&gt;&lt;/i&gt;</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="505"/>
+        <location filename="../gui/SettingsTab.py" line="517"/>
         <source>Unregister</source>
         <translation>取消注册</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="515"/>
+        <location filename="../gui/SettingsTab.py" line="527"/>
         <source>Available only from the installed Aglaïa.app — not a CLI / source run.</source>
         <translation>仅可从已安装的 Aglaïa.app 使用 — 不适用于 CLI / 源码运行。</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="540"/>
+        <location filename="../gui/SettingsTab.py" line="552"/>
         <source>File-type registration</source>
         <translation>文件类型注册</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="540"/>
+        <location filename="../gui/SettingsTab.py" line="552"/>
         <source>File-type registration failed</source>
         <translation>文件类型注册失败</translation>
     </message>
@@ -4982,164 +5002,164 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
         <translation>Aglaïa 扫描仪</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="702"/>
+        <location filename="../gui/StartupWindow.py" line="703"/>
         <source>Tip the developer!</source>
         <translation>赞赏开发者！</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="703"/>
+        <location filename="../gui/StartupWindow.py" line="704"/>
         <source>Aglaïa homepage</source>
         <translation>Aglaïa 主页</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="704"/>
+        <location filename="../gui/StartupWindow.py" line="705"/>
         <source>Git code repo</source>
         <translation>Git 代码仓库</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="710"/>
+        <location filename="../gui/StartupWindow.py" line="711"/>
         <source>Quit</source>
         <translation>退出</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="740"/>
-        <location filename="../gui/StartupWindow.py" line="1018"/>
+        <location filename="../gui/StartupWindow.py" line="751"/>
+        <location filename="../gui/StartupWindow.py" line="1029"/>
         <source>Open project</source>
         <translation>打开项目</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="741"/>
+        <location filename="../gui/StartupWindow.py" line="752"/>
         <source>Pick an existing .agl file</source>
         <translation>选择已有的 .agl 文件</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="781"/>
-        <location filename="../gui/StartupWindow.py" line="878"/>
+        <location filename="../gui/StartupWindow.py" line="792"/>
+        <location filename="../gui/StartupWindow.py" line="889"/>
         <source>New project</source>
         <translation>新建项目</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="782"/>
+        <location filename="../gui/StartupWindow.py" line="793"/>
         <source>Capture from camera or import files</source>
         <translation>从摄像头采集或导入文件</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="875"/>
+        <location filename="../gui/StartupWindow.py" line="886"/>
         <source>← Back</source>
         <translation>← 返回</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="891"/>
+        <location filename="../gui/StartupWindow.py" line="902"/>
         <source>Name</source>
         <translation>名称</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="893"/>
+        <location filename="../gui/StartupWindow.py" line="904"/>
         <source>my-book</source>
         <translation>my-book</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="899"/>
+        <location filename="../gui/StartupWindow.py" line="910"/>
         <source>Parent folder</source>
         <translation>父文件夹</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="916"/>
+        <location filename="../gui/StartupWindow.py" line="927"/>
         <source>Camera</source>
         <translation>摄像头</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="924"/>
+        <location filename="../gui/StartupWindow.py" line="935"/>
         <source>From capture</source>
         <translation>从采集</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="925"/>
+        <location filename="../gui/StartupWindow.py" line="936"/>
         <source>Live webcam / Continuity Camera</source>
         <translation>实时摄像头 / 连续互通相机</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="940"/>
+        <location filename="../gui/StartupWindow.py" line="951"/>
         <source>Input DPI (images only)</source>
         <translation>输入 DPI（仅图像）</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="950"/>
+        <location filename="../gui/StartupWindow.py" line="961"/>
         <source>Assumed resolution for imported images. Scanned PDFs are measured when you drop them.</source>
         <translation>导入图像的假定分辨率。扫描版 PDF 会在拖入时进行测量。</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="962"/>
+        <location filename="../gui/StartupWindow.py" line="973"/>
         <source>Measure…</source>
         <translation>测量…</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="972"/>
+        <location filename="../gui/StartupWindow.py" line="983"/>
         <source>From files</source>
         <translation>从文件</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="973"/>
+        <location filename="../gui/StartupWindow.py" line="984"/>
         <source>Click or drop PDFs / images</source>
         <translation>点击或拖放 PDF / 图像</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="994"/>
+        <location filename="../gui/StartupWindow.py" line="1005"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="997"/>
+        <location filename="../gui/StartupWindow.py" line="1008"/>
         <source>Create</source>
         <translation>创建</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="1025"/>
+        <location filename="../gui/StartupWindow.py" line="1036"/>
         <source>Pick a .agl (or legacy .scanproj.sqlite) file: {path}</source>
         <translation>选择 .agl（或旧版 .scanproj.sqlite）文件：{path}</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="1062"/>
+        <location filename="../gui/StartupWindow.py" line="1073"/>
         <source>Project no longer exists: {path}</source>
         <translation>项目已不存在：{path}</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="1089"/>
+        <location filename="../gui/StartupWindow.py" line="1100"/>
         <source>Choose folder…</source>
         <translation>选择文件夹…</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="1093"/>
+        <location filename="../gui/StartupWindow.py" line="1104"/>
         <source>Choose folder</source>
         <translation>选择文件夹</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="1102"/>
+        <location filename="../gui/StartupWindow.py" line="1113"/>
         <source>Pick a project name first.</source>
         <translation>请先输入项目名称。</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="1105"/>
+        <location filename="../gui/StartupWindow.py" line="1116"/>
         <source>Parent folder does not exist: {path}</source>
         <translation>父文件夹不存在：{path}</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="1126"/>
+        <location filename="../gui/StartupWindow.py" line="1137"/>
         <source>Drop at least one PDF or image first.</source>
         <translation>请先拖入至少一个 PDF 或图像。</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="1186"/>
+        <location filename="../gui/StartupWindow.py" line="1197"/>
         <source>Scanned PDF resolution: {dpi} dpi</source>
         <translation>扫描版 PDF 分辨率：{dpi} dpi</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="1191"/>
+        <location filename="../gui/StartupWindow.py" line="1202"/>
         <source>Resolution not measured: using {dpi} dpi from the page size in the file, which may be wrong.</source>
         <translation>未测量分辨率：使用根据文件页面尺寸得出的 {dpi} dpi，该值可能有误。</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="1195"/>
+        <location filename="../gui/StartupWindow.py" line="1206"/>
         <source>Incomplete selection</source>
         <translation>选择不完整</translation>
     </message>
@@ -5201,6 +5221,34 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
         <location filename="../gui/ModelDownloaderTab.py" line="412"/>
         <source>Surya weights ready.</source>
         <translation>Surya 权重已就绪。</translation>
+    </message>
+</context>
+<context>
+    <name>UpdateNotice</name>
+    <message>
+        <location filename="../gui/UpdateNotice.py" line="94"/>
+        <source>Copy this command</source>
+        <translation>复制此命令</translation>
+    </message>
+    <message>
+        <location filename="../gui/UpdateNotice.py" line="95"/>
+        <source>Open the download page</source>
+        <translation>打开下载页面</translation>
+    </message>
+    <message>
+        <location filename="../gui/UpdateNotice.py" line="109"/>
+        <source>Hide until the next version</source>
+        <translation>隐藏，直到下一个版本</translation>
+    </message>
+    <message>
+        <location filename="../gui/UpdateNotice.py" line="121"/>
+        <source>Aglaïa {version} is available</source>
+        <translation>Aglaïa {version} 已可用</translation>
+    </message>
+    <message>
+        <location filename="../gui/UpdateNotice.py" line="132"/>
+        <source>Command copied. Run it in a terminal.</source>
+        <translation>命令已复制。请在终端中运行。</translation>
     </message>
 </context>
 <context>
@@ -5634,8 +5682,8 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
         <translation>赞赏开发者</translation>
     </message>
     <message>
-        <location filename="../gui/StatusBarWidget.py" line="104"/>
         <location filename="../gui/sidebar/ActivityBar.py" line="193"/>
+        <location filename="../gui/StatusBarWidget.py" line="104"/>
         <source>Tip</source>
         <translation>赞赏</translation>
     </message>

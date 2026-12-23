@@ -1175,6 +1175,12 @@ def launch_gui(cfg: CliConfig) -> int:
 
     from aglaia.gui.StartupWindow import StartupWindow
 
+    # Ask for a newer version once a window is up, in a thread (#370). The
+    # timer fires in whichever event loop runs first: launcher or project.
+    from PySide6.QtCore import QTimer
+    from aglaia.gui.UpdateNotice import notifier
+    QTimer.singleShot(2000, notifier().start_check)
+
     # GUI loop. A project window can hand control back to the launcher
     # (⌘W close · ⌘N new · ⌘O open · the close icon) by setting the
     # "aglaia_restart" app property and closing — which stops its chain in

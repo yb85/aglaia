@@ -121,118 +121,118 @@ Waiting on %s:%d…
 <context>
     <name>BugReportDialog</name>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="213"/>
+        <location filename="../gui/BugReportDialog.py" line="148"/>
         <source>Report a bug</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="218"/>
+        <location filename="../gui/BugReportDialog.py" line="153"/>
         <source>Include in the report:</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="221"/>
+        <location filename="../gui/BugReportDialog.py" line="156"/>
         <source>Machine + OS info</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="222"/>
+        <location filename="../gui/BugReportDialog.py" line="157"/>
         <source>Enabled backends</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="223"/>
+        <location filename="../gui/BugReportDialog.py" line="158"/>
         <source>Current pipeline</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="224"/>
+        <location filename="../gui/BugReportDialog.py" line="159"/>
         <source>Current settings</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="225"/>
+        <location filename="../gui/BugReportDialog.py" line="160"/>
         <source>Memory usage</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="226"/>
+        <location filename="../gui/BugReportDialog.py" line="161"/>
         <source>Thread stack traces</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="227"/>
-        <location filename="../gui/BugReportDialog.py" line="297"/>
+        <location filename="../gui/BugReportDialog.py" line="162"/>
+        <location filename="../gui/BugReportDialog.py" line="232"/>
         <source>Console logs</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="235"/>
+        <location filename="../gui/BugReportDialog.py" line="170"/>
         <source>Problematic scan:</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="237"/>
+        <location filename="../gui/BugReportDialog.py" line="172"/>
         <source>— none —</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="242"/>
+        <location filename="../gui/BugReportDialog.py" line="177"/>
         <source>Selecting a scan attaches its stage images (raw → output).</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="247"/>
+        <location filename="../gui/BugReportDialog.py" line="182"/>
         <source>Generate report in project folder</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="277"/>
+        <location filename="../gui/BugReportDialog.py" line="212"/>
         <source>Report failed</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="278"/>
+        <location filename="../gui/BugReportDialog.py" line="213"/>
         <source>Could not create the report folder: {e}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="291"/>
+        <location filename="../gui/BugReportDialog.py" line="226"/>
         <source>Machine &amp; OS</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="292"/>
+        <location filename="../gui/BugReportDialog.py" line="227"/>
         <source>Backends</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="293"/>
+        <location filename="../gui/BugReportDialog.py" line="228"/>
         <source>Pipeline</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="294"/>
+        <location filename="../gui/BugReportDialog.py" line="229"/>
         <source>Settings</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="295"/>
+        <location filename="../gui/BugReportDialog.py" line="230"/>
         <source>Memory</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="296"/>
+        <location filename="../gui/BugReportDialog.py" line="231"/>
         <source>Thread stacks</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="532"/>
+        <location filename="../gui/BugReportDialog.py" line="467"/>
         <source>Report generated</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="535"/>
+        <location filename="../gui/BugReportDialog.py" line="470"/>
         <source>Saved to &lt;b&gt;{folder}&lt;/b&gt;{imgs}.&lt;br&gt;&lt;br&gt;To submit:&lt;br&gt;1. &lt;a href=&quot;{search}&quot;&gt;Check it isn&apos;t already reported&lt;/a&gt;.&lt;br&gt;2. &lt;b&gt;Review report.md&lt;/b&gt; and remove anything sensitive.&lt;br&gt;3. Sign in to GitHub, open &lt;a href=&quot;{url}&quot;&gt;a new issue&lt;/a&gt;.&lt;br&gt;4. Paste &lt;code&gt;report.md&lt;/code&gt; into the body.&lt;br&gt;5. Drag the images from &lt;code&gt;images/&lt;/code&gt; in.&lt;br&gt;6. Add your description + comments, then submit.&lt;br&gt;&lt;br&gt;&lt;i&gt;See HOW_TO_SUBMIT.md in the folder.&lt;/i&gt;</source>
         <translation></translation>
     </message>
@@ -1240,7 +1240,7 @@ Waiting on %s:%d…
     <message>
         <location filename="../gui/sidebar/tabs/ExportTab.py" line="377"/>
         <source>Auto</source>
-        <translation type="unfinished"></translation>
+        <translation></translation>
     </message>
     <message>
         <location filename="../gui/sidebar/tabs/ExportTab.py" line="377"/>
@@ -1337,7 +1337,7 @@ Waiting on %s:%d…
     <message>
         <location filename="../gui/sidebar/tabs/ExportTab.py" line="695"/>
         <source>Settings…</source>
-        <translation type="unfinished"></translation>
+        <translation></translation>
     </message>
     <message>
         <location filename="../gui/sidebar/tabs/ExportTab.py" line="707"/>
@@ -1441,7 +1441,7 @@ Once it sits still, click &lt;b&gt;Register&lt;/b&gt;. The tracker will use it a
     <message>
         <location filename="../gui/KeybindingDialog.py" line="118"/>
         <source>Clear</source>
-        <translation type="unfinished"></translation>
+        <translation></translation>
     </message>
 </context>
 <context>
@@ -2924,7 +2924,7 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
     <message>
         <location filename="../gui/sidebar/tabs/OcrTab.py" line="1004"/>
         <source>Settings…</source>
-        <translation type="unfinished"></translation>
+        <translation></translation>
     </message>
     <message>
         <location filename="../gui/sidebar/tabs/OcrTab.py" line="1357"/>
@@ -3651,7 +3651,7 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
     <message>
         <location filename="../app_data/modes.py" line="60"/>
         <source>Recommended</source>
-        <translation type="unfinished"></translation>
+        <translation></translation>
     </message>
     <message>
         <location filename="../app_data/modes.py" line="64"/>
@@ -4136,7 +4136,7 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
     <message>
         <location filename="../gui/PluginsTab.py" line="1063"/>
         <source>Installed</source>
-        <translation type="unfinished"></translation>
+        <translation></translation>
     </message>
     <message>
         <location filename="../gui/PluginsTab.py" line="1065"/>
@@ -4171,7 +4171,7 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
     <message>
         <location filename="../gui/PluginsTab.py" line="1165"/>
         <source>Settings…</source>
-        <translation type="unfinished"></translation>
+        <translation></translation>
     </message>
     <message>
         <location filename="../gui/PluginsTab.py" line="1173"/>
@@ -4385,7 +4385,7 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 <context>
     <name>QDialog</name>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="189"/>
+        <location filename="../gui/BugReportDialog.py" line="124"/>
         <source>Diagnostics</source>
         <translation>Diagnostics</translation>
     </message>
@@ -4393,7 +4393,7 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 <context>
     <name>QDialogButtonBox</name>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="198"/>
+        <location filename="../gui/BugReportDialog.py" line="133"/>
         <source>Copy</source>
         <translation>Copy</translation>
     </message>
@@ -4401,29 +4401,39 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 <context>
     <name>QMessageBox</name>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="145"/>
+        <location filename="../gui/BugReportDialog.py" line="73"/>
         <source>Update available</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="148"/>
+        <location filename="../gui/BugReportDialog.py" line="76"/>
         <source>You&apos;re not running the latest version of Aglaïa.
 
 Many bugs are already fixed upstream — filing one from an old build can waste time for you and the maintainers. Please upgrade and check whether the problem is still there first.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="152"/>
+        <location filename="../gui/BugReportDialog.py" line="82"/>
+        <source>To upgrade, run this command in a terminal:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/BugReportDialog.py" line="83"/>
+        <source>Copy the command</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/BugReportDialog.py" line="84"/>
         <source>Upgrade</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="155"/>
+        <location filename="../gui/BugReportDialog.py" line="87"/>
         <source>I understand, submit anyway</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/BugReportDialog.py" line="157"/>
+        <location filename="../gui/BugReportDialog.py" line="89"/>
         <source>Cancel</source>
         <translation></translation>
     </message>
@@ -4829,13 +4839,13 @@ Image…</source>
     </message>
     <message>
         <location filename="../gui/SettingsTab.py" line="420"/>
-        <location filename="../gui/SettingsTab.py" line="465"/>
+        <location filename="../gui/SettingsTab.py" line="477"/>
         <source>&lt;i&gt;Effective: &lt;a href=&quot;{p}&quot;&gt;{p}&lt;/a&gt;&lt;/i&gt;</source>
         <translation></translation>
     </message>
     <message>
         <location filename="../gui/SettingsTab.py" line="424"/>
-        <location filename="../gui/SettingsTab.py" line="495"/>
+        <location filename="../gui/SettingsTab.py" line="507"/>
         <source>Click to reveal in your file manager</source>
         <translation></translation>
     </message>
@@ -4850,12 +4860,22 @@ Image…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="444"/>
+        <location filename="../gui/SettingsTab.py" line="445"/>
+        <source>Look for a new version once a day</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="450"/>
+        <source>This sends the version of Aglaïa, the system and its version, and the processor type to aglaia.bibli.cc, which also records the country. Nothing is installed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="456"/>
         <source>About Aglaïa…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="503"/>
+        <location filename="../gui/SettingsTab.py" line="515"/>
         <source>Open .agl files with this app</source>
         <translation></translation>
     </message>
@@ -4918,37 +4938,37 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="476"/>
+        <location filename="../gui/SettingsTab.py" line="488"/>
         <source>Project dir:</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="477"/>
+        <location filename="../gui/SettingsTab.py" line="489"/>
         <source>Export dir:</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="487"/>
+        <location filename="../gui/SettingsTab.py" line="499"/>
         <source>&lt;i&gt;Data folder: &lt;a href=&quot;{p}&quot;&gt;{p}&lt;/a&gt;&lt;/i&gt;&lt;br&gt;&lt;i&gt;Settings: &lt;a href=&quot;{db}&quot;&gt;aglaia-config.db&lt;/a&gt;, inside it&lt;/i&gt;</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="505"/>
+        <location filename="../gui/SettingsTab.py" line="517"/>
         <source>Unregister</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="515"/>
+        <location filename="../gui/SettingsTab.py" line="527"/>
         <source>Available only from the installed Aglaïa.app — not a CLI / source run.</source>
         <translation>Available only from the installed Aglaïa.app — not a CLI / source run.</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="540"/>
+        <location filename="../gui/SettingsTab.py" line="552"/>
         <source>File-type registration</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="540"/>
+        <location filename="../gui/SettingsTab.py" line="552"/>
         <source>File-type registration failed</source>
         <translation></translation>
     </message>
@@ -4967,164 +4987,164 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="702"/>
+        <location filename="../gui/StartupWindow.py" line="703"/>
         <source>Tip the developer!</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="703"/>
+        <location filename="../gui/StartupWindow.py" line="704"/>
         <source>Aglaïa homepage</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="704"/>
+        <location filename="../gui/StartupWindow.py" line="705"/>
         <source>Git code repo</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="710"/>
+        <location filename="../gui/StartupWindow.py" line="711"/>
         <source>Quit</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="740"/>
-        <location filename="../gui/StartupWindow.py" line="1018"/>
+        <location filename="../gui/StartupWindow.py" line="751"/>
+        <location filename="../gui/StartupWindow.py" line="1029"/>
         <source>Open project</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="741"/>
+        <location filename="../gui/StartupWindow.py" line="752"/>
         <source>Pick an existing .agl file</source>
         <translation>Pick an existing .AGL file</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="781"/>
-        <location filename="../gui/StartupWindow.py" line="878"/>
+        <location filename="../gui/StartupWindow.py" line="792"/>
+        <location filename="../gui/StartupWindow.py" line="889"/>
         <source>New project</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="782"/>
+        <location filename="../gui/StartupWindow.py" line="793"/>
         <source>Capture from camera or import files</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="875"/>
+        <location filename="../gui/StartupWindow.py" line="886"/>
         <source>← Back</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="891"/>
+        <location filename="../gui/StartupWindow.py" line="902"/>
         <source>Name</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="893"/>
+        <location filename="../gui/StartupWindow.py" line="904"/>
         <source>my-book</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="899"/>
+        <location filename="../gui/StartupWindow.py" line="910"/>
         <source>Parent folder</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="916"/>
+        <location filename="../gui/StartupWindow.py" line="927"/>
         <source>Camera</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="924"/>
+        <location filename="../gui/StartupWindow.py" line="935"/>
         <source>From capture</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="925"/>
+        <location filename="../gui/StartupWindow.py" line="936"/>
         <source>Live webcam / Continuity Camera</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="940"/>
+        <location filename="../gui/StartupWindow.py" line="951"/>
         <source>Input DPI (images only)</source>
         <translation>Input DPI (images only)</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="950"/>
+        <location filename="../gui/StartupWindow.py" line="961"/>
         <source>Assumed resolution for imported images. Scanned PDFs are measured when you drop them.</source>
         <translation>Assumed resolution for imported images. Scanned PDFs are measured when you drop them.</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="972"/>
+        <location filename="../gui/StartupWindow.py" line="983"/>
         <source>From files</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="973"/>
+        <location filename="../gui/StartupWindow.py" line="984"/>
         <source>Click or drop PDFs / images</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="994"/>
+        <location filename="../gui/StartupWindow.py" line="1005"/>
         <source>Cancel</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="997"/>
+        <location filename="../gui/StartupWindow.py" line="1008"/>
         <source>Create</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="1025"/>
+        <location filename="../gui/StartupWindow.py" line="1036"/>
         <source>Pick a .agl (or legacy .scanproj.sqlite) file: {path}</source>
         <translation>Pick an .AGL project file: {path}</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="1062"/>
+        <location filename="../gui/StartupWindow.py" line="1073"/>
         <source>Project no longer exists: {path}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="1089"/>
+        <location filename="../gui/StartupWindow.py" line="1100"/>
         <source>Choose folder…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="1093"/>
+        <location filename="../gui/StartupWindow.py" line="1104"/>
         <source>Choose folder</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="1102"/>
+        <location filename="../gui/StartupWindow.py" line="1113"/>
         <source>Pick a project name first.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="1105"/>
+        <location filename="../gui/StartupWindow.py" line="1116"/>
         <source>Parent folder does not exist: {path}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="1126"/>
+        <location filename="../gui/StartupWindow.py" line="1137"/>
         <source>Drop at least one PDF or image first.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="1195"/>
+        <location filename="../gui/StartupWindow.py" line="1206"/>
         <source>Incomplete selection</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="962"/>
+        <location filename="../gui/StartupWindow.py" line="973"/>
         <source>Measure…</source>
         <translation>Measure…</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="1186"/>
+        <location filename="../gui/StartupWindow.py" line="1197"/>
         <source>Scanned PDF resolution: {dpi} dpi</source>
         <translation>Scanned PDF resolution: {dpi} dpi</translation>
     </message>
     <message>
-        <location filename="../gui/StartupWindow.py" line="1191"/>
+        <location filename="../gui/StartupWindow.py" line="1202"/>
         <source>Resolution not measured: using {dpi} dpi from the page size in the file, which may be wrong.</source>
         <translation>Resolution not measured: using {dpi} dpi from the page size in the file, which may be wrong.</translation>
     </message>
@@ -5186,6 +5206,34 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
         <location filename="../gui/ModelDownloaderTab.py" line="412"/>
         <source>Surya weights ready.</source>
         <translation></translation>
+    </message>
+</context>
+<context>
+    <name>UpdateNotice</name>
+    <message>
+        <location filename="../gui/UpdateNotice.py" line="94"/>
+        <source>Copy this command</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/UpdateNotice.py" line="95"/>
+        <source>Open the download page</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/UpdateNotice.py" line="109"/>
+        <source>Hide until the next version</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/UpdateNotice.py" line="121"/>
+        <source>Aglaïa {version} is available</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/UpdateNotice.py" line="132"/>
+        <source>Command copied. Run it in a terminal.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -5618,8 +5666,8 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/StatusBarWidget.py" line="104"/>
         <location filename="../gui/sidebar/ActivityBar.py" line="193"/>
+        <location filename="../gui/StatusBarWidget.py" line="104"/>
         <source>Tip</source>
         <translation></translation>
     </message>

@@ -89,6 +89,13 @@ def _private_keychain():
         keyring.set_keyring(real)
 
 
+@pytest.fixture(autouse=True)
+def _no_update_request(monkeypatch):
+    """No test asks the real server for the latest version (#370)."""
+    from aglaia import update_check
+    monkeypatch.setattr(update_check, "UPDATE_ENDPOINT", "http://127.0.0.1:9/")
+
+
 @pytest.fixture()
 def db(tmp_path):
     path = tmp_path / "proj.sqlite"
