@@ -2,6 +2,32 @@
 
 Pipelines live in `aglaia/config/pipelines/*.yaml`. Default for a new project: `aglaia/config/pipelines/book_curved_joint.yaml` (`aglaia.assets.DEFAULT_PIPELINE`). An existing project keeps the pipeline stored in it, in the GUI and with `aglaia run`. Override with `-p path/to/pipeline.yaml`.
 
+## The user's copies and upgrades
+
+On start, Aglaïa copies the shipped pipelines to `<APP_DATA>/pipelines/`, where
+the user can edit them. This copy is the one that runs. On each later start
+(`aglaia/app_data/pipeline_copies.py`):
+
+| The copy | What happens |
+|---|---|
+| is missing | it is created |
+| equals a version that Aglaïa shipped, now or earlier (line ends do not count) | it becomes the current shipped version |
+| has any other content | it is kept: the user changed it |
+| is a symbolic link, or has a name that is not shipped (any more) | it is left alone |
+
+For a changed copy, the New-project page, the list of saved pipelines and
+`aglaia list pipelines` say that the app has a newer version. They say that it
+*may* have one when the copy is older than this record of origins
+(`<APP_DATA>/pipelines/.shipped.json`). To use the app's version, rename or
+delete the copy and start Aglaïa again.
+
+A project keeps the pipeline stored in it: an upgrade does not change it.
+
+**After a change to a shipped pipeline**, run
+`uv run python scripts/update_pipeline_hashes.py` and commit
+`aglaia/config/pipelines_shipped.json`, the hashes of every version ever
+shipped. `tests/test_pipeline_copies.py` fails until this is done.
+
 ## Schema
 
 ```yaml

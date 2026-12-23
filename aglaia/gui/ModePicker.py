@@ -52,7 +52,7 @@ from aglaia.gui.colors import (
     COLOR_PRIMARY_BORDER_STRONG,
 )
 from aglaia.gui.PipelineEditorWidget import (
-    PipelineEditorDialog, load_yaml_text, parse_yaml,
+    PipelineEditorDialog, load_yaml_text, newer_version_note, parse_yaml,
 )
 from aglaia.gui.PipelineStepsOutline import PipelineStepsOutline
 from aglaia.gui.step_names import step_title
@@ -133,6 +133,7 @@ class _ModeCard(QFrame):
         text.addWidget(name_lbl)
         if note:
             note_lbl = QLabel(note)
+            note_lbl.setWordWrap(True)
             note_lbl.setStyleSheet(
                 f"color: {COLOR_PRIMARY}; font-size: 10px;"
                 "background: transparent; border: none;")
@@ -356,7 +357,10 @@ class ModePickerPanel(QWidget):
     def _add_card(self, key: str, name: str, icon_path: Optional[Path],
                   path: Path, *, lucide: Optional[str] = None,
                   note: str = "") -> None:
-        card = _ModeCard(key, name, icon_path, lucide=lucide, note=note)
+        newer, how = newer_version_note(path)
+        card = _ModeCard(key, name, icon_path, lucide=lucide,
+                         note="\n".join(filter(None, (note, newer))))
+        card.setToolTip(how)
         card.clicked.connect(self._select)
         card._path = path  # type: ignore[attr-defined]
         self._cards[key] = card

@@ -44,7 +44,6 @@ Override via env vars for tests / portable installs:
 from __future__ import annotations
 
 import os
-import shutil
 from pathlib import Path
 
 from platformdirs import (
@@ -98,26 +97,21 @@ def bundled_pipelines_dir() -> Path:
 
 
 def seed_pipelines(*, force: bool = False) -> Path:
-    """Copy the bundled pipelines into `<APP_DATA>/pipelines` so they are
-    user-editable. Existing files are kept (a user edit wins) unless
-    `force` — Settings → "Restore original pipelines" passes force=True.
+    """Bring the user's copies of the bundled pipelines, in
+    `<APP_DATA>/pipelines`, up to date: a missing copy is created, one the
+    user did not change becomes the shipped version, a changed one is kept
+    (see `pipeline_copies`). `force` replaces them all.
     Returns the user pipelines dir."""
+    from aglaia.app_data.pipeline_copies import refresh
     dst = app_data_dir() / "pipelines"
     dst.mkdir(parents=True, exist_ok=True)
-    if _BUNDLED_PIPELINES.is_dir():
-        for p in _BUNDLED_PIPELINES.glob("*.yaml"):
-            target = dst / p.name
-            if force or not target.exists():
-                try:
-                    shutil.copy2(p, target)
-                except OSError:
-                    pass
+    refresh(_BUNDLED_PIPELINES, dst, force=force)
     return dst
 
 
 def pipelines_dir() -> Path:
-    """User pipelines dir (`<APP_DATA>/pipelines`), seeded from the bundle
-    on first access so the shipped pipelines are present + editable."""
+    """User pipelines dir (`<APP_DATA>/pipelines`), brought up to date
+    with the bundle on first access in each process."""
     global _pipelines_seeded
     if not _pipelines_seeded:
         d = seed_pipelines()

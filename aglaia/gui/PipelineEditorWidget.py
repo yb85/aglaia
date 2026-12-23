@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 import yaml
-from PySide6.QtCore import Qt, QRect, QSize, Signal
+from PySide6.QtCore import QCoreApplication, Qt, QRect, QSize, Signal
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDoubleSpinBox, QFrame, QGridLayout,
@@ -79,7 +79,8 @@ def _decimals_for_step(step: Optional[float]) -> int:
 
 # User-editable pipelines live in APP_DATA, seeded from the bundle on first
 # access (the CLI keeps reading the bundled config/pipelines independently).
-from aglaia.app_data import pipelines_dir as _pipelines_dir
+from aglaia.app_data import bundled_pipelines_dir, pipelines_dir as _pipelines_dir
+from aglaia.app_data.pipeline_copies import newer_shipped
 from aglaia.assets import DEFAULT_PIPELINE
 PIPELINES_DIR = _pipelines_dir()
 DEFAULT_PIPELINE_PATH = PIPELINES_DIR / f"{DEFAULT_PIPELINE}.yaml"
@@ -89,12 +90,40 @@ def load_yaml_text(path: Path) -> str:
     return Path(path).read_text(encoding="utf-8")
 
 
+def newer_version_note(path: Path) -> tuple[str, str]:
+    """(label, tooltip) for a pipeline the user changed while the app ships
+    a newer version of it (#368); two empty strings otherwise."""
+    newer = newer_shipped(path)
+    if newer is None:
+        return "", ""
+    if newer == "newer":
+        label = QCoreApplication.translate(
+            "PipelineCopies", "Newer version available")
+    else:
+        label = QCoreApplication.translate(
+            "PipelineCopies", "A newer version may exist")
+    return label, QCoreApplication.translate(
+        "PipelineCopies",
+        "You changed this pipeline, so Aglaïa kept your version. To use the "
+        "one that comes with the app, rename or delete this file, then "
+        "restart Aglaïa:\n{path}").format(path=path)
+
+
 def parse_yaml(text: str) -> dict:
     return yaml.safe_load(text) or {}
 
 
 def dump_yaml(doc: dict) -> str:
     return yaml.safe_dump(doc, sort_keys=False, allow_unicode=True)
+
+
+def _name_of(path: Path) -> str:
+    """What a saved pipeline is called: the name inside, else its file name."""
+    try:
+        inside = str(parse_yaml(path.read_text(encoding="utf-8")).get("name") or "")
+    except Exception:
+        inside = ""
+    return inside.strip() or path.stem
 
 
 def _section_label(text: str, *, object_name: str = "SectionTitle") -> QLabel:
@@ -994,7 +1023,11 @@ class PipelineEditorWidget(QWidget):
     def save_current(self):
         """Update the on-disk yaml that matches the doc's current name."""
         name = (self._doc.get("name") or "pipeline").strip() or "pipeline"
-        self._save_named(name)
+        path = self._file_for(name)
+        if path.exists() and name != _name_of(path) \
+                and not self._confirm_replace(path):
+            return
+        self._write(path)
 
     def save_as(self):
         name, ok = QInputDialog.getText(
@@ -1002,9 +1035,18 @@ class PipelineEditorWidget(QWidget):
             text=str(self._doc.get("name") or ""),
         )
         if ok and name.strip():
-            self._doc["name"] = name.strip()
-            self._name_edit.setText(name.strip())
-            self._save_named(name.strip())
+            self.save_under(name.strip())
+
+    def save_under(self, name: str) -> bool:
+        """Give the pipeline this name and save it. False if the user keeps
+        the file that is already there."""
+        path = self._file_for(name)
+        if path.exists() and not self._confirm_replace(path):
+            return False
+        self._doc["name"] = name
+        self._name_edit.setText(name)
+        self._write(path)
+        return True
 
     def restore_defaults(self):
         if QMessageBox.question(
@@ -1012,7 +1054,9 @@ class PipelineEditorWidget(QWidget):
             self.tr("Replace the current pipeline with the bundled default?"),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         ) == QMessageBox.StandardButton.Yes:
-            self.load_yaml(load_yaml_text(DEFAULT_PIPELINE_PATH))
+            # The app's own file: the user's copy may be changed.
+            self.load_yaml(load_yaml_text(
+                bundled_pipelines_dir() / DEFAULT_PIPELINE_PATH.name))
 
     def make_save_menu_button(self) -> QToolButton:
         """Build a gear-style button wired to a popup menu containing the
@@ -1049,10 +1093,29 @@ class PipelineEditorWidget(QWidget):
         btn.setMenu(menu)
         return btn
 
-    def _save_named(self, name: str):
+    def _file_for(self, name: str) -> Path:
+        """The file of the pipeline called `name`: the one that is open, or the
+        one with exactly that file name, else a new safe file name."""
         from slugify import slugify
-        slug = slugify(name) or "pipeline"
-        path = PIPELINES_DIR / f"{slug}.yaml"
+        loaded = getattr(self, "_loaded_path", None)
+        if loaded and Path(loaded).parent == PIPELINES_DIR \
+                and name == _name_of(Path(loaded)):
+            return Path(loaded)
+        for path in PIPELINES_DIR.glob("*.yaml"):
+            if path.stem == name:
+                return path
+        return PIPELINES_DIR / f"{slugify(name) or 'pipeline'}.yaml"
+
+    def _confirm_replace(self, path: Path) -> bool:
+        return QMessageBox.question(
+            self, self.tr("Replace pipeline"),
+            self.tr("The file “{file}” already exists. Replace it?").format(
+                file=path.name),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        ) == QMessageBox.StandardButton.Yes
+
+    def _write(self, path: Path) -> None:
         try:
             PIPELINES_DIR.mkdir(parents=True, exist_ok=True)
             path.write_text(self.to_yaml(), encoding="utf-8")
@@ -1265,6 +1328,12 @@ class _SavedPipelinesListView(QWidget):
             )
         sub.setObjectName("HelpText")
         col.addWidget(sub)
+        newer, how = newer_version_note(path)
+        if newer:
+            note = QLabel(newer)
+            note.setStyleSheet(f"color: {COLOR_PRIMARY}; font-size: 11px;")
+            note.setToolTip(how)
+            col.addWidget(note)
         h.addLayout(col, 1)
 
         if is_active:
@@ -1407,6 +1476,7 @@ class PipelineEditorTab(QWidget):
             self._stack.addWidget(self._editor_page)
         else:
             self.editor.load_yaml(yaml_text)
+        self.editor._loaded_path = path_str or None
         self._stack.setCurrentWidget(self._editor_page)
 
     def _on_back(self) -> None:
@@ -1436,9 +1506,8 @@ class PipelineEditorTab(QWidget):
         )
         if not (ok and name.strip()):
             return
-        self.editor._doc["name"] = name.strip()
-        self.editor._name_edit.setText(name.strip())
-        self.editor._save_named(name.strip())
+        if not self.editor.save_under(name.strip()):
+            return
         self._refresh_update_label()
         self._list_view.set_active_name(name.strip())
         reprocess = bool(
