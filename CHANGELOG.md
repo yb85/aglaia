@@ -6,6 +6,13 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The GitHub workflows use the current versions of their actions (Node.js 24),
+  and the release page no longer repeats its notes once per platform (#364).
+- The macOS app is built on a Mac with one command, `scripts/release_macos.sh`. A
+  version tag no longer starts a macOS build at GitHub (#365).
+
 ### Removed
 
 - **JAX, and the old page-dewarp solvers** (JAX, MLX, Powell) with the `backend`
@@ -27,6 +34,8 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **"Update" in the pipeline editor** writes the file that is open. For a name with
   `_` it made a second file with `-`, and the original did not change. "Save as"
   asks before it replaces a file (#375).
+- **The Linux app** appears once in the applications menu, under Graphics, and
+  carries its description for software centres (#357).
 - **Voice control in the Linux app** no longer needs PortAudio installed on the
   computer: the app uses its own copy.
 

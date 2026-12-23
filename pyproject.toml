@@ -132,6 +132,8 @@ macos = [
 ]
 dev = [
     "pytest>=8.0.0",
+    # Starlette's TestClient (tests/server) asks for it; the app uses `httpx`.
+    "httpx2>=2.0.0",
     # Generates the printable camera-calibration chessboard PDFs
     # (scripts/gen_calibration_board.py) at exact mm dimensions.
     "reportlab>=4.0.0",
