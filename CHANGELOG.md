@@ -29,6 +29,10 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **A simpler Settings view**: one column, one line per setting with a short
+  explanation. Settings without any effect are gone (project and export folder,
+  export compression, image format and stage, camera number), and so are the copies
+  of what the toolbar and the Capture tab already keep (thumbnail size, capture dpi).
 - **Pipeline editor in three columns**: steps, parameters, preview. The parameters
   have the full height, and the editor shows the few main ones first, with plain
   names. "All parameters" shows the others (#376).
@@ -66,6 +70,9 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Settings that did nothing now work**: voice commands at startup (off until you
+  turn it on, whatever the old setting said) and the tip button of the sidebar. The
+  size of the scan cards is kept for the next start.
 - **Small pages in the scan cards** no longer disappear behind the buttons: their cell
   has a minimum size. An empty page shows as a white page with the words "Empty
   page", whatever its size.

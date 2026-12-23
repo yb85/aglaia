@@ -373,7 +373,8 @@ class MainWindow(QMainWindow):
         # are clamped down to that upper bound. A new fit_zoom below
         # global*(1-tol) becomes the new global and triggers broadcast.
         display_cfg = self.args.config.get("display", {})
-        self._card_max_width_px = int(display_cfg.get("card_max_width_px", 260))
+        self._card_max_width_px = (self._stored_card_width()
+                                   or int(display_cfg.get("card_max_width_px", 260)))
         self._zoom_tolerance = float(display_cfg.get("zoom_tolerance", 0.2))
         self._global_zoom: Optional[float] = None
         
@@ -729,13 +730,13 @@ class MainWindow(QMainWindow):
         self._progress_idle_timer.timeout.connect(self._reconcile_progress_if_idle)
         self._progress_idle_timer.start()
 
-        # Voice control. Auto-start when the user passed --voice-control;
+        # Voice control. Auto-start with --voice-control or the setting;
         # otherwise stays inactive but can be flipped on by clicking the
         # voice label in the status bar. _start_voice / _stop_voice live
         # on the class so the click handler can reuse them.
         self.voice_thread = None
         self.last_voice_cmd_time = 0
-        if is_capture and args.voice_control:
+        if is_capture and (args.voice_control or self._voice_at_startup()):
             self._start_voice()
 
         # Load existing scans from project DB
@@ -1632,6 +1633,7 @@ class MainWindow(QMainWindow):
         )
         # Tip heart sits centred in the mid block (see ActivityBar).
         self.sidebar.add_tip_button(lambda: self._open_tip_url())
+        self._show_tip_button()
         # Restore last-session tab + collapsed state if any.
         stored_tab: Optional[str] = None
         stored_collapsed = False
@@ -1913,6 +1915,10 @@ class MainWindow(QMainWindow):
                          bool(self.sidebar.collapsed()))
         except Exception:
             pass
+
+    def _show_tip_button(self) -> None:
+        from aglaia.app_data import db as _cfg
+        self.sidebar.set_tip_visible(not _cfg.tip_buttons_disabled())
 
     def _open_tip_url(self) -> None:
         from PySide6.QtGui import QDesktopServices
@@ -5457,6 +5463,32 @@ class MainWindow(QMainWindow):
         except Exception:
             pass
 
+    @staticmethod
+    def _stored_card_width() -> int:
+        from aglaia.app_data import db as cfg
+        try:
+            with cfg.session() as conn:
+                return int(cfg.get(conn, cfg.KEY_CARD_WIDTH, 0) or 0)
+        except Exception:
+            return 0
+
+    @staticmethod
+    def _voice_at_startup() -> bool:
+        from aglaia.app_data import db as cfg
+        try:
+            with cfg.session() as conn:
+                return bool(cfg.get(conn, cfg.KEY_VOICE_AT_STARTUP, False))
+        except Exception:
+            return False
+
+    def _store_card_width(self) -> None:
+        from aglaia.app_data import db as cfg
+        try:
+            with cfg.session() as conn:
+                cfg.set(conn, cfg.KEY_CARD_WIDTH, int(self._card_max_width_px))
+        except Exception:
+            pass
+
     def _on_thumb_slider_changed(self, raw: int):
         # Scan to nearest multiple of 50 within [50, 600]. setValue here
         # re-emits valueChanged once but is a no-op when already scanned.
@@ -5468,6 +5500,7 @@ class MainWindow(QMainWindow):
         if snapped == self._card_max_width_px:
             return
         self._card_max_width_px = snapped
+        self._store_card_width()
         # Max width changed — clear global zoom; cards will re-seed it via
         # `final_zoom_observed` on the next refresh_composite call.
         self._global_zoom = None
@@ -5559,7 +5592,7 @@ class MainWindow(QMainWindow):
 
     def _apply_settings_changes(self) -> None:
         """Pick up settings the running session can adopt without a
-        restart — thumb size + OCR defaults flip live. Theme is
+        restart — OCR defaults and the tip button flip live. Theme is
         intentionally NOT applied live: every inline f-string in the
         widget tree was baked against the import-time palette, so a
         runtime swap leaves half the UI in the wrong colours. Prompt
@@ -5567,7 +5600,6 @@ class MainWindow(QMainWindow):
         from aglaia.app_data import db as cfg
         with cfg.session() as conn:
             theme = str(cfg.get(conn, cfg.KEY_THEME, "system") or "system")
-            thumb = int(cfg.get(conn, cfg.KEY_THUMB_SIZE, 150))
             ocr_defaults = cfg.get(conn, cfg.KEY_OCR_DEFAULTS, {}) or {}
             workers = cfg.get(conn, cfg.KEY_WORKERS, 0)
         # Compare against the theme this session was started with —
@@ -5586,8 +5618,7 @@ class MainWindow(QMainWindow):
             self._maybe_warn_workers_ram(int(workers or 0))
         except Exception:
             pass
-        if hasattr(self, "_thumb_slider"):
-            self._thumb_slider.setValue(thumb)
+        self._show_tip_button()
         if hasattr(self, "ocr_frame"):
             langs = list(ocr_defaults.get("languages") or [])
             engine = ocr_defaults.get("engine")

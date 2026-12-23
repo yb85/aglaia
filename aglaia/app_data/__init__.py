@@ -177,7 +177,7 @@ def config_db_path() -> Path:
 
 
 def default_documents_dir() -> Path:
-    """User's Documents folder — fallback when `cwd_project` is unset.
+    """User's Documents folder — where a new project goes by default.
 
     `platformdirs.user_documents_dir` already handles localisation on
     Windows; on Linux it falls back to `$XDG_DOCUMENTS_DIR` or `~/Documents`.

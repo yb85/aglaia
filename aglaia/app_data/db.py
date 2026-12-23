@@ -14,8 +14,8 @@ Two tables:
 * `recent_projects(path TEXT PRIMARY KEY, name TEXT, opened_at TEXT)` —
   most-recent project files for the startup picker.
 
-Schema is created on first connect; default values are seeded from the
-bundled `config/config_default.yaml` if the relevant key is missing.
+Schema is created on first connect; missing keys are seeded from
+`BUILTIN_DEFAULTS`.
 """
 
 from __future__ import annotations
@@ -27,9 +27,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-import yaml
-
-from . import config_db_path, default_documents_dir
+from . import config_db_path
 
 
 def _default_workers() -> int:
@@ -38,12 +36,6 @@ def _default_workers() -> int:
     the user moves the Settings slider off the 'auto' position."""
     return 0
 
-# Bundled defaults — shipped INSIDE the package (aglaia/config/), both in
-# source and in the PyInstaller bundle. `parents[1]` is the `aglaia/` package
-# dir; `parents[2]` was the pre-refactor repo-root `config/`, which no longer
-# exists on a fresh install / in the frozen app.
-_DEFAULTS_YAML = Path(__file__).resolve().parents[1] / "config" / "config_default.yaml"
-
 
 # ── canonical keys ────────────────────────────────────────────────────
 # Listed here so the Settings dialog can iterate, and so `bootstrap`
@@ -51,17 +43,15 @@ _DEFAULTS_YAML = Path(__file__).resolve().parents[1] / "config" / "config_defaul
 
 KEY_THEME = "theme"                   # "system" | "light" | "dark"
 KEY_LANGUAGE = "language"             # "" = auto (QLocale.system()) | "en_US" | "fr_FR" | …
-KEY_CWD_PROJECT = "cwd_project"       # str path
-KEY_CWD_EXPORT = "cwd_export"         # str path
 KEY_OCR_DEFAULTS = "ocr_defaults"     # {"engine": str, "languages": [str]}
-KEY_EXPORT_DEFAULTS = "export_defaults"  # {"compression": str, "stage": str|None}
-KEY_THUMB_SIZE = "thumb_size_default"  # int (px max card width)
+KEY_CARD_WIDTH = "scan_card_width"     # int — px, where the toolbar slider was left; 0 = never moved
 KEY_WORKERS = "workers"                # int
 KEY_WORKERS_RAM_WARN_DISMISSED = "workers_ram_warn_dismissed"  # bool
-KEY_VOICE_CONTROL = "voice_control"    # bool
+# Not "voice_control": nothing read that one, and the first start stored True
+# for everybody. The microphone opens only for a user who asked for it.
+KEY_VOICE_AT_STARTUP = "voice_at_startup"  # bool
 KEY_INPUT_DPI = "input_dpi"            # float — capture DPI default; the last one set wins (#208)
 KEY_CAMERA_TRANSFORMS = "camera_transforms"  # {camera name: "90+mirror+flip"} — the rig stays put between projects
-KEY_CAMERA_ID = "camera_id"            # int
 KEY_VIEW_MODE = "scans_view_mode"      # "list" | "grid" | "gallery"
 KEY_KEYBINDINGS = "keybindings"        # {action: [seq, …]} — QKeySequence
                                   # portable strings ("Shift+F5", "Esc").
@@ -141,17 +131,12 @@ KEY_UPDATE_HIDDEN = "update_hidden"  # str — the version whose notice the user
 BUILTIN_DEFAULTS: dict[str, Any] = {
     KEY_THEME: "system",
     KEY_LANGUAGE: "",
-    KEY_CWD_PROJECT: str(default_documents_dir()),
-    KEY_CWD_EXPORT: str(default_documents_dir()),
     KEY_OCR_DEFAULTS: {"engine": "apple_vision", "languages": ["fr-FR"]},
-    KEY_EXPORT_DEFAULTS: {"compression": "auto", "stage": None,
-                          "image_format": "jpg"},
-    KEY_THUMB_SIZE: 150,
+    KEY_CARD_WIDTH: 0,
     KEY_WORKERS: _default_workers(),
     KEY_WORKERS_RAM_WARN_DISMISSED: False,
-    KEY_VOICE_CONTROL: False,
+    KEY_VOICE_AT_STARTUP: False,
     KEY_INPUT_DPI: 100.0,
-    KEY_CAMERA_ID: 0,
     KEY_VIEW_MODE: "grid",
     KEY_KEYBINDINGS: {},
     KEY_DISABLE_TIP_BUTTONS: False,
@@ -412,43 +397,10 @@ def download_statuses(conn: sqlite3.Connection) -> dict[str, str]:
 # ── bootstrap ───────────────────────────────────────────────────────
 
 def bootstrap(conn: sqlite3.Connection) -> None:
-    """Seed any missing keys from the bundled `config_default.yaml` and
-    `BUILTIN_DEFAULTS`. Idempotent — re-running never overwrites the
+    """Seed any missing keys from `BUILTIN_DEFAULTS`. Idempotent — re-running never overwrites the
     user's saved overrides."""
     existing = {r["key"] for r in conn.execute("SELECT key FROM config").fetchall()}
-
-    # Bundled YAML → flat dict of (key → value) for the entries the user
-    # is allowed to override at runtime.
-    yaml_seed = _load_yaml_defaults()
-    for key, value in yaml_seed.items():
-        if key in existing:
-            continue
-        set(conn, key, value)
-        existing.add(key)
-
     for key, value in BUILTIN_DEFAULTS.items():
         if key in existing:
             continue
         set(conn, key, value)
-
-
-def _load_yaml_defaults() -> dict[str, Any]:
-    """Pull the small subset of `config_default.yaml` that maps onto
-    config keys exposed in the Settings dialog. Other YAML entries
-    (keybindings, voice commands) are read at runtime directly."""
-    out: dict[str, Any] = {}
-    if not _DEFAULTS_YAML.is_file():
-        return out
-    try:
-        data = yaml.safe_load(_DEFAULTS_YAML.read_text(encoding="utf-8"))
-    except Exception:
-        return out
-    args = (data or {}).get("args") or {}
-    # Note: `workers` deliberately NOT seeded from YAML — the bundled
-    # default (6) ignored the machine's core count. BUILTIN_DEFAULTS
-    # computes `min(ceil(ncores/2), 4)` instead.
-    if "voice_control" in args:
-        out[KEY_VOICE_CONTROL] = bool(args["voice_control"])
-    if "camera_id" in args:
-        out[KEY_CAMERA_ID] = int(args["camera_id"])
-    return out

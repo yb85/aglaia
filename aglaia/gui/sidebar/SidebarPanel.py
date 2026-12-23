@@ -132,6 +132,9 @@ class SidebarPanel(QWidget):
         the icon-only bottom actions."""
         self.bar.add_tip_button(on_click)
 
+    def set_tip_visible(self, on: bool) -> None:
+        self.bar.set_tip_visible(on)
+
     # ── selection / collapse ───────────────────────────────────────
 
     def set_active(self, name: Optional[str]) -> None:

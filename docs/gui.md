@@ -116,6 +116,14 @@ indexes shift when devices come and go. An explicit `--transform` on the
 command line wins for that session; setting the transform back to identity
 forgets the entry. (`aglaia/gui/camera_memory.py`)
 
+## Settings
+
+`SettingsTab` is one column of titled sections, one row per setting (name and short
+explanation, then the control). It holds only what no other place of the app sets,
+and each key it writes must have a reader. The OCR tab, the Capture tab (dpi, camera)
+and the toolbar (view, card size under `scan_card_width`) keep their own values.
+Voice commands start with a capture project only if `voice_at_startup` is on.
+
 ## Pipeline cards and pipeline editor
 
 The **Pipeline** sidebar tab shows one card per step (`PipelineTimingView`), with
@@ -812,7 +820,7 @@ the next camera may be at a different distance (#174).
 
 That fallback is the **last DPI the user set**, not a bare 100 (#208). Every
 `_apply_dpi()` (card, measure-a-distance, typed value) stores the value in the
-app-data config DB under `input_dpi` — the same key as Settings → *Input DPI* —
+app-data config DB under `input_dpi`,
 and `app.py` seeds `options.general.input_dpi` from it when the session was
 given no DPI (`--input-dpi` or the start window win). The rig often has not
 moved, so the old value is the best guess; but it was not measured in this
