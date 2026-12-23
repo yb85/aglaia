@@ -117,6 +117,15 @@ def dump_yaml(doc: dict) -> str:
     return yaml.safe_dump(doc, sort_keys=False, allow_unicode=True)
 
 
+def _name_of(path: Path) -> str:
+    """What a saved pipeline is called: the name inside, else its file name."""
+    try:
+        inside = str(parse_yaml(path.read_text(encoding="utf-8")).get("name") or "")
+    except Exception:
+        inside = ""
+    return inside.strip() or path.stem
+
+
 def _section_label(text: str, *, object_name: str = "SectionTitle") -> QLabel:
     """Small uppercase section header used inside cards."""
     lbl = QLabel(text)
@@ -1014,7 +1023,11 @@ class PipelineEditorWidget(QWidget):
     def save_current(self):
         """Update the on-disk yaml that matches the doc's current name."""
         name = (self._doc.get("name") or "pipeline").strip() or "pipeline"
-        self._save_named(name)
+        path = self._file_for(name)
+        if path.exists() and name != _name_of(path) \
+                and not self._confirm_replace(path):
+            return
+        self._write(path)
 
     def save_as(self):
         name, ok = QInputDialog.getText(
@@ -1022,9 +1035,18 @@ class PipelineEditorWidget(QWidget):
             text=str(self._doc.get("name") or ""),
         )
         if ok and name.strip():
-            self._doc["name"] = name.strip()
-            self._name_edit.setText(name.strip())
-            self._save_named(name.strip())
+            self.save_under(name.strip())
+
+    def save_under(self, name: str) -> bool:
+        """Give the pipeline this name and save it. False if the user keeps
+        the file that is already there."""
+        path = self._file_for(name)
+        if path.exists() and not self._confirm_replace(path):
+            return False
+        self._doc["name"] = name
+        self._name_edit.setText(name)
+        self._write(path)
+        return True
 
     def restore_defaults(self):
         if QMessageBox.question(
@@ -1071,10 +1093,29 @@ class PipelineEditorWidget(QWidget):
         btn.setMenu(menu)
         return btn
 
-    def _save_named(self, name: str):
+    def _file_for(self, name: str) -> Path:
+        """The file of the pipeline called `name`: the one that is open, or the
+        one with exactly that file name, else a new safe file name."""
         from slugify import slugify
-        slug = slugify(name) or "pipeline"
-        path = PIPELINES_DIR / f"{slug}.yaml"
+        loaded = getattr(self, "_loaded_path", None)
+        if loaded and Path(loaded).parent == PIPELINES_DIR \
+                and name == _name_of(Path(loaded)):
+            return Path(loaded)
+        for path in PIPELINES_DIR.glob("*.yaml"):
+            if path.stem == name:
+                return path
+        return PIPELINES_DIR / f"{slugify(name) or 'pipeline'}.yaml"
+
+    def _confirm_replace(self, path: Path) -> bool:
+        return QMessageBox.question(
+            self, self.tr("Replace pipeline"),
+            self.tr("The file “{file}” already exists. Replace it?").format(
+                file=path.name),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        ) == QMessageBox.StandardButton.Yes
+
+    def _write(self, path: Path) -> None:
         try:
             PIPELINES_DIR.mkdir(parents=True, exist_ok=True)
             path.write_text(self.to_yaml(), encoding="utf-8")
@@ -1435,6 +1476,7 @@ class PipelineEditorTab(QWidget):
             self._stack.addWidget(self._editor_page)
         else:
             self.editor.load_yaml(yaml_text)
+        self.editor._loaded_path = path_str or None
         self._stack.setCurrentWidget(self._editor_page)
 
     def _on_back(self) -> None:
@@ -1464,9 +1506,8 @@ class PipelineEditorTab(QWidget):
         )
         if not (ok and name.strip()):
             return
-        self.editor._doc["name"] = name.strip()
-        self.editor._name_edit.setText(name.strip())
-        self.editor._save_named(name.strip())
+        if not self.editor.save_under(name.strip()):
+            return
         self._refresh_update_label()
         self._list_view.set_active_name(name.strip())
         reprocess = bool(

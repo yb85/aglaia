@@ -24,6 +24,9 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   too. A changed copy is kept, and Aglaïa says when a newer version exists.
   "Restore defaults" in the pipeline editor reads the app's own file, not the
   user's copy (#368).
+- **"Update" in the pipeline editor** writes the file that is open. For a name with
+  `_` it made a second file with `-`, and the original did not change. "Save as"
+  asks before it replaces a file (#375).
 - **Voice control in the Linux app** no longer needs PortAudio installed on the
   computer: the app uses its own copy.
 
