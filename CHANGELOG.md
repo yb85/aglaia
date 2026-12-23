@@ -59,6 +59,9 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Cards being processed cost much less CPU.** The spinner redrew every
   thumbnail of the card at each frame. It now redraws only itself, 5 times a
   second, and stays visible when thumbnails refresh underneath.
+- **macOS: an open project no longer keeps a CPU core busy while idle.** The
+  worker memory check ran `vmmap` on every process every few seconds, because a
+  typo disabled the fast system call it is meant to use.
 
 ## [0.1.0rc12] — 2026-11-11
 

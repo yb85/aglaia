@@ -271,6 +271,7 @@ def test_a_slider_move_shows_the_real_result_off_the_gui_thread(project_viewer):
 
 def test_a_drag_never_queues_more_than_one_solve(project_viewer):
     v = project_viewer
+    v.SLIDER_COMMIT_MS = 60_000     # a slow machine must not commit mid-test
     sl = v._sliders["arch"]
     started = []
     real = v._submit_live
@@ -322,7 +323,7 @@ def test_find_a_better_fit_offers_results_and_stores_the_pick(project_viewer):
     sid = v._row_keys[0][0]
     with db_session(v.db_path) as c:
         stored = ManualOverrideRepo(c).get(sid, "A")["curl"]
-    got = v._from_curl(stored)
+    got = v._from_curl(stored, v._soft_clip())
     assert got["tilt"] == pytest.approx(
         v._value_of("tilt", v._sliders["tilt"].value()), abs=1e-3)
     assert v.canvas._preview_image is not None
