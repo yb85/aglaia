@@ -27,7 +27,7 @@ gh release edit v0.2.0 --prerelease=false --latest
 ```
 
 To build some files again for the same tag, choose the platforms (`macos` by
-default, `windows-linux` or `all`):
+default, `windows`, `linux`, `windows-linux` or `all`):
 
 ```bash
 gh workflow run release.yml -f tag=v0.2.0 -f platforms=macos

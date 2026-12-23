@@ -42,7 +42,7 @@ on:
       platforms:
         description: Files to build
         type: choice
-        options: [macos, windows-linux, all]
+        options: [macos, windows, linux, windows-linux, all]
         default: macos
 
 permissions:
@@ -57,7 +57,7 @@ permissions:
 #   gh release edit vX.Y.Z --prerelease=false --latest
 jobs:
   build:
-    if: ${{ github.event_name == 'push' || inputs.platforms != 'windows-linux' }}
+    if: ${{ github.event_name == 'push' || inputs.platforms == 'macos' || inputs.platforms == 'all' }}
     runs-on: macos-26   # Apple Silicon (arm64) — tier-1 target
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
@@ -201,7 +201,7 @@ jobs:
             dist/SHA256SUMS.txt
 
   build-windows:
-    if: ${{ github.event_name == 'push' || inputs.platforms != 'macos' }}
+    if: ${{ github.event_name == 'push' || contains(inputs.platforms, 'windows') || inputs.platforms == 'all' }}
     runs-on: windows-latest
     # Authenticode signing is OPTIONAL: set WINDOWS_CERT_PFX_BASE64 +
     # WINDOWS_CERT_PASSWORD to ship a signed exe (SmartScreen-friendly).
@@ -322,7 +322,7 @@ jobs:
             dist/SHA256SUMS-windows.txt
 
   build-linux:
-    if: ${{ github.event_name == 'push' || inputs.platforms != 'macos' }}
+    if: ${{ github.event_name == 'push' || contains(inputs.platforms, 'linux') || inputs.platforms == 'all' }}
     # ubuntu-22.04 (glibc 2.35) for AppImage portability — building on a newer
     # glibc would exclude older distros from running the result.
     runs-on: ubuntu-22.04
@@ -342,11 +342,13 @@ jobs:
         with:
           enable-cache: true
 
-      - name: System libs (AppImage tooling + Qt xcb runtime)
+      # libportaudio2: `sounddevice` ships no library for Linux, PyInstaller
+      # copies the system's one into the app (voice control).
+      - name: System libs (AppImage tooling + Qt xcb runtime + audio)
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libfuse2 libxcb-cursor0 libxkbcommon-x11-0 libegl1 libgl1 \
+            libportaudio2 libfuse2 libxcb-cursor0 libxkbcommon-x11-0 libegl1 libgl1 \
             libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
             libxcb-render-util0 libxcb-shape0 libxcb-xinerama0
 
