@@ -586,7 +586,7 @@ def _bitonal_xobject(pdf: "pikepdf.Pdf", row, engine: str
         }), w, h
 
 
-def build_bitonal_pdf(rows: Sequence, output_path: Path, *, engine: str = "jbig2",
+def build_bitonal_pdf(rows: Sequence, output_path: Path, *, engine: str = "g4",
                       pages: list | None = None,
                       layout: "Layout | None" = None) -> bool:
     """Build a PDF with every page in the smallest form its type allows.

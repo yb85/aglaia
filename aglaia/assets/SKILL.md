@@ -87,8 +87,8 @@ Ask only what changes the command. Typical minimum: (1) what the input is,
 4. **Language(s)** — for OCR accuracy: `--ocr-lang fr-FR+en-US`. `auto` works
    for common Latin-script text. Greek/Hebrew/Arabic/CJK → Surya, GLM, or
    Mistral cloud, not Apple Vision.
-5. **Outputs** — PDF (which profile: `auto` default, `g4` smallest B&W, `jbig2`
-   smaller still if available, `native` keeps grey/colour), Markdown, both?
+5. **Outputs** — PDF (which profile: `auto` default = `g4`, small B&W, `jbig2`
+   smaller still but some readers cannot open it, `native` keeps grey/colour), Markdown, both?
    Should Markdown be LLM-cleaned (`--md-refine apple_fm`, on-device, macOS)?
 6. **Where it goes** — keep files next to the project (default), or hand them
    to an installed export plugin (`--send-to send-to-kindle`)? Cloud OCR
@@ -238,7 +238,7 @@ Verify availability with `aglaia list ocr` before choosing.
 
 ## 9. Exports and destinations
 
-- `pdf` profiles: `auto` (picks per page), `g4` (CCITT G4, tiny B&W — the
+- `pdf` profiles: `auto` (the default, same as `g4`), `g4` (CCITT G4, tiny B&W — the
   usual choice for text), `jbig2` (smaller, needs the encoder), `native` (keeps
   grey/colour pages as they are). The PDF carries the OCR text layer.
 - `md`: one Markdown file for the project; `md:refine=apple_fm` (or

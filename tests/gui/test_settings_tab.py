@@ -222,19 +222,20 @@ def test_the_export_tab_starts_with_the_pdf_defaults(tab, monkeypatch):
     monkeypatch.setattr(module, "jbig2_available", lambda: True)
     export = ExportTab()
     export.set_ocr_layer_available(True)
-    assert export.chk_jbig2.isChecked() and export.chk_ocr_layer.isChecked()
+    assert not export.chk_jbig2.isChecked() and export.chk_ocr_layer.isChecked()
     settings = SettingsTab()
-    settings.jbig2_check.setChecked(False)
+    assert not settings.jbig2_check.isChecked()
+    settings.jbig2_check.setChecked(True)
     settings._save_and_apply()
     export.chk_ocr_layer.setChecked(False)  # a choice for this export
     export.apply_pdf_defaults()
-    assert not export.chk_jbig2.isChecked()
+    assert export.chk_jbig2.isChecked()
     assert not export.chk_ocr_layer.isChecked()
     settings.ocr_layer_check.setChecked(False)
     settings._save_and_apply()
     fresh = ExportTab()
     fresh.set_ocr_layer_available(True)
-    assert not fresh.chk_jbig2.isChecked() and not fresh.chk_ocr_layer.isChecked()
+    assert fresh.chk_jbig2.isChecked() and not fresh.chk_ocr_layer.isChecked()
 
 
 def test_the_author_of_the_sound_is_credited():

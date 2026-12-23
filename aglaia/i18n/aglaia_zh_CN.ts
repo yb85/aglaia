@@ -4,7 +4,7 @@
 <context>
     <name>AboutDialog</name>
     <message>
-        <location filename="../gui/AboutDialog.py" line="162"/>
+        <location filename="../gui/AboutDialog.py" line="169"/>
         <source>About {name}</source>
         <translation>关于 {name}</translation>
     </message>
@@ -1316,33 +1316,33 @@ Waiting on %s:%d…
         <translation>排除列表：{err}</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="597"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="598"/>
         <source>Latest layer</source>
         <translation>最新层</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="700"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="701"/>
         <source>Export as</source>
         <extracomment>Card keys for plugin exporters are prefixed so they cannot collide with a built-in format, and so the host can tell them apart with a string test instead of a second lookup.</extracomment>
         <translation>导出为</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="704"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="705"/>
         <source>Textpack</source>
         <translation>文本包</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="719"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="720"/>
         <source>What this destination is given.</source>
         <translation>将此内容交给目标。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="723"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="724"/>
         <source>Settings…</source>
         <translation>设置…</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ExportTab.py" line="735"/>
+        <location filename="../gui/sidebar/tabs/ExportTab.py" line="736"/>
         <source>Not set up yet — needs {what}.</source>
         <translation>尚未设置 — 需要 {what}。</translation>
     </message>
@@ -4841,7 +4841,7 @@ Image…</source>
         <translation>深色</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="365"/>
+        <location filename="../gui/SettingsTab.py" line="364"/>
         <source>Models</source>
         <translation>模型</translation>
     </message>
@@ -4911,22 +4911,27 @@ Image…</source>
         <translation>自动（{n}）</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="363"/>
+        <location filename="../gui/SettingsTab.py" line="340"/>
+        <source>About 30% smaller, but some programs cannot read these PDFs.</source>
+        <translation>约小 30%，但某些程序无法读取这些 PDF。</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsTab.py" line="362"/>
         <source>Open model downloader…</source>
         <translation>打开模型下载器…</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="371"/>
+        <location filename="../gui/SettingsTab.py" line="370"/>
         <source>Register</source>
         <translation>关联</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="403"/>
+        <location filename="../gui/SettingsTab.py" line="402"/>
         <source>{name} v{ver}</source>
         <translation>{name} v{ver}</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="396"/>
+        <location filename="../gui/SettingsTab.py" line="395"/>
         <source>Look for a new version once a day</source>
         <translation>每天检查一次新版本</translation>
     </message>
@@ -4973,8 +4978,8 @@ Image…</source>
     </message>
     <message>
         <location filename="../gui/SettingsTab.py" line="266"/>
-        <location filename="../gui/SettingsTab.py" line="421"/>
-        <location filename="../gui/SettingsTab.py" line="430"/>
+        <location filename="../gui/SettingsTab.py" line="420"/>
+        <location filename="../gui/SettingsTab.py" line="429"/>
         <source>Original pipelines</source>
         <translation>原始流水线</translation>
     </message>
@@ -5059,92 +5064,87 @@ Image…</source>
         <translation>最小的黑白页面（JBIG2）</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="340"/>
-        <source>About 30% smaller. Turn it off if another program cannot read the PDF.</source>
-        <translation>约小 30%。如果其他程序无法读取该 PDF，请关闭此项。</translation>
-    </message>
-    <message>
-        <location filename="../gui/SettingsTab.py" line="342"/>
+        <location filename="../gui/SettingsTab.py" line="341"/>
         <source>Not available in this version of the app.</source>
         <translation>此版本的应用不支持。</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="345"/>
+        <location filename="../gui/SettingsTab.py" line="344"/>
         <source>Searchable text</source>
         <translation>可搜索文本</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="346"/>
+        <location filename="../gui/SettingsTab.py" line="345"/>
         <source>Adds the OCR text to the PDF, when the project has it.</source>
         <translation>项目有 OCR 文本时，将其添加到 PDF。</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="352"/>
+        <location filename="../gui/SettingsTab.py" line="351"/>
         <source>Files</source>
         <translation>文件</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="355"/>
+        <location filename="../gui/SettingsTab.py" line="354"/>
         <source>Default folder</source>
         <translation>默认文件夹</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="356"/>
+        <location filename="../gui/SettingsTab.py" line="355"/>
         <source>Folder of the models</source>
         <translation>模型文件夹</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="366"/>
+        <location filename="../gui/SettingsTab.py" line="365"/>
         <source>Page detection, voice commands and local OCR use them.</source>
         <translation>页面检测、语音命令和本地 OCR 会使用它们。</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="383"/>
+        <location filename="../gui/SettingsTab.py" line="382"/>
         <source>Project files (.agl)</source>
         <translation>项目文件（.agl）</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="384"/>
+        <location filename="../gui/SettingsTab.py" line="383"/>
         <source>A double click on a project opens it in Aglaïa.</source>
         <translation>双击项目即可在 Aglaïa 中打开。</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="386"/>
+        <location filename="../gui/SettingsTab.py" line="385"/>
         <source>Show the folder</source>
         <translation>显示文件夹</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="388"/>
+        <location filename="../gui/SettingsTab.py" line="387"/>
         <source>Settings, pipelines and plugins</source>
         <translation>设置、流水线和插件</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="394"/>
+        <location filename="../gui/SettingsTab.py" line="393"/>
         <source>Updates</source>
         <translation>更新</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="398"/>
+        <location filename="../gui/SettingsTab.py" line="397"/>
         <source>This sends the version of Aglaïa, the system and its version, and the processor type to aglaia.bibli.cc, which also records the country. Nothing is installed.</source>
         <translation>这会将 Aglaïa 的版本、操作系统及其版本和处理器类型发送到 aglaia.bibli.cc，该网站还会记录所在国家/地区。不会安装任何内容。</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="401"/>
+        <location filename="../gui/SettingsTab.py" line="400"/>
         <source>About Aglaïa…</source>
         <translation>关于 Aglaïa…</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="373"/>
+        <location filename="../gui/SettingsTab.py" line="372"/>
         <source>Unregister</source>
         <translation>取消注册</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="379"/>
+        <location filename="../gui/SettingsTab.py" line="378"/>
         <source>Available only from the installed Aglaïa.app — not a CLI / source run.</source>
         <translation>仅可从已安装的 Aglaïa.app 使用 — 不适用于 CLI / 源码运行。</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="422"/>
+        <location filename="../gui/SettingsTab.py" line="421"/>
         <source>Replace these pipelines with the version of the app?
 
 {names}
@@ -5157,12 +5157,12 @@ Your versions are kept in a folder beside them. Projects that exist do not chang
 您的版本会保存在旁边的文件夹中。现有项目不会改变。</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="472"/>
+        <location filename="../gui/SettingsTab.py" line="471"/>
         <source>File-type registration</source>
         <translation>文件类型注册</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="472"/>
+        <location filename="../gui/SettingsTab.py" line="471"/>
         <source>File-type registration failed</source>
         <translation>文件类型注册失败</translation>
     </message>

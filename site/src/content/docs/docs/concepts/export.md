@@ -23,8 +23,8 @@ The PDF exporter picks how each page image is encoded:
 
 | Profile | Encoding |
 |---|---|
-| `auto` | JBIG2 when every page is bitonal, else keep the originals |
-| `g4` | CCITT Group 4 (universal bitonal fallback) |
+| `auto` | the default: G4 for the black-and-white pages, JPEG for the colour and grey pages |
+| `g4` | the same as `auto` (CCITT Group 4, which every PDF reader knows) |
 | `jbig2` | JBIG2 — ~25–37 % smaller than G4 (needs the `aglaia_jbig2` binding) |
 | `native` | keep each image's original colour/grey encoding verbatim |
 

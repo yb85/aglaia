@@ -135,7 +135,7 @@ ships without QtMultimedia. Without a player there is no sound and no error.
 The sound is under CC BY 4.0: keep its credit in `ABOUT.md`, in the About window and
 beside the file.
 
-The **PDF defaults** (`pdf_jbig2`, `pdf_ocr_layer`) are how the Export tab starts. A
+The **PDF defaults** (`export_jbig2`, off, and `pdf_ocr_layer`, on) are how the Export tab starts. A
 change made in that tab counts for the session only. The page size options are
 different: the Export tab itself remembers them.
 
