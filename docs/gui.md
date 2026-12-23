@@ -125,15 +125,16 @@ its timing and its main options (`MAIN_OPTIONS`, see
 - **Set** changes the pipeline of this project only. It writes the session's
   pipeline and a new row in `pipeline_versions`; the saved pipeline file, which
   other projects use, does not change. It is refused while pages are in progress,
-  because a new pipeline replaces the chain, and while the editor is open, because
-  the editor holds its own copy.
+  because a new pipeline replaces the chain.
+- The cards are gray, with a line that says why, while the pipeline editor is open:
+  the editor holds its own copy and would write over the change.
 - **Redo the existing pages** is off by default: only the next pages use the new
   values.
 - **All parameters…** opens the editor on that step.
 
 The editor (`PipelineEditorWidget`) has three columns the user can resize: steps,
 parameters, preview (inside a project only). It shows the main options first; the
-**All parameters** switch adds the others. Cards and editor build their fields with
+**All parameters** switch adds the others, and is hidden for a step that has none. Cards and editor build their fields with
 the same `option_editor` (`aglaia/gui/option_fields.py`).
 
 ## Debug view / per-page editor (`DebugViewerTab`)

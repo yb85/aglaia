@@ -1260,7 +1260,7 @@ class MainWindow(QMainWindow):
                 w.stop_preview_worker()
             except Exception:
                 pass
-            self._pipeline_editor_tab = None
+            self._set_pipeline_editor_tab(None)
         if getattr(self, "_settings_tab", None) is w:
             self._settings_tab = None
         if getattr(self, "_fix_dpi_tab", None) is w:
@@ -3445,7 +3445,12 @@ class MainWindow(QMainWindow):
         idx = self.tabs.addTab(tab, _lucide_tab("sliders", size=14), self.tr("Edit pipeline"))
         self.tabs.setTabToolTip(idx, self.tr("Edit pipeline"))
         self.tabs.setCurrentIndex(idx)
+        self._set_pipeline_editor_tab(tab)
+
+    def _set_pipeline_editor_tab(self, tab: Optional[QWidget]) -> None:
+        """The step cards cannot be edited while the editor is open."""
         self._pipeline_editor_tab = tab
+        self._pipeline_tab.timing_view.set_locked(tab is not None)
 
     def _edit_step_in_full(self, instance: str) -> None:
         """Open the pipeline editor on the step of this card."""
@@ -3458,11 +3463,6 @@ class MainWindow(QMainWindow):
                              reprocess: bool) -> None:
         """"Set" on a step card: change this step in the project's pipeline.
         The saved pipeline file, which other projects use, stays as it is."""
-        if getattr(self, "_pipeline_editor_tab", None) is not None:
-            # The editor holds its own copy, and would write over this change.
-            self.tabs.setCurrentWidget(self._pipeline_editor_tab)
-            self.toast(self.tr("Close the pipeline editor first."))
-            return
         idle = self._pipeline_idle_callback
         if idle is not None and not idle():
             # A new pipeline replaces the chain, and the pages still in it.
@@ -3528,7 +3528,7 @@ class MainWindow(QMainWindow):
         if idx >= 0:
             self.tabs.removeTab(idx)
         tab.deleteLater()
-        self._pipeline_editor_tab = None
+        self._set_pipeline_editor_tab(None)
 
     def update_pipeline_context(self, *, processing_queue, pipeline_version_id: int,
                                  reprocess: bool = False):

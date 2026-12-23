@@ -319,7 +319,6 @@ class StepParamsForm(QWidget):
             cell = _field_cell(label, editor, spec.help or "")
             self._rows.insertWidget(self._rows.count() - 1, cell)
             self._cells[field] = (cell, spec, field in labels)
-        self._all_switch.setEnabled(len(order) > len(labels))
         self._apply_visibility()
 
     def _apply_visibility(self) -> None:
@@ -328,8 +327,14 @@ class StepParamsForm(QWidget):
         show_all = self._all_switch.isChecked()
         options = self._step.get("options") or {}
         specs = {k: s for k, (_c, s, _m) in self._cells.items()}
+        more = False
         for cell, spec, main in self._cells.values():
-            cell.setVisible((main or show_all) and spec.visible(options, specs))
+            applies = spec.visible(options, specs)
+            more = more or (applies and not main)
+            cell.setVisible((main or show_all) and applies)
+        # Nothing behind the switch: hide it.
+        self._all_lbl.setVisible(more)
+        self._all_switch.setVisible(more)
 
     def _on_show_all(self, on: bool):
         StepParamsForm._show_all_pref = bool(on)

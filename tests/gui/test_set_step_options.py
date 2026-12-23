@@ -20,14 +20,13 @@ pipeline:
 """
 
 
-def _window(tmp_path, *, idle=True, editor=None):
+def _window(tmp_path, *, idle=True):
     path = tmp_path / "session.yaml"
     path.write_text(DOC)
     w = SimpleNamespace(
         applied=[], toasts=[], pipeline_yaml_path=path, tr=lambda s: s,
         pipeline_steps=_pipeline_rows(yaml.safe_load(DOC))[0],
-        tabs=SimpleNamespace(setCurrentWidget=lambda _w: None),
-        _pipeline_editor_tab=editor, _pipeline_idle_callback=lambda: idle)
+        _pipeline_idle_callback=lambda: idle)
     w.toast = w.toasts.append
     w._on_pipeline_tab_apply = lambda text, redo: w.applied.append(
         (yaml.safe_load(text), redo))
@@ -51,8 +50,16 @@ def test_set_changes_one_step_and_keeps_the_rest(tmp_path):
     assert doc["pipeline"][0] == yaml.safe_load(DOC)["pipeline"][0]
 
 
-@pytest.mark.parametrize("state", [{"idle": False}, {"editor": object()}])
-def test_set_waits_for_the_pages_and_for_the_editor(tmp_path, state):
-    w = _window(tmp_path, **state)
+def test_set_waits_for_the_pages_in_progress(tmp_path):
+    w = _window(tmp_path, idle=False)
     MainWindow._on_step_options_set(w, "01_skew", {"max_angle": 9}, False)
     assert not w.applied and len(w.toasts) == 1
+
+
+def test_the_cards_are_locked_while_the_editor_is_open():
+    locks = []
+    w = SimpleNamespace(_pipeline_tab=SimpleNamespace(
+        timing_view=SimpleNamespace(set_locked=locks.append)))
+    MainWindow._set_pipeline_editor_tab(w, object())
+    MainWindow._set_pipeline_editor_tab(w, None)
+    assert locks == [True, False] and w._pipeline_editor_tab is None
