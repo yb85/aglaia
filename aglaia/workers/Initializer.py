@@ -124,24 +124,12 @@ def probe_capabilities() -> list[tuple[str, bool, str]]:
     else:
         caps.append(("vosk", False, "uv sync --extra voice"))
 
-    # Surya OCR — needs the python package AND a usable llama-server
-    # binary (bundled inside the frozen .app, vendored in dev checkouts
-    # under vendor/llama-server/<plat>/, or installed via brew).
-    if _probe_import("surya"):
-        try:
-            from aglaia.workers.ocr.surya import _resolve_llama_server
-            server_path = _resolve_llama_server()
-        except Exception:
-            server_path = None
-        if server_path:
-            caps.append(("surya", True,
-                          f"OCR engine (llama.cpp at {server_path})"))
-        else:
-            caps.append(("surya", False,
-                          "needs `brew install llama.cpp` (llama-server) "
-                          "or `python scripts/fetch_llama_server.py`"))
-    else:
-        caps.append(("surya", False, "pip install surya-ocr"))
+    # Local OCR models (glm, surya): both run on the shared VLM backend.
+    from aglaia.workers.vlm.backends import pick_backend
+    backend = pick_backend()
+    caps.append(("local ocr", backend is not None,
+                 f"GLM-OCR, Surya 2 ({backend.name})" if backend
+                 else "needs MLX (Apple Silicon) or vLLM (NVIDIA)"))
 
     # EAST model file
     found, src = _probe_model_file(

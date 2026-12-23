@@ -89,6 +89,10 @@ def test_delete_removes_it(ctxmod):
 def _fake_keyring(monkeypatch, store):
     """A keyring that records exactly what service/username it was given."""
     import keyring
+
+    from aglaia.app_data import secrets
+    # a headless run in an earlier test leaves the plaintext store on
+    monkeypatch.setattr(secrets, "plaintext_store", lambda: False)
     monkeypatch.setattr(keyring, "get_keyring", lambda: object())
     monkeypatch.setattr(keyring, "set_password",
                         lambda s, u, v: store.__setitem__((s, u), v))

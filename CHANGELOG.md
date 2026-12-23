@@ -6,34 +6,43 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Changed
+## [1.0.1] — 2026-12-23
 
-- The macOS app is built on macOS 26, for macOS 15 and later, and says so
-  on an older Mac. The macOS file of an existing release can be built again on
-  its own.
+Repairs the packaged apps: the 1.0.0 ones lacked libraries, so some features
+were off.
 
 ### Added
 
 - `Aglaia --check-bundle` imports every library the features need. The release
   runs it on the packaged app, on each system, and stops if one is missing.
 
-### Fixed
+### Changed
 
-These fixes are also in the macOS file of 1.0.0, built again on 2026-12-23: the
-first one lacked libraries.
+- **The macOS app needs macOS 15**, and says so on an older Mac. It is built on
+  macOS 26. The macOS file of an existing release can be built again on its own.
+- The macOS disk image is notarized, like the app inside it.
+
+### Fixed
 
 - **GLM-OCR and Surya 2 work in the macOS app.** The program that runs them was
   not in the app, which asked to install a model that was already there.
-- `aglaia server` works from the packaged app.
+- **`aglaia server` works from the packaged apps**, on every system.
 - The import panel shows the thumbnail and the page count of a PDF again.
 - The model downloader no longer offers files this computer cannot use, and an
   OCR engine that cannot run here says so instead of asking for a download.
+- **A page with several text columns no longer gives an empty page.** When the
+  two halves of a spread overlapped, one crop could end before it started.
+- The capability list no longer asks for `llama-server`, which nothing uses
+  since Surya 2 runs on MLX or vLLM. The build no longer downloads it.
 
 ## [1.0.0] — 2026-12-23
 
 The first stable release. Curved pages come out flatter with a new default
 method, a book exports at one page size, any OCR model behind an
 OpenAI-compatible endpoint can be used, and the app is easier to start with.
+
+Known defect, repaired in 1.0.1: in the packaged apps `aglaia server` does not
+start, and in the macOS app neither does local OCR (GLM-OCR, Surya 2).
 
 ### Added
 

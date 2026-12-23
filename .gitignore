@@ -50,8 +50,7 @@ aglaia_jbig2/aglaia_jbig2/*.so
 aglaia_jbig2/target/
 aglaia_jbig2/Cargo.lock
 
-# Bundled llama-server binaries — fetched by scripts/fetch_llama_server.py
-# at build time. Too large for git, deterministic regen from GitHub releases.
+# Left over from builds before 1.0.1 (unused, safe to delete)
 vendor/llama-server/
 
 # Compiled translation binaries — regenerated from .ts via scripts/i18n_compile.sh

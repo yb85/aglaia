@@ -8,7 +8,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aglaia"
-version = "1.0.0"
+version = "1.0.1"
 description = "Webcam book scanner for macOS — capture, dewarp, binarize, OCR to searchable PDF/Markdown."
 readme = "README.md"
 license = { file = "LICENSE" }   # PolyForm Shield License 1.0.0 (source-available, no-compete)
@@ -236,7 +236,7 @@ dev = [
 # CPU-only torch on Linux. PyPI's default linux `torch` wheel is the CUDA
 # build, dragging in ~2-3 GB of nvidia-cu12-* libs (cuDNN, cuBLAS, NCCL…) that
 # blow past GitHub's 2 GiB release-asset cap and are dead weight here anyway:
-# Surya OCR runs through the `llama-server` binary, not torch-GPU. macOS/Windows
+# nothing in the app runs on torch-GPU. macOS/Windows
 # keep the default wheel (already CPU/MPS — no CUDA pull there).
 [[tool.uv.index]]
 name = "pytorch-cpu"

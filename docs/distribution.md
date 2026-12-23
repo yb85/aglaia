@@ -27,19 +27,19 @@ gh workflow run release.yml -f tag=v0.2.0
 The `macos-26` runner (Apple Silicon) then:
 
 1. derives the version from the tag (`v0.2.0` → `0.2.0`),
-2. vendors `llama-server` (`scripts/fetch_llama_server.py`, Surya backend),
-3. `uv sync` with every extra but `cuda`, for macOS 15 as the oldest system
+2. `uv sync` with every extra but `cuda`, for macOS 15 as the oldest system
    (`--python-platform` + `MACOSX_DEPLOYMENT_TARGET`: MLX ships one wheel per
    macOS version, and the runner's own would not load on an older Mac),
-4. runs `pytest` (red tests → no release),
-5. imports the Developer ID cert into a temporary keychain,
-6. builds the `.app` with PyInstaller (signed inline — `AGLAIA_VERSION` +
+3. runs `pytest` (red tests → no release),
+4. imports the Developer ID cert into a temporary keychain,
+5. builds the `.app` with PyInstaller (signed inline — `AGLAIA_VERSION` +
    `AGLAIA_SIGN_IDENTITY` env),
-7. `scripts/sign_and_notarize.sh` (hardened-runtime re-sign → notarytool
+6. `scripts/sign_and_notarize.sh` (hardened-runtime re-sign → notarytool
    → staple),
-8. `scripts/build_dmg.sh` (themed, lzfse-compressed, signed DMG),
-9. `shasum -a 256` → `SHA256SUMS.txt`,
-10. publishes a GitHub Release with the DMG + checksum and auto-generated
+7. `scripts/build_dmg.sh` (themed, lzfse-compressed DMG, itself signed,
+   notarized and stapled),
+8. `shasum -a 256` → `SHA256SUMS.txt`,
+9. publishes a GitHub Release with the DMG + checksum and auto-generated
     notes.
 
 Version is single-sourced from the tag: `Aglaia.spec` reads
@@ -171,7 +171,6 @@ wheels JAX was built against, so the skipped check would always have passed.
 ## Local build (no CI)
 
 ```bash
-uv run python scripts/fetch_llama_server.py
 uv sync --extra macos --extra gui --extra dev --extra package --extra jbig2
 AGLAIA_VERSION=0.2.0 uv run pyinstaller Aglaia.spec --clean --noconfirm
 ./scripts/sign_and_notarize.sh     # needs .env (copy from .env.example)
