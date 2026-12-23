@@ -79,7 +79,7 @@ def test_chapter_head_keeps_the_run_offset_without_a_stable_bottom():
     # full pages whose bottoms disagree (block heights vary a lot)
     pages = [PageText(H_IMG, 60, 60 + h) for h in (480, 430, 470, 420, 480,
                                                    425, 475)]
-    pages.insert(3, PageText(H_IMG, 300, 500))
+    pages.insert(3, PageText(H_IMG, 300, 540))
     plan = plan_vertical_offsets(pages, H_PAGE)
     assert plan.classes[3] == "chapter"
     assert plan.bottom is None
@@ -222,3 +222,40 @@ def test_tight_crop_short_page_starts_at_the_usual_top():
     assert plan.classes[5] == "short"
     lands = text_tops(pages, plan)
     assert abs(lands[5] - lands[0]) < 1e-6
+
+
+def _centre(pages, plan, i):
+    """Centre of page i's text, as a fraction of the full text block."""
+    top = plan.offsets[0] + pages[0].top
+    p = pages[i]
+    return (plan.offsets[i] + (p.top + p.bottom) / 2 - top) / BLOCK
+
+
+def test_a_title_page_goes_to_the_nearest_quarter_not_the_foot():
+    # one line each, dropped on paper by a third, a half and four fifths
+    for drop, magnet in ((0.30, 0.25), (0.46, 0.50), (0.53, 0.50), (0.80, 0.75)):
+        title = tight(60 + drop * BLOCK - 12.5, 25)
+        pages = [tight(60, BLOCK)] * 5 + [title] + [tight(60, BLOCK)] * 5
+        plan = plan_vertical_offsets(pages, H_PAGE)
+        assert plan.classes[5] == "chapter" and plan.bottom is not None
+        assert abs(_centre(pages, plan, 5) - magnet) < 1e-6
+
+
+def test_a_title_page_in_an_uncut_image_goes_to_the_grid_too():
+    pages = [full(60)] * 5 + [PageText(H_IMG, 300, 325)] + [full(60)] * 5
+    plan = plan_vertical_offsets(pages, H_PAGE)
+    assert abs(_centre(pages, plan, 5) - 0.5) < 1e-6
+
+
+def test_the_top_and_the_foot_win_over_a_nearer_quarter():
+    book = [tight(60, BLOCK)] * 5
+    # centre at 0.72, right by ¾, but the text ends 8 % above the foot
+    low = tight(60 + 0.52 * BLOCK, 0.40 * BLOCK)
+    # centre at 0.24, right by ¼, but the text starts 6 % below the top
+    high = tight(60 + 0.06 * BLOCK, 0.36 * BLOCK)
+    pages = [*book, low, *book, high, *book]
+    plan = plan_vertical_offsets(pages, H_PAGE)
+    tops = text_tops(pages, plan)
+    bottoms = [g + p.bottom for p, g in zip(pages, plan.offsets)]
+    assert abs(bottoms[5] - bottoms[0]) < 1e-6
+    assert abs(tops[11] - tops[0]) < 1e-6

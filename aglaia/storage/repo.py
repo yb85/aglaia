@@ -74,6 +74,16 @@ class MistralBatchRepo:
              status, submitted_at or _now(), runs_json, job_id, job_id),
         )
 
+    def add_submitted(self, job: dict) -> None:
+        """Record a job just created by `mistral_batch.submit`, and commit: a
+        crash or a failed upload after it must not lose a billed job."""
+        self.add(job["job_id"], input_file_id=job.get("input_file_id"),
+                 chunk=job.get("chunk", 0),
+                 chunks_total=job.get("chunks_total", 1),
+                 page_count=job.get("page_count"), status="QUEUED",
+                 run_ids=job.get("run_ids"))
+        self.conn.commit()
+
     @staticmethod
     def run_ids_of(row: sqlite3.Row) -> list[int]:
         try:

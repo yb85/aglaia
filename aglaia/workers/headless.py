@@ -401,18 +401,9 @@ def _submit_batch_ocr(db_path: str, *, engine_name: str, languages: list[str]) -
             print("OCR: nothing to do.")
             return 0
         print(f"OCR (batch): submitting {len(run_ids)} page(s) to Mistral…")
-        jobs = mistral_batch.submit(api_key, img_rows, run_ids, db_path)
-        for j in jobs:
-            repo.add(
-                j["job_id"],
-                input_file_id=j.get("input_file_id"),
-                chunk=j.get("chunk", 0),
-                chunks_total=j.get("chunks_total", 1),
-                page_count=j.get("page_count"),
-                status="QUEUED",
-                run_ids=j.get("run_ids"),
-            )
-        conn.commit()
+        jobs = mistral_batch.submit(
+            api_key, img_rows, run_ids, db_path, on_job=repo.add_submitted
+        )
         print(f"OCR (batch): submitted {len(jobs)} job(s):")
         for j in jobs:
             print(f"  {j['job_id']}")

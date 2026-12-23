@@ -46,6 +46,7 @@ from aglaia.gui.colors import (
     COLOR_OUTLINE_STRONG,
     COLOR_PRIMARY,
     COLOR_PRIMARY_BG_STRONG,
+    COLOR_REVIEW,
     COLOR_SCRIM_MEDIUM,
     COLOR_SCRIM_STRONG,
     COLOR_SUCCESS,
@@ -971,7 +972,10 @@ class ScanItemWidget(QWidget):
                 meta = node_info["meta"] if node_info else {}
                 status_val = meta.get("status")
                 if status_val is not None:
-                    border_color = STATUS_COLORS.get(int(status_val), "gray")
+                    # A flagged page's border matches its flag.
+                    border_color = (
+                        COLOR_REVIEW if int(status_val) == Status.REVIEW
+                        else STATUS_COLORS.get(int(status_val), "gray"))
                     if int(status_val) in (Status.SUCCESS, Status.WARNING,
                                             Status.ERROR, Status.REVIEW):
                         thickness = 3

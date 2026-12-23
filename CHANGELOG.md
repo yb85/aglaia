@@ -69,6 +69,23 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Pipeline editor: the preview shows the final output again** (#326). The
   `replay` frame was missing for every pipeline. It now comes from the engine
   of a real run, and a failure is written in the status line.
+- **Title pages no longer drop to the bottom.** With one page size and automatic
+  vertical alignment, the PDF export placed a page holding only a title at the
+  foot, as if it were a chapter opening. Such a page is now centred at the
+  nearest quarter of the text height: ¼, ½ or ¾.
+- **Flagged pages say why.** Hovering the flag now gives a readable reason for
+  pages the joint page-shape step doubted, instead of an internal code, and the
+  flag and the page's border are both yellowish green: a flagged page is worth
+  a look, and usually fine.
+- **Colour pages keep their colours.** The final replay step swapped red and
+  blue: a red cover came out blue. Reprocess the page to correct it; black and
+  white pages were never affected.
+- **Books with black-and-white and colour pages.** A colour page (a cover, a
+  plate) was left out of JBIG2 and G4 exports, and made Cloud OCR send every
+  page as a JPEG: 173 MB in 4 jobs for a 242-page book, now 9.5 MB in one.
+  Each page is now encoded by its own type.
+- **Cloud OCR batch: each job is saved in the project as soon as it is sent.** A
+  dropped connection no longer loses the jobs already paid for.
 - **Debug view: the Arch and Tilt sliders start from the page's real curl.** On
   pages of the joint fit they could show values like −136 and throw the page at
   the first touch.

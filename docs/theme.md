@@ -187,6 +187,7 @@ against the active palette.
 | `COLOR_ERROR_STRONG` | `#f43f5e` | `#e11d48` | Stronger red (heart glow, tip-jar). |
 | `COLOR_ERROR_BG_SOFT` | `rgba(239,68,68,0.15)` | `rgba(220,38,38,0.12)` | Tinted error surface. |
 | `COLOR_WARNING` | `#f59e0b` | `#d97706` | Warning amber. |
+| `COLOR_REVIEW` | `#a8c80a` | `#7c9a00` | Yellowish green: a page flagged for review. |
 | `COLOR_SUCCESS` | `#16a34a` | `#15803d` | Success green (toggle on). |
 | `COLOR_SUCCESS_BORDER` | `#15803d` | `#166534` | Success darker border. |
 | `COLOR_SUCCESS_BG_SOFT` | `rgba(34,197,94,0.15)` | `rgba(22,163,74,0.12)` | Tinted success surface. |

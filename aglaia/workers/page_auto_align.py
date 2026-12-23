@@ -30,10 +30,13 @@ top to the image's top.
    run ends only when `SUSTAIN` consecutive values agree on a new level —
    the book moved.
 3. **Magnets**: full / short pages put the RUN's top (not their own,
-   possibly noisy, top) on one output line ``T``. Chapter heads put their
-   bottom on the output bottom line when it is stable (most full pages end
-   within ``tol`` of it), else keep the run's offset — plus, in the scan
-   frame, the drop they had on paper. Empty / unknown pages copy a
+   possibly noisy, top) on one output line ``T``. Pages that start low
+   sit on a magnetic grid: when their text ends where a full page's does
+   (within the margin of step 1) their bottom goes on the output bottom line
+   if it is stable (most full pages end within ``tol`` of it), else they keep
+   the run's offset plus, in the scan frame, the drop they had on paper; when
+   it ends early (a title page) their centre goes to the nearest quarter of
+   the full text block (`CENTRE_MAGNETS`). Empty / unknown pages copy a
    neighbour's offset — the next page first (the book usually does not move
    between two shots; if it moved before this page it probably did not move
    after it), then the previous.
@@ -69,6 +72,9 @@ FULL_FRAC = 0.85
 HEAD_FRAC = 0.10
 #: A clamp larger than this × H falls back to centring the page.
 FALLBACK_FRAC = 0.05
+#: Where the CENTRE of a block that touches neither the top nor the foot may
+#: sit, as fractions of the full text block: it goes to the nearest.
+CENTRE_MAGNETS = (0.25, 0.50, 0.75)
 
 
 @dataclass(frozen=True)
@@ -285,18 +291,27 @@ def plan_vertical_offsets(pages: Sequence[PageText],
         if close >= 0.6 * len(outs):          # stable: most pages agree
             bottom = med
 
-    # Chapter heads: the bottom magnet, else the run's offset — which, when
-    # the scan is known, keeps the drop the page had on paper.
+    # Pages that start low sit on a magnetic grid. Text that runs down to the
+    # foot of a full page (a chapter opening) goes to the bottom line — or,
+    # without a stable one, keeps the run's offset plus the drop it had on
+    # paper. Text that ends early (a title page) has its centre pulled to the
+    # nearest of CENTRE_MAGNETS, so a book's title pages all agree.
     for i in range(n):
         if classes[i] != "chapter":
             continue
-        if bottom is not None:
-            gap[i] = bottom - pages[i].bottom             # type: ignore[operator]
-            continue
-        gap[i] = T - level[i]
+        p = pages[i]
         r = _run_at(crun, i)
-        if scan and r is not None and cpos[i] is not None:
-            gap[i] += cpos[i] - r.value
+        assert r is not None and cpos[i] is not None      # else not "chapter"
+        drop, block = cpos[i] - r.value, p.bottom - p.top  # type: ignore[operator]
+        if drop + block >= hf - max(HEAD_FRAC * hf, 3 * tol):
+            if bottom is not None:
+                gap[i] = bottom - p.bottom                # type: ignore[operator]
+            else:
+                gap[i] = T - level[i] + (drop if scan else 0.0)
+            continue
+        centre_frac = (drop + block / 2.0) / hf
+        magnet = min(CENTRE_MAGNETS, key=lambda m: abs(m - centre_frac))
+        gap[i] = T + magnet * hf - block / 2.0 - p.top    # type: ignore[operator]
 
     # Empty / unknown: a neighbour's offset, the next decided page first
     # (the book seldom moves between two shots), else the previous one.

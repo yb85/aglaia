@@ -13,7 +13,9 @@ read the chosen stage of each visible page from the project DB.
 
 ## PDF (`aglaia/workers/pdf_export.py`)
 
-A page is encoded by colour type:
+Each page is encoded by its own colour type, also within one book: a colour
+cover keeps its colour and the text pages stay 1 bit. `build_bitonal_pdf`
+handles both kinds; `build_native_pdf` makes every page a JPEG.
 
 - **Bitonal (BW)** → `build_bitonal_pdf(rows, out, engine=...)`:
   - `"jbig2"` *(default, smallest)* — lossless JBIG2 via the in-tree
@@ -25,10 +27,9 @@ A page is encoded by colour type:
 - **Colour / gray** → JPEG (`/DCTDecode`).
 
 Compression mode (`PDFprocessor.create_pdf_from_db`): `"jbig2"` / `"g4"` /
-`"native"` / `"auto"`. `auto` uses the bitonal path (JBIG2 if installed,
-else G4) when **every** page is BW, and otherwise falls back to `native`
-(all pages as JPEG). `jbig2` / `g4` skip non-BW rows; `native` embeds
-every row as a JPEG regardless of type.
+`"native"` / `"auto"`. `jbig2` / `g4` name the codec of the BW pages;
+colour and grey pages are JPEGs in both. `auto` is `jbig2` (G4 if it is not
+installed). `native` embeds every row as a JPEG regardless of type.
 
 An **invisible OCR text layer** (Helvetica, WinAnsi, render mode 3) is
 overlaid per page when OCR results exist, so the PDF is selectable /
@@ -56,8 +57,8 @@ How the layer is laid out (`pdf_export.ocr_text_lines` / `inject_ocr_layer`):
   even length, each the block's width. Markdown markers (`#`, `**`, list
   bullets) are stripped. Only pages with Mistral blocks decode their image
   for this.
-- The OCR list is aligned to the **pages actually built**: the bitonal
-  builder skips non-BW rows, the native one skips rows it cannot convert.
+- The OCR list is aligned to the **pages actually built**: a colour row that
+  cannot be decoded is skipped.
 
 **The export fails rather than ship a layer it could not write** (#149).
 With the layer requested, `create_pdf_from_db` raises `OcrLayerError`
@@ -151,10 +152,16 @@ page_h)`). A heuristic, not a measurement.
   agree on a new level (the book moved). A first value that opens a run of
   one joins the next run.
 - **Magnets**: full / short pages put their run's top on one output line `T`
-  (the median of where the run's top lands with the page centred). Chapter
-  heads put their bottom on the output bottom line when it is stable (60 % of
-  the full pages end within `tol` of the median), else keep the run's offset
-  plus the drop they had in the scan. Empty / unknown pages copy the next
+  (the median of where the run's top lands with the page centred). Pages
+  that start low (*chapter head*) sit on a magnetic grid. Text that runs down
+  to where a full page ends (within the same max(10 %, 3 tol) margin) puts its
+  bottom on the output bottom line when that is stable (60 % of the full pages
+  end within `tol` of the median), else keeps the run's offset plus the drop it
+  had in the scan. Text that ends earlier (a title page, a copyright page) has
+  its centre pulled to the nearest of ¼, ½, ¾ of the full text block
+  (`CENTRE_MAGNETS`), so a book's title pages all sit at one height. The top and the foot
+  have priority: text within 10 % of either goes there even when a quarter is
+  nearer. Empty / unknown pages copy the next
   decided page's offset, else the previous one's.
 - **No crop**: the gap is clamped to `[0, H − h]`; a page clamped by more
   than 5 % of `H` is centred instead. Horizontal placement is the chosen

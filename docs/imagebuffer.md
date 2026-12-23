@@ -105,7 +105,7 @@ and checks this table lists every declared key — neither the code nor this pag
 A step that produced its output but doubts it says so (#249): it sets its **own** node's `status` to
 `Status.REVIEW` (4) and adds reasons to `review_reasons`, through `aglaia.Status.flag_for_review`. The list
 describes the **page**: it is a label, so it rides downstream, and each step rewrites only its own prefix
-(`trap:`, `dewarp:`), so re-running one step replaces its reasons and keeps the others'. The replay node
+(`trap:`, `dewarp:`, `rectify:`), so re-running one step replaces its reasons and keeps the others'. The replay node
 gathers the whole trail's reasons and is REVIEW when there are any, so the page's final node carries the
 flag. Codes:
 
@@ -115,6 +115,8 @@ flag. Codes:
 | `dewarp:curl_railed` | `\|α\|` or `\|β\|` ≥ `review_curl_rail` on a weak page |
 | `dewarp:stretch_weak` | `dewarp_jx` > `review_weak_stretch` on a weak page |
 | `dewarp:stretch_extreme` | `dewarp_jx` > `review_max_stretch` on any page |
+| `trap:text_coverage` | the keystone quad holds less than `min_text_coverage` of the text (the page passed through) |
+| `rectify:joint_failed`, `rectify:joint_review`, `rectify:focal`, `rectify:margins`, `rectify:pose` | PageRectifier refused its joint fit and ran the keystone → dewarp pair; see the fallback table in [processors.md](processors.md) |
 
 **A flag never changes the output.** REVIEW is a status like the others to the chain, the persister
 (`nodes.status_int`), the replay and every export: a flagged page is replayed, exported and OCR'd exactly as

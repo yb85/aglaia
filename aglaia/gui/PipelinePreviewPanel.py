@@ -110,6 +110,14 @@ def _load_source(db_path: str, scan_id: int) -> tuple[np.ndarray, float]:
 
 # ── worker ───────────────────────────────────────────────────────────
 
+def _swap_rb(img: np.ndarray) -> np.ndarray:
+    """A copy in the other channel order: the canvas shows BGR, the chain
+    works in RGB. Grey and BW are only copied."""
+    if img.ndim == 3 and img.shape[2] == 3:
+        return cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+    return img.copy()
+
+
 class _PreviewWorker(QThread):
     """Runs a pipeline document on one source buffer; emits a dict
     `{branch_path: ndarray}` of leaf outputs, plus an error string."""
@@ -193,11 +201,13 @@ class _PreviewWorker(QThread):
 
         buf_type = ImageType.GRAY if self._src.ndim == 2 else ImageType.COLOR
         root = ImageBuffer(
-            buffer=self._src.copy(), type=buf_type, dpi=self._dpi,
+            buffer=_swap_rb(self._src), type=buf_type, dpi=self._dpi,
             filestem="preview", branch_path="", branch_label=None, depth=0,
         )
         frames: dict[str, np.ndarray] = {"00_source": self._src.copy()}
-        self._walk(root, processors, elements, 0, frames)
+        out: dict[str, np.ndarray] = {}
+        self._walk(root, processors, elements, 0, out)
+        frames.update((k, _swap_rb(v)) for k, v in out.items())
         return frames
 
     def _walk(self, buf: ImageBuffer, processors: list, elements: list,

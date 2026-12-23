@@ -53,13 +53,14 @@ def test_all_bitonal_pdf_is_g4(tmp_path):
     assert pikepdf.Name.CCITTFaxDecode == pdf.pages[0].Resources.XObject.Im0.Filter
 
 
-def test_mixed_pages_native_jpeg(tmp_path):
+def test_mixed_pages_are_encoded_one_by_one(tmp_path):
     out = tmp_path / "d.pdf"
     assert mc._images_to_pdf([_bw(), _color()], [300, 300], out)
     pdf = pikepdf.open(str(out))
     assert len(pdf.pages) == 2
-    # native path embeds DCTDecode JPEGs (even the bitonal page)
-    assert pikepdf.Name.DCTDecode == pdf.pages[1].Resources.XObject.Im0.Filter
+    # one colour page must not turn the scans into JPEGs (173 MB for 9.5 MB)
+    assert [p.Resources.XObject.Im0.Filter for p in pdf.pages] == [
+        pikepdf.Name.CCITTFaxDecode, pikepdf.Name.DCTDecode]
 
 
 def test_recognize_batch_splices_markdown(monkeypatch):

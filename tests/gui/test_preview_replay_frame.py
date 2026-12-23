@@ -3,6 +3,7 @@ same replay engine as a real run, on the trail the preview just computed."""
 import copy
 
 import cv2
+import numpy as np
 import pytest
 
 pytest.importorskip("PySide6")
@@ -100,3 +101,18 @@ def test_a_failed_replay_is_reported_and_keeps_the_other_frames(
     assert "boom" in w.replay_error
     assert any(k.startswith("01_") for k in frames)
     assert not any("replay" in k for k in frames)
+
+
+def test_the_steps_see_rgb_and_the_canvas_gets_bgr(monkeypatch):
+    """The chain works in RGB; the preview's source is OpenCV's BGR."""
+    from aglaia.processors.SkewFinder import SkewFinder
+    seen = []
+    real = SkewFinder.process
+    monkeypatch.setattr(SkewFinder, "process", lambda self, b: (
+        seen.append(tuple(b.buffer[60, 45])), real(self, b))[1])
+    red_bgr = np.full((120, 90, 3), (40, 30, 200), np.uint8)
+    w = _PreviewWorker(red_bgr, 300.0, {"pipeline": [
+        {"processor": "SkewFinder"}]})
+    frames = w._run()
+    assert seen == [(200, 30, 40)]
+    assert all(tuple(f[60, 45]) == (40, 30, 200) for f in frames.values())

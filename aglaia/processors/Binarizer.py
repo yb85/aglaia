@@ -284,7 +284,7 @@ class Binarizer(AbstractImageProcessor):
         else:
             debug_dir = None
 
-        gray = cv2.cvtColor(buf, cv2.COLOR_BGR2GRAY) if buf.ndim == 3 else buf
+        gray = cv2.cvtColor(buf, cv2.COLOR_RGB2GRAY) if buf.ndim == 3 else buf
         effective_mask = mask if (mask is not None and mask.any()) else \
             np.full(gray.shape, 255, dtype=np.uint8)
 
