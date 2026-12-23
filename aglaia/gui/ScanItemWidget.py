@@ -19,7 +19,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Callable, Optional
 
-from PySide6.QtCore import Qt, Signal, QTimer, QSize, QMimeData, QByteArray, QPoint
+from PySide6.QtCore import QEvent, QRect, Qt, Signal, QTimer, QSize, QMimeData, QByteArray, QPoint
 from PySide6.QtGui import QImage, QPixmap, QPainter, QColor, QFont, QFontMetrics, QDrag, QCursor
 from PySide6.QtWidgets import (QGraphicsOpacityEffect, QWidget, QVBoxLayout,
                              QHBoxLayout, QLabel, QPushButton, QApplication)
@@ -69,9 +69,15 @@ class _ClickableLabel(QLabel):
 
 
 class _SpinnerOverlay(QWidget):
-    """Translucent overlay covering its parent. Renders a centred braille
-    spinner — paired with a 50 % opacity effect on the thumbs row — to mark
-    a scan as "still being processed".
+    """Translucent overlay covering its parent. Dims what is underneath and
+    renders a centred braille spinner, to mark a scan as "still being
+    processed".
+
+    **The dimming is painted here, not by a QGraphicsOpacityEffect.** An
+    effect re-renders the whole thumbs row off-screen every time anything
+    above it repaints, so each spinner frame paid for every thumbnail of the
+    card. For the same reason a tick repaints only the glyph's square, never
+    the whole overlay.
 
     Click-through: `setAttribute(WA_TransparentForMouseEvents)` so the
     underlying nav buttons + thumbs stay clickable.
@@ -79,7 +85,7 @@ class _SpinnerOverlay(QWidget):
     **One shared timer for ALL spinners** (not one per widget). A reprocess
     spins up *every* on-screen scan at once (MainWindow sets processing=True
     on all widgets); with a per-instance 80 ms timer that was N timers ×
-    ~12 Hz × a full antialiased paintEvent each — at 175 scans ≈ 2200
+    12 Hz × a full antialiased paintEvent each — at 175 scans ≈ 2200
     repaints/s on the GUI thread → the event loop starves and the UI
     beachballs. The class drives a single timer that advances ONE shared
     frame index and repaints only the spinners actually visible in the
@@ -89,6 +95,9 @@ class _SpinnerOverlay(QWidget):
     """
 
     _FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
+    _INTERVAL_MS = 200
+    # How much of the card's own background is laid over the thumbs.
+    _DIM = 0.55
 
     # Shared across every overlay instance.
     _idx = 0
@@ -99,13 +108,14 @@ class _SpinnerOverlay(QWidget):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        parent.installEventFilter(self)
         self.hide()
 
     @classmethod
     def _ensure_timer(cls):
         if cls._shared_timer is None:
             t = QTimer()
-            t.setInterval(80)
+            t.setInterval(cls._INTERVAL_MS)
             t.timeout.connect(cls._tick_all)
             cls._shared_timer = t
         if not cls._shared_timer.isActive():
@@ -120,7 +130,7 @@ class _SpinnerOverlay(QWidget):
         for sp in cls._active:
             try:
                 if sp.isVisible() and not sp.visibleRegion().isEmpty():
-                    sp.update()
+                    sp.update(sp._glyph_rect())
             except RuntimeError:
                 dead.append(sp)  # C++ side deleted out from under us
         for sp in dead:
@@ -132,8 +142,19 @@ class _SpinnerOverlay(QWidget):
         _SpinnerOverlay._active.add(self)
         _SpinnerOverlay._ensure_timer()
         self.show()
-        self.raise_()
+        self.cover_parent()
+
+    def cover_parent(self):
+        """Back over the whole parent, above children added since `start`.
+        Thumbs built while the scan is processing would otherwise stack on
+        top of the overlay and show undimmed."""
         self._resize_to_parent()
+        self.raise_()
+
+    def eventFilter(self, obj, ev):  # noqa: N802 — Qt API
+        if ev.type() == QEvent.Type.Resize and obj is self.parentWidget():
+            self._resize_to_parent()
+        return False
 
     def stop(self):
         _SpinnerOverlay._active.discard(self)
@@ -146,19 +167,30 @@ class _SpinnerOverlay(QWidget):
         if p is not None:
             self.setGeometry(0, 0, p.width(), p.height())
 
-    def paintEvent(self, _ev):
-        self._resize_to_parent()
+    def _glyph_px(self) -> int:
+        return min(56, max(28, self.height() // 4))
+
+    def _glyph_rect(self) -> QRect:
+        """The centred square a tick repaints: the glyph plus slack for the
+        font's own bearings."""
+        side = self._glyph_px() * 2
+        rect = QRect(0, 0, side, side)
+        rect.moveCenter(self.rect().center())
+        return rect
+
+    def paintEvent(self, ev):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        # Soft scrim so the dimmed thumb stays legible. Black-alpha
-        # scrim works on both themes (light bg → light gray; dark bg →
-        # darker gray). Bumped from 50 to 90 so the spinner reads even
-        # on the brightest light-mode thumbnails.
-        painter.fillRect(self.rect(), QColor(0, 0, 0, 90))
+        # Black scrim, then the card's background: thumbs fade into the card
+        # on both themes and the glyph stays legible over them.
+        painter.fillRect(ev.rect(), QColor(0, 0, 0, 90))
+        dim = qcolor(COLOR_BG_HINT)
+        dim.setAlphaF(self._DIM)
+        painter.fillRect(ev.rect(), dim)
         # Centred spinner glyph in the brand accent — visible on both
         # themes (was white, which vanished into the light bg).
         font = QFont()
-        font.setPixelSize(min(56, max(28, self.height() // 4)))
+        font.setPixelSize(self._glyph_px())
         font.setBold(True)
         painter.setFont(font)
         painter.setPen(qcolor(COLOR_PRIMARY))
@@ -502,9 +534,6 @@ class ScanItemWidget(QWidget):
         # Spinner overlay + dim effect — toggled via `set_processing`.
         # Initial state: not processing. MainWindow flips it on for scans
         # whose pipeline is still in flight (new captures, reprocess).
-        self._opacity_effect = QGraphicsOpacityEffect(self.thumbs_container)
-        self._opacity_effect.setOpacity(1.0)
-        self.thumbs_container.setGraphicsEffect(self._opacity_effect)
         self._spinner = _SpinnerOverlay(self.thumbs_container)
         self._is_processing = False
 
@@ -523,16 +552,14 @@ class ScanItemWidget(QWidget):
 
     # ──────────────────────── processing state ────────────────────────────
     def set_processing(self, processing: bool):
-        """Toggle the in-flight visual: dim thumbs to ~50 % opacity and
-        overlay a centred braille spinner. Idempotent."""
+        """Toggle the in-flight visual: an overlay that dims the thumbs and
+        shows a centred braille spinner. Idempotent."""
         if processing == self._is_processing:
             return
         self._is_processing = processing
         if processing:
-            self._opacity_effect.setOpacity(0.45)
             self._spinner.start()
         else:
-            self._opacity_effect.setOpacity(1.0)
             self._spinner.stop()
             # Render the now-complete result. During processing handle_event
             # deferred all thumbnail builds (spinner-only), so this is the first
@@ -879,8 +906,8 @@ class ScanItemWidget(QWidget):
             if is_trashed:
                 # Repaint the thumb with a 55 % white wash + a large
                 # faint trash glyph centred on top — reads as "muted /
-                # deleted" without QGraphicsEffect, which interacted
-                # badly with the parent thumbs_container opacity effect.
+                # deleted" without a QGraphicsEffect, which would
+                # re-render the thumb on every repaint above it.
                 washed = QPixmap(pix.size())
                 washed.fill(Qt.GlobalColor.transparent)
                 _wp = QPainter(washed)
@@ -914,8 +941,8 @@ class ScanItemWidget(QWidget):
             elif disabled_here:
                 # Disabled stage: dim wash + centred red "wrench-off" glyph,
                 # same affordance as the gallery's disabled overlay. Painted
-                # into the pixmap (not a QGraphicsEffect) so it composes with
-                # the parent thumbs_container opacity effect.
+                # into the pixmap (not a QGraphicsEffect), like the hidden
+                # state above.
                 washed = QPixmap(pix.size())
                 washed.fill(Qt.GlobalColor.transparent)
                 _wp = QPainter(washed)
@@ -1025,6 +1052,9 @@ class ScanItemWidget(QWidget):
                               new_w - 24, container_h - 24)
 
             self.thumbs_layout.addWidget(container)
+
+        if self._is_processing:
+            self._spinner.cover_parent()
 
         # First build done → reveal the now-complete card (was hidden at
         # construction to avoid flashing empty chrome before the thumbs land).

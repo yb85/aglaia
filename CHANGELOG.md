@@ -56,6 +56,9 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Debug view: the Arch and Tilt sliders start from the page's real curl.** On
   pages of the joint fit they could show values like −136 and throw the page at
   the first touch.
+- **Cards being processed cost much less CPU.** The spinner redrew every
+  thumbnail of the card at each frame. It now redraws only itself, 5 times a
+  second, and stays visible when thumbnails refresh underneath.
 
 ## [0.1.0rc12] — 2026-11-11
 
