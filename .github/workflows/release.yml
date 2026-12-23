@@ -32,25 +32,42 @@ name: release
 on:
   push:
     tags: ['v*.*.*']
+  # By hand, for a tag whose macOS job failed: builds that one file again.
+  #   gh workflow run release.yml -f tag=v1.2.3
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag (vX.Y.Z)
+        required: true
 
 permissions:
   contents: write   # create the GitHub Release + upload assets
 
 jobs:
   ci:
+    if: github.event_name == 'push'   # by hand: `build` runs the suite itself
     uses: ./.github/workflows/ci.yml   # the test gate (#314): no release on a red suite
 
   build:
     needs: ci
-    runs-on: macos-15   # Apple Silicon (arm64) — tier-1 target. macos-14 was retired by GitHub (2026-11).
+    if: ${{ !cancelled() && (needs.ci.result == 'success' || github.event_name == 'workflow_dispatch') }}
+    runs-on: macos-26   # Apple Silicon (arm64) — tier-1 target
     env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      # Oldest macOS the app runs on. MLX ships one wheel per macOS version:
+      # without this the runner's own is taken, and the app needs macOS 26.
+      MACOSX_DEPLOYMENT_TARGET: '14.0'
+      UV_PYTHON_PREFERENCE: only-managed   # Homebrew's Python needs the runner's macOS
+      UV_NO_SYNC: '1'                      # `uv run` must not swap those wheels back
       AGLAIA_NOTARY_PROFILE: aglaia-notary
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
 
       - name: Derive version from tag
         id: ver
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+        run: echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
       - name: Install uv
         uses: astral-sh/setup-uv@v5
@@ -71,7 +88,7 @@ jobs:
         # [tool.uv] override-dependencies (a loose pip install can't — hence
         # the split). Both ship in the .app so all OCR backends are available.
         run: >-
-          uv sync --extra gui --extra voice --extra macos --extra dev --extra package
+          uv sync --python-platform aarch64-apple-darwin --extra gui --extra voice --extra macos --extra dev --extra package
           --extra jbig2 --extra cloud --extra keyring-bitwarden --extra keyring-1password
 
       - name: Tests (release gate)
@@ -119,6 +136,21 @@ jobs:
           AGLAIA_VERSION: ${{ steps.ver.outputs.version }}
         run: uv run pyinstaller Aglaia.spec --clean --noconfirm
 
+      - name: Check the oldest macOS of the bundled binaries
+        run: |
+          set -euo pipefail
+          find dist/Aglaia.app -type f \( -perm -u+x -o -name '*.so' -o -name '*.dylib' \) -print0 |
+            while IFS= read -r -d '' f; do
+              v=$(otool -l "$f" 2>/dev/null | awk '$1=="minos"{print $2; exit}')
+              [ -z "$v" ] || echo "$v ${f#dist/}"
+            done > "$RUNNER_TEMP/minos.txt"
+          cut -d' ' -f1 "$RUNNER_TEMP/minos.txt" | sort -V | uniq -c
+          awk '$1+0 > 14' "$RUNNER_TEMP/minos.txt" | head -20
+          test -s "$RUNNER_TEMP/minos.txt"
+          if awk '$1+0 > 15 {f=1} END {exit !f}' "$RUNNER_TEMP/minos.txt"; then
+            echo "::error::a bundled binary needs a macOS newer than 15"; exit 1
+          fi
+
       - name: Re-sign + notarize + staple
         env:
           AGLAIA_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
@@ -145,6 +177,7 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ env.TAG }}
           name: "Aglaïa ${{ steps.ver.outputs.version }}"
           generate_release_notes: true
           fail_on_unmatched_files: true

@@ -17,11 +17,20 @@ git tag v0.2.0 -m "Aglaïa 0.2.0"
 git push origin v0.2.0
 ```
 
-The `macos-15` runner (Apple Silicon) then:
+If only the macOS job failed (no runner, notarization outage), build that one
+file again for the same tag, without touching the tag or the other platforms:
+
+```bash
+gh workflow run release.yml -f tag=v0.2.0
+```
+
+The `macos-26` runner (Apple Silicon) then:
 
 1. derives the version from the tag (`v0.2.0` → `0.2.0`),
 2. vendors `llama-server` (`scripts/fetch_llama_server.py`, Surya backend),
-3. `uv sync --extra macos --extra gui --extra dev --extra package --extra jbig2`,
+3. `uv sync` with every extra but `cuda`, for macOS 14 as the oldest system
+   (`--python-platform` + `MACOSX_DEPLOYMENT_TARGET`: MLX ships one wheel per
+   macOS version, and the runner's own would not load on an older Mac),
 4. runs `pytest` (red tests → no release),
 5. imports the Developer ID cert into a temporary keychain,
 6. builds the `.app` with PyInstaller (signed inline — `AGLAIA_VERSION` +

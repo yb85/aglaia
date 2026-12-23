@@ -6,6 +6,11 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The macOS app is built on macOS 26, for macOS 14 and later. The macOS file of
+  an existing release can be built again on its own.
+
 ## [1.0.0] — 2026-12-23
 
 The first stable release. Curved pages come out flatter with a new default
