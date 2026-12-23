@@ -215,7 +215,7 @@ in the middle of the frame stays a single page. Blanks are sorted in with the
 detected pages, so suffixes and `page_side` keep reading order. The child is
 white, not a crop of the scan (that paper carries only bleed-through, which the
 Binarizer would turn into specks), its ROI is the full image, and it carries
-`meta["blank_page"] = True`. A hand-drawn layout set never gets blanks.
+`meta["blank_page"] = True`. The keystone, dewarp and rectify steps pass such a page unchanged. A hand-drawn layout set never gets blanks.
 Downstream steps pass a white page through; `MarginSetter` still adds its
 margin, so a `1px` page leaves the chain at roughly 1 px + 2 × margin — or at
 the fixed page size when that mode is on.

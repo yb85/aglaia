@@ -516,25 +516,33 @@ class BackgroundPrep:
     """Threads that prepare chain work (wipe + re-enqueue, import) before any
     item reaches a queue. While one runs the chain looks idle, and the GUI's
     idle watchdog would snap the progress bar to 100 % (#230) — so the idle
-    predicate asks `busy()` too."""
+    predicate asks `busy()` too.
+
+    The `exclusive` ones wait for each other. A new pipeline replaces the chain,
+    and a rerun that starts in the meantime must read the new chain: it wiped
+    the pages, then queued them on the stopped one."""
 
     def __init__(self) -> None:
         import threading
         self._lock = threading.Lock()
+        self._turn = threading.Lock()
         self._n = 0
 
     def busy(self) -> bool:
         with self._lock:
             return self._n > 0
 
-    def spawn(self, target, *, name: str, kwargs: dict | None = None):
+    def spawn(self, target, *, name: str, kwargs: dict | None = None,
+              exclusive: bool = False):
+        import contextlib
         import threading
         with self._lock:
             self._n += 1
 
         def _run():
             try:
-                target(**(kwargs or {}))
+                with self._turn if exclusive else contextlib.nullcontext():
+                    target(**(kwargs or {}))
             finally:
                 with self._lock:
                     self._n -= 1
@@ -759,42 +767,38 @@ def _bootstrap_with_choice(app, choice, cfg: CliConfig) -> int:
                                        pipeline_version_id=new_pvid,
                                        chain=new_chain)
 
-        prep.spawn(_worker, name="ApplyPipeline")
+        prep.spawn(_worker, name="ApplyPipeline", exclusive=True)
 
     def force_reprocess_callback():
         """Reprocess every active scan against the current chain. Wipes
         existing branches + intermediate nodes; chosen-layout selection
         is reset by the wipe (raw root survives, the rest re-runs)."""
-        cur_chain = state["chain"]
-        cur_pvid = state["pipeline_version_id"]
         # Background thread: the SQL wipe walks every scan's subtree and
         # blocking the UI for that is rough on large projects.
         def _worker():
             try:
                 reprocess_active_scans(
-                    db_path=str(db_path), pipeline_version_id=cur_pvid,
-                    chain=cur_chain,
+                    db_path=str(db_path), pipeline_version_id=state["pipeline_version_id"],
+                    chain=state["chain"],
                 )
             except Exception as e:
                 print(f"force rerun: {e}", file=sys.stderr)
-        prep.spawn(_worker, name="ForceRerun")
+        prep.spawn(_worker, name="ForceRerun", exclusive=True)
 
     def reprocess_scans_callback(scan_ids):
         """Reprocess only the given scans (Fix-input-DPI). Same wipe-and-
         rerun as force, scoped to a subset."""
-        cur_chain = state["chain"]
-        cur_pvid = state["pipeline_version_id"]
         ids = set(int(s) for s in scan_ids)
 
         def _worker():
             try:
                 reprocess_active_scans(
-                    db_path=str(db_path), pipeline_version_id=cur_pvid,
-                    chain=cur_chain, scan_ids=ids,
+                    db_path=str(db_path), pipeline_version_id=state["pipeline_version_id"],
+                    chain=state["chain"], scan_ids=ids,
                 )
             except Exception as e:
                 print(f"reprocess scans: {e}", file=sys.stderr)
-        prep.spawn(_worker, name="ReprocessSnaps")
+        prep.spawn(_worker, name="ReprocessSnaps", exclusive=True)
 
     def reprocess_branch_callback(scan_id, branch_label, from_step=None):
         """Reprocess ONE page-branch of a scan (per-page step toggle or manual
@@ -803,21 +807,19 @@ def _bootstrap_with_choice(app, choice, cfg: CliConfig) -> int:
         pages untouched, falling back to a whole-scan rerun when the scan
         isn't split."""
         from aglaia.workers.ImportHelpers import reprocess_branch
-        cur_chain = state["chain"]
-        cur_pvid = state["pipeline_version_id"]
         sid, blabel = int(scan_id), str(branch_label or "")
         fstep = None if from_step is None else int(from_step)
 
         def _worker():
             try:
                 reprocess_branch(
-                    db_path=str(db_path), pipeline_version_id=cur_pvid,
-                    chain=cur_chain, scan_id=sid, branch_label=blabel,
+                    db_path=str(db_path), pipeline_version_id=state["pipeline_version_id"],
+                    chain=state["chain"], scan_id=sid, branch_label=blabel,
                     from_step=fstep,
                 )
             except Exception as e:
                 print(f"reprocess branch: {e}", file=sys.stderr)
-        prep.spawn(_worker, name="ReprocessBranch")
+        prep.spawn(_worker, name="ReprocessBranch", exclusive=True)
 
     def is_pipeline_idle_callback() -> bool:
         """True when the current chain has no work in flight or queued — lets

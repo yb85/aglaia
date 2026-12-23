@@ -482,13 +482,15 @@ class IntegratedProcessingChain:
                 "branch_path": item.branch_path or "",
                 "scan_id": int(item.scan_id),
                 "parent_stem": item.parent_stem,
+                "pipeline_version_id": item.pipeline_version_id,
             }))
             return
         self._count_put()             # raw pixels carry no mark: never "done"
         self.input_queue.put(item)
 
     def enqueue_resume(self, *, node_id: int, start_idx: int, branch_path: str,
-                       scan_id: int, parent_stem: Optional[str] = None):
+                       scan_id: int, parent_stem: Optional[str] = None,
+                       pipeline_version_id: Optional[int] = None):
         """Resume the pipeline mid-chain from an already-persisted node.
 
         Used for branch-level reprocess: re-run only the steps from
@@ -507,6 +509,7 @@ class IntegratedProcessingChain:
             "branch_path": branch_path or "",
             "scan_id": int(scan_id),
             "parent_stem": parent_stem,
+            "pipeline_version_id": pipeline_version_id,
         }))
 
     def is_idle(self) -> bool:
@@ -611,7 +614,10 @@ class IntegratedProcessingChain:
                 parent_stem=ref.get("parent_stem"),
                 scan_id=node["scan_id"],
                 parent_node_id=int(ref["node_id"]),
-                pipeline_version_id=node["pipeline_version_id"],
+                # The version that runs now. The stored node keeps the one it
+                # was made with: for a rerun, that is the old pipeline.
+                pipeline_version_id=(ref.get("pipeline_version_id")
+                                     or node["pipeline_version_id"]),
                 branch_path=str(ref.get("branch_path") or ""),
                 branch_label=node["branch_label"],
                 depth=int(node["depth"] or 0),

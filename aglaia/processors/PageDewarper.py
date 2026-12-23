@@ -744,7 +744,7 @@ class PageDewarper(AbstractImageProcessor):
     })
     # page_side resolves binding_side=auto (unresolved → spine features off);
     # char_h_frac is a cache — recomputed when absent (#143).
-    OPTIONAL_META = frozenset({"page_side", "char_h_frac"})
+    OPTIONAL_META = frozenset({"page_side", "char_h_frac", "blank_page"})
     # The sheet's curl (alpha/beta/gamma, edited as arch/tilt/γ), the
     # force flag that bypasses the guards, and the page's binding side when
     # nothing upstream resolved it (#272) — a γ needs one.
@@ -1503,6 +1503,9 @@ class PageDewarper(AbstractImageProcessor):
         byte-identical to the pre-split version (golden-hash verified); only
         the code layout changed so the optimiser SOLVE is isolated.
         """
+        if img_buf.meta.get("blank_page"):      # white: nothing to flatten
+            img_buf.meta["status"] = int(Status.SUCCESS)
+            return img_buf
         # Unified debug dumps go through self.debug_save (see AbstractImageProcessor).
         ctx, early_buf = self._build_dewarp_problem(img_buf)
         if early_buf is not None:
