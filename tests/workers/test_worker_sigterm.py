@@ -11,7 +11,10 @@ Killed on the spot, it kept the log queue's cross-process lock taken: the
 parent's next `put` never left its feeder thread, and pytest hung at exit
 joining that feeder."""
 import multiprocessing
+import sys
 import time
+
+import pytest
 
 
 def _hold_the_write_lock(q, ready):
@@ -22,6 +25,8 @@ def _hold_the_write_lock(q, ready):
         time.sleep(60)
 
 
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="a Windows mp.Queue has no write lock to leave taken")
 def test_a_terminated_worker_releases_the_queue_write_lock():
     ctx = multiprocessing.get_context("spawn")
     q, ready = ctx.Queue(), ctx.Event()
