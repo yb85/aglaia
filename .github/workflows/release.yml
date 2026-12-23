@@ -56,7 +56,7 @@ jobs:
       TAG: ${{ inputs.tag || github.ref_name }}
       # Oldest macOS the app runs on. MLX ships one wheel per macOS version:
       # without this the runner's own is taken, and the app needs macOS 26.
-      MACOSX_DEPLOYMENT_TARGET: '14.0'
+      MACOSX_DEPLOYMENT_TARGET: '15.0'   # = LSMinimumSystemVersion in Aglaia.spec
       UV_PYTHON_PREFERENCE: only-managed   # Homebrew's Python needs the runner's macOS
       UV_NO_SYNC: '1'                      # `uv run` must not swap those wheels back
       AGLAIA_NOTARY_PROFILE: aglaia-notary

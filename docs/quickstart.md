@@ -6,7 +6,7 @@ you work on is a **project**, saved as a single `<name>.agl` file you can
 move, back up, or reopen later.
 
 Install from [aglaia.bibli.cc](https://aglaia.bibli.cc): the `.dmg` on macOS
-(Apple Silicon — open it and drag the app to Applications), the installer on
+(macOS 15 or later, Apple Silicon — open it and drag the app to Applications), the installer on
 Windows, the AppImage on Linux (`chmod +x`, then run).
 
 > There's also a cross-platform command-line mode for power users (`aglaia run`

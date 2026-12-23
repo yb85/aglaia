@@ -390,6 +390,8 @@ app = IS_MAC and BUNDLE(
         "CFBundleShortVersionString": _VERSION,
         "CFBundleVersion": _VERSION,
         "NSHighResolutionCapable": True,
+        # PySide6's bindings are built for macOS 15: say so before the launch.
+        "LSMinimumSystemVersion": "15.0",
         # Permissions Aglaïa needs at runtime.
         "NSCameraUsageDescription":
             "Aglaïa uses the camera to capture page scans.",

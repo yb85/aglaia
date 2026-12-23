@@ -10,7 +10,7 @@ links always point at the newest one:
 
 | Platform | Download | Notes |
 |---|---|---|
-| **macOS** (Apple Silicon) | [`Aglaia-macos-arm64.dmg`](https://github.com/yb85/aglaia/releases/latest/download/Aglaia-macos-arm64.dmg) | Signed and notarized. Open it, drag **Aglaïa** to Applications. |
+| **macOS 15+** (Apple Silicon) | [`Aglaia-macos-arm64.dmg`](https://github.com/yb85/aglaia/releases/latest/download/Aglaia-macos-arm64.dmg) | Signed and notarized. Open it, drag **Aglaïa** to Applications. |
 | **Windows** (x64) | [`Aglaia-windows-x64-setup.exe`](https://github.com/yb85/aglaia/releases/latest/download/Aglaia-windows-x64-setup.exe) | Installer; it registers the `.agl` file type. Not code-signed, so SmartScreen warns on first run: **More info → Run anyway**. |
 | **Linux** (x86_64) | [`Aglaia-x86_64.AppImage`](https://github.com/yb85/aglaia/releases/latest/download/Aglaia-x86_64.AppImage) | `chmod +x`, then run. Needs FUSE (`fuse2`). |
 
