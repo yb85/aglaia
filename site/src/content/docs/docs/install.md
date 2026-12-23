@@ -63,6 +63,16 @@ aglaia run ~/scans/*.jpg --ocr auto --export pdf:g4+md   # headless batch
 See the [CLI reference](/docs/reference/cli) for every subcommand and flag,
 and the [Server](/docs/concepts/server) page for the job API.
 
+pip installs OpenCV twice, `opencv-python` and `opencv-python-headless`, because
+`page-dewarp` requires the first one. Both write the same `cv2` folder. If
+`import cv2` fails on a server without a display (`libGL.so.1` not found), keep
+only the headless one:
+
+```bash
+pip uninstall -y opencv-python opencv-python-headless
+pip install opencv-python-headless
+```
+
 OCR engines need no extras of their own any more. Surya 2 is a Qwen3.5-VL
 model served through the shared local-VLM backend — `mlx-vlm` on Apple
 Silicon (`[macos]`), vLLM on CUDA — exactly like GLM-OCR, so the old

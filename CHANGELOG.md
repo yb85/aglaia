@@ -18,6 +18,13 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **OpenCV is installed once.** `page-dewarp` and `mlx-vlm` also asked for
+  `opencv-python`, which writes into the same `cv2/` folder as
+  `opencv-python-headless`; a source install and the apps now hold only the
+  headless one. The Linux app is 35 MB smaller
+  (650 to 615 MB unpacked). In an existing checkout, run
+  `uv sync` with your extras and `--reinstall-package opencv-python-headless`
+  once: removing the other package deletes the shared folder (#361).
 - The app build collects the local OCR libraries on macOS only, where they are
   installed (#358).
 
