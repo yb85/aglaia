@@ -23,9 +23,11 @@ import pickle
 import queue
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 
+from aglaia.workers import headless
 from aglaia.workers.headless import _LogDrainer
 
 
@@ -308,9 +310,24 @@ def test_a_failed_page_does_not_hold_the_run_until_the_timeout(monkeypatch, caps
 
 def test_a_slow_first_page_is_not_taken_for_a_failed_one(monkeypatch):
     """The idle time counts from the last busy reading, not from the start."""
-    _, waited = _wait_with_no_branch(_StubChain(1.5), monkeypatch,
-                                     stall_s=0.6, timeout_s=20)
-    assert waited >= 2.0
+    # A simulated clock: on a loaded runner the real pauses between two polls
+    # were long enough to fail the v1.0.1 release on this test.
+    class _Clock:
+        now = 0.0
+
+        def monotonic(self):
+            return self.now
+
+        def sleep(self, s):
+            self.now += s
+
+    clock = _Clock()
+    monkeypatch.setattr(headless, "time", clock)
+    monkeypatch.setattr(_LogDrainer, "_STALL_S", 0.6)
+    chain = SimpleNamespace(is_idle=lambda: clock.now >= 1.5)
+    d = _LogDrainer(queue.Queue(), total_expected=1)
+    assert d.wait_for_completion(timeout_s=20, quiesce_s=0.1, chain=chain) == 0
+    assert 2.0 <= clock.now < 2.5
 
 
 def test_a_broken_probe_does_not_give_pages_up(monkeypatch):
