@@ -914,7 +914,10 @@ class ScanItemWidget(QWidget):
             # the global min. Parent re-emits via `set_global_zoom`.
             if is_final and fit_zoom is not None:
                 self.final_zoom_observed.emit(self.scan_id, float(fit_zoom))
-            is_blank = bool(((node_info or {}).get("meta") or {}).get("blank_page"))
+            # Any stage: the final image is built from the photo, with a meta
+            # of its own that does not carry the mark.
+            is_blank = any((n.get("meta") or {}).get("blank_page")
+                           for n in data["nodes"].values())
             pix = _roomy(pix, self.tr("Empty page") if is_blank else "")
             new_w, new_h = pix.width(), pix.height()
 

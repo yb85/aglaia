@@ -277,10 +277,12 @@ class PipelineTab(QWidget):
 
     # ── public API ─────────────────────────────────────────────────
 
-    def set_steps(self, names: Iterable[str], steps: Iterable[dict]) -> None:
+    def set_steps(self, names: Iterable[str], steps: Iterable[dict],
+                  defaults: Iterable = ()) -> None:
         """One card per step of the project's pipeline: instance names and
-        entries of the pipeline file. Timing fills in when samples arrive."""
-        self.timing_view.set_steps(names, steps)
+        entries of the pipeline file, and the same steps in the saved pipeline
+        (`step_defaults.default_steps`). Timing fills in when samples arrive."""
+        self.timing_view.set_steps(names, steps, defaults)
 
     def record_timing(self, name: str, elapsed_ms: float,
                       success: bool = True) -> None:

@@ -50,14 +50,20 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from aglaia.gui.option_fields import main_fields, main_values, option_editor
+from aglaia.processors import registry
+from aglaia.gui.option_fields import (
+    main_fields,
+    main_values,
+    option_editor,
+    value_text,
+)
+from aglaia.gui.step_defaults import differences
 from aglaia.gui.step_names import (
     block_description, step_title, stored_step_title,
 )
 from aglaia.gui.theme import icon
 from aglaia.gui.colors import (
     COLOR_BG_OVERLAY_SOFT,
-    COLOR_BG_SURFACE,
     COLOR_FONT_DIM,
     COLOR_FONT_DISABLED,
     COLOR_FONT_MUTED,
@@ -67,6 +73,7 @@ from aglaia.gui.colors import (
     COLOR_OUTLINE_SUBTLE,
     COLOR_PRIMARY,
     COLOR_SECONDARY,
+    COLOR_WARNING,
     COLOR_TIMING_FAST,
     COLOR_TIMING_MID,
     COLOR_TIMING_SLOW,
@@ -98,6 +105,24 @@ _SCALE = [
 _IDLE_TIMING_COLOR = COLOR_FONT_DISABLED
 
 
+#: A page under this resolution loses thin strokes in black and white.
+_COARSE_DPI = 200
+
+
+def _bw_resolution_step(steps: list[dict]) -> Optional[int]:
+    """The index of the step that sets the resolution of the black and white
+    step: the last "Set resolution" before it."""
+    found = None
+    for i, step in enumerate(steps):
+        proc = step.get("processor")
+        if proc == "DPIfixer":
+            found = i
+        elif (proc == "Binarizer"
+              and (step.get("options") or {}).get("method") != "gray"):
+            return found
+    return None
+
+
 def _colour_for_share(share: float) -> str:
     if share <= 0.0:
         return _SCALE[0]
@@ -121,18 +146,14 @@ class _StepRow(QFrame):
                  parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setObjectName("PipelineStepRow")
-        self.setStyleSheet(
-            f"QFrame#PipelineStepRow {{"
-            f"  background: {COLOR_BG_OVERLAY_SOFT};"
-            f"  border: 1px solid {COLOR_OUTLINE_SUBTLE};"
-            f"  border-radius: 6px;"
-            f"}}"
-        )
+        self._paint_frame(modified=False)
         self._name = name                       # the instance, as timed
         # What the row shows, until `set_step`: "03_pages_2ppf" → "Find pages".
         self._title = re.sub(r"^\d+ ", "", stored_step_title(name))
         self._step: dict = {}
+        self._default: Optional[dict] = None    # the step of the saved pipeline
         self._changes: dict = {}
+        self._reset: set = set()                # the changes "Reset" made
         self._form: Optional[QWidget] = None
 
         v = QVBoxLayout(self)
@@ -177,6 +198,15 @@ class _StepRow(QFrame):
         self._toggle.setVisible(False)
         h.addWidget(self._toggle)
 
+        self._mod_lbl = QLabel("")
+        self._mod_lbl.setWordWrap(True)
+        self._mod_lbl.setStyleSheet(
+            f"color: {COLOR_PRIMARY}; font-size: 11px; font-weight: 600;")
+        self._mod_lbl.setSizePolicy(QSizePolicy.Policy.Ignored,
+                                    QSizePolicy.Policy.Minimum)
+        self._mod_lbl.setVisible(False)
+        v.addWidget(self._mod_lbl)
+
         self._desc_lbl = QLabel("")
         self._desc_lbl.setStyleSheet(
             f"color: {COLOR_FONT_DIM}; font-size: 11px;")
@@ -190,9 +220,36 @@ class _StepRow(QFrame):
         self._desc_lbl.setVisible(False)
         v.addWidget(self._desc_lbl)
 
-    def set_step(self, step: dict) -> None:
-        """Show this entry of the pipeline file. Edits not yet set are lost."""
+        self._feeds_bw = False
+        self._dpi_lbl = QLabel(self.tr(
+            "Lowest dpi under {dpi}: in black and white, the letters of a small "
+            "image become coarse. 300 is the usual value.").format(dpi=_COARSE_DPI))
+        self._dpi_lbl.setWordWrap(True)
+        self._dpi_lbl.setStyleSheet(f"color: {COLOR_WARNING}; font-size: 11px;")
+        self._dpi_lbl.setSizePolicy(QSizePolicy.Policy.Ignored,
+                                    QSizePolicy.Policy.Minimum)
+        self._dpi_lbl.setVisible(False)
+        v.addWidget(self._dpi_lbl)
+
+    def _paint_frame(self, *, modified: bool) -> None:
+        edge = (f"  border-left: 3px solid {COLOR_PRIMARY};" if modified else "")
+        self.setStyleSheet(
+            f"QFrame#PipelineStepRow {{"
+            f"  background: {COLOR_BG_OVERLAY_SOFT};"
+            f"  border: 1px solid {COLOR_OUTLINE_SUBTLE};{edge}"
+            f"  border-radius: 6px;"
+            f"}}"
+        )
+
+    def set_step(self, step: dict, feeds_bw: bool = False,
+                 default: Optional[dict] = None) -> None:
+        """Show this entry of the pipeline file. Edits not yet set are lost.
+        `feeds_bw`: this step sets the resolution of the black and white step.
+        `default`: the same step in the saved pipeline."""
         self._step = step
+        self._feeds_bw = feeds_bw
+        self._default = default
+        self._show_modified()
         self._title = step_title(step)
         self._name_lbl.setText(self._title)
         self._name_lbl.setToolTip("\n".join(
@@ -208,16 +265,33 @@ class _StepRow(QFrame):
         self.set_open(False)
         self.set_open(was_open and editable)
 
+    def _show_modified(self) -> None:
+        diff = differences(self._step, self._default)
+        labels = {k: label for k, label, _s in main_fields(self._step)}
+        names = [labels.get(k, k) for k in diff]
+        if len(names) > 3:
+            names[3:] = ["…"]
+        self._mod_lbl.setText(self.tr("Modified: {names}").format(
+            names=", ".join(names)))
+        self._mod_lbl.setToolTip("\n".join(
+            self.tr("{name}: {value} (saved pipeline: {saved})").format(
+                name=labels.get(k, k), value=value_text(new), saved=value_text(old))
+            for k, (new, old) in diff.items()))
+        self._mod_lbl.setVisible(bool(diff))
+        self._paint_frame(modified=bool(diff))
+
     def set_open(self, on: bool) -> None:
         if self._form is not None:
             self._form.hide()
             self._form.deleteLater()
             self._form = None
         self._changes = {}
+        self._reset = set()
         if on:
             self._form = self._build_form()
             self.layout().addWidget(self._form)
         self._desc_lbl.setVisible(not on and bool(self._desc_lbl.text()))
+        self._sync_dpi_warning()
         self._toggle.setIcon(icon("chevron-up" if on else "chevron-down",
                                   color=COLOR_FONT_MUTED, size=14))
         self._toggle.setToolTip(self.tr("Close") if on
@@ -232,7 +306,7 @@ class _StepRow(QFrame):
         v = QVBoxLayout(form)
         v.setContentsMargins(0, 6, 0, 2)
         v.setSpacing(6)
-        options = self._step.get("options") or {}
+        options = {**(self._step.get("options") or {}), **self._changes}
         self._cells: list[tuple] = []
         for key, label, spec in main_fields(self._step):
             cell = QWidget()
@@ -251,7 +325,7 @@ class _StepRow(QFrame):
             h.addWidget(lbl, 1)
             h.addWidget(editor, 0 if spec.kind == "bool" else 1)
             v.addWidget(cell)
-            self._cells.append((cell, spec))
+            self._cells.append((cell, spec, key, lbl))
 
         self._redo = QCheckBox(self.tr("Redo the existing pages"))
         self._redo.setToolTip(self.tr(
@@ -270,6 +344,12 @@ class _StepRow(QFrame):
         more.clicked.connect(lambda: self.edit_all.emit(self._name))
         row.addWidget(more)
         row.addStretch(1)
+        self._reset_btn = QPushButton(self.tr("Reset"))
+        self._reset_btn.setToolTip(self.tr(
+            "Put back all the values of the saved pipeline, also those of the "
+            "parameters not shown here. \"Set\" then applies them."))
+        self._reset_btn.clicked.connect(self._on_reset)
+        row.addWidget(self._reset_btn)
         self._set_btn = QPushButton(self.tr("Set"))
         self._set_btn.setToolTip(self.tr(
             "Change the pipeline of this project only. The saved pipeline "
@@ -282,24 +362,56 @@ class _StepRow(QFrame):
 
     def _on_edited(self, key: str, value) -> None:
         self._changes[key] = value
+        self._reset.discard(key)
         self._sync_form()
+        self._sync_dpi_warning()
+
+    def _sync_dpi_warning(self) -> None:
+        low = False
+        if self._feeds_bw:
+            spec = registry.option_specs()["DPIfixer"]["min_dpi"]
+            value = {**(self._step.get("options") or {}),
+                     **self._changes}.get("min_dpi")
+            low = (spec.default if value is None else value) < _COARSE_DPI
+        self._dpi_lbl.setVisible(low)
 
     def _sync_form(self) -> None:
         """Show the fields that apply to the values as edited."""
         specs = {k: s for k, _l, s in main_fields(self._step)}
         options = {**(self._step.get("options") or {}), **self._changes}
-        for cell, spec in self._cells:
+        diff = differences({**self._step, "options": options}, self._default)
+        for cell, spec, key, lbl in self._cells:
             cell.setVisible(spec.visible(options, specs))
+            lbl.setStyleSheet("font-size: 12px;" + (
+                f" color: {COLOR_PRIMARY}; font-weight: 600;" if key in diff else ""))
+        self._reset_btn.setVisible(bool(diff))
         self._set_btn.setEnabled(bool(self._real_changes()))
 
     def _real_changes(self) -> dict:
-        """The edits that differ from the pipeline, of visible fields only."""
-        specs = {k: s for k, _l, s in main_fields(self._step)}
+        """The edits that differ from the pipeline: of visible fields only,
+        and every value "Reset" put back."""
+        specs = registry.option_specs().get(
+            str(self._step.get("processor") or ""), {})
         old = self._step.get("options") or {}
         new = {**old, **self._changes}
         return {k: v for k, v in self._changes.items()
                 if v != old.get(k, specs[k].default)
-                and specs[k].visible(new, specs)}
+                and (k in self._reset or specs[k].visible(new, specs))}
+
+    def _on_reset(self) -> None:
+        """Show the saved values in the fields. "Set" applies them."""
+        now = {**(self._step.get("options") or {}), **self._changes}
+        back = {k: old for k, (_new, old) in differences(
+            {**self._step, "options": now}, self._default).items()}
+        redo = self._redo.isChecked()
+        self._changes = {**self._changes, **back}
+        self._reset |= set(back)
+        self._form.hide()
+        self._form.deleteLater()
+        self._form = self._build_form()
+        self._redo.setChecked(redo)
+        self.layout().addWidget(self._form)
+        self._sync_dpi_warning()
 
     def _on_set(self) -> None:
         changes = self._real_changes()
@@ -328,6 +440,11 @@ class _StepRow(QFrame):
         self._name_lbl.setStyleSheet(
             f"color: {COLOR_FONT_PRIMARY}; font-weight: 700;"
         )
+        # A header over the cards, not one of them: no box, a line below.
+        self.setStyleSheet(
+            f"QFrame#PipelineStepRow {{ background: transparent; border: none;"
+            f" border-bottom: 2px solid {COLOR_OUTLINE}; border-radius: 0; }}")
+        self.layout().setContentsMargins(10, 4, 10, 8)
 
     def step_name(self) -> str:
         return self._name
@@ -400,13 +517,6 @@ class PipelineTimingView(QWidget):
         # whole pipeline regressed.
         self._total_row = _StepRow(0, "", self)
         self._total_row.set_step({"name": self.tr("Total pipeline")})
-        self._total_row.setStyleSheet(
-            f"QFrame#PipelineStepRow {{"
-            f"  background: {COLOR_BG_SURFACE};"
-            f"  border: 1px solid {COLOR_OUTLINE};"
-            f"  border-radius: 6px;"
-            f"}}"
-        )
         self._total_row.set_total_marker()
         self._layout.addWidget(self._total_row)
         self._total_row.setVisible(False)
@@ -436,10 +546,13 @@ class PipelineTimingView(QWidget):
 
     # ── public API ──────────────────────────────────────────────────
 
-    def set_steps(self, names: Iterable[str], steps: Iterable[dict]) -> None:
+    def set_steps(self, names: Iterable[str], steps: Iterable[dict],
+                  defaults: Iterable[Optional[dict]] = ()) -> None:
         """One card per step. Samples and open cards of the names that stay
-        are kept."""
+        are kept. `defaults`: the same steps in the saved pipeline."""
+        names = list(names)
         by_name = dict(zip(names, steps))
+        default_of = dict(zip(names, defaults))
         names = list(by_name)
         # Drop rows for steps that left the pipeline.
         surviving = set(names)
@@ -459,10 +572,12 @@ class PipelineTimingView(QWidget):
             self._layout.removeWidget(row)
         # Re-attach in order, hiding the empty placeholder if any.
         self._empty.setVisible(not names)
+        dpi_step = _bw_resolution_step([by_name[n] for n in names])
         for i, n in enumerate(names, 1):
             row = self._rows[n]
             row.set_index(i)
-            row.set_step(by_name[n])
+            row.set_step(by_name[n], feeds_bw=i - 1 == dpi_step,
+                         default=default_of.get(n))
             self._layout.addWidget(row)
         self._dirty = True
 
