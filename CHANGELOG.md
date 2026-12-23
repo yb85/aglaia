@@ -18,6 +18,9 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A page number alone at the foot or head of a page is no longer cut off.** The
+  text detector does not see some isolated digits, mostly 1 to 9. The page crop
+  now looks for them in the image itself, whatever the detector.
 - **Voice control in the Linux app** no longer needs PortAudio installed on the
   computer: the app uses its own copy.
 
