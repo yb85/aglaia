@@ -180,6 +180,22 @@ def text_window(boxes, W: int, H: int):
     return x0, y0, x1, y1
 
 
+def reopen_window(boxes, win, W: int, H: int):
+    """`win` with each side pushed out to the frame edge where one of the
+    high-resolution `boxes` ends within a quarter of the margin of it: a
+    line pitch, so the text goes on past the window. The 960 pass can stop
+    short of the last lines when their print is small. A folio inside the
+    margin stays clear of the edge and reopens nothing."""
+    if not boxes:
+        return win
+    d = WINDOW_MARGIN * max(W, H) / 4
+    x0, y0, x1, y1 = win
+    return (0 if min(b[0] for b in boxes) < x0 + d else x0,
+            0 if min(b[1] for b in boxes) < y0 + d else y0,
+            W if max(b[2] for b in boxes) > x1 - d else x1,
+            H if max(b[3] for b in boxes) > y1 - d else y1)
+
+
 def _grow32(a: int, b: int, size: int, scale: float):
     """[a, b) grown inside [0, size) to a length that is a multiple of 32
     network pixels at `scale`, if the frame has room for it (else the whole
@@ -271,12 +287,11 @@ class DbnetBackend(LayoutBackend):
         else:
             lo = self._detect_at(img_rgb, AUTO_MIN_SIDE, net=self._second_net())
             scale = side / max(H, W)
-            x0, y0, x1, y1 = text_window([b for b, _ in lo], W, H)
-            x0, x1 = _grow32(x0, x1, W, scale)
-            y0, y1 = _grow32(y0, y1, H, scale)
-            found = [((b[0] + x0, b[1] + y0, b[2] + x0, b[3] + y0), k)
-                     for b, k in self._detect_at(
-                         img_rgb[y0:y1, x0:x1], int(round(scale * max(y1 - y0, x1 - x0))))]
+            win = text_window([b for b, _ in lo], W, H)
+            found = self._detect_window(img_rgb, win, scale)
+            wider = reopen_window([b for b, _ in found], win, W, H)
+            if wider != win:
+                found = self._detect_window(img_rgb, wider, scale)
 
             def touches(a, b):
                 return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
@@ -285,6 +300,15 @@ class DbnetBackend(LayoutBackend):
                       if not any(touches(b, o) for o in hi)]
         self.kernel_sizes = [k for _, k in found]
         return [b for b, _ in found]
+
+    def _detect_window(self, img_rgb: np.ndarray, win, scale: float):
+        """`_detect_at` on the part `win` of the image, in image pixels."""
+        H, W = img_rgb.shape[:2]
+        x0, x1 = _grow32(win[0], win[2], W, scale)
+        y0, y1 = _grow32(win[1], win[3], H, scale)
+        side = int(round(scale * max(y1 - y0, x1 - x0)))
+        return [((b[0] + x0, b[1] + y0, b[2] + x0, b[3] + y0), k)
+                for b, k in self._detect_at(img_rgb[y0:y1, x0:x1], side)]
 
     def _detect_at(self, img_rgb: np.ndarray, side: int, net=None):
         """[(bbox, (length, thickness))] at one input size: the axis-aligned
