@@ -38,6 +38,7 @@ from typing import Optional, Union
 import cv2
 import numpy as np
 
+from aglaia.tr_noop import QT_TRANSLATE_NOOP
 from aglaia.ImageBuffer import ImageBuffer, ImageType
 from aglaia.Status import Status
 from aglaia.processors.abstraction import AbstractImageProcessor, AbstractProcessorOption, ReplayTrait
@@ -137,7 +138,10 @@ _FIXED = {"fixed_size": [True]}
 
 class MarginSetter(AbstractImageProcessor):
     name: str = "MarginSetter"
-    SUMMARY = "Crop to content bbox + pad with a CSS-style margin (mm or px)."
+    LABEL = QT_TRANSLATE_NOOP("ProcessingBlock", "Set margins")
+    SUMMARY = QT_TRANSLATE_NOOP(
+        "ProcessingBlock",
+        "Puts an even margin around the text.")
     REPLAY_TRAIT = ReplayTrait.ROI  # crop + pad → ROI change
     OPTION_CLASS = MarginSetterOption
     _ESSENTIAL_PARAMS = ("margin_mm", "margin_px")

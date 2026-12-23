@@ -21,6 +21,8 @@ from pathlib import Path
 from typing import Optional
 
 from aglaia.assets import asset_path as _asset_path
+
+from aglaia.tr_noop import QT_TRANSLATE_NOOP
 _ICON_DIR = _asset_path("modes")
 
 
@@ -31,6 +33,8 @@ class PipelineMode:
     description: str
     pipeline: str  # yaml filename, resolved under app_data.pipelines_dir()
     icon: str      # basename in assets/modes/ (no extension)
+    note: str = ""      # short remark under the name
+    more: bool = False  # listed only after "More"
 
     def icon_path(self, *, prefer_svg: bool = True) -> Optional[Path]:
         exts = ("svg", "png") if prefer_svg else ("png", "svg")
@@ -45,44 +49,55 @@ class PipelineMode:
 MODES: tuple[PipelineMode, ...] = (
     PipelineMode(
         key="book_curved_joint",
-        name="Book — curved pages",
-        description="Open book with pages that bulge near the spine. Two "
-                    "pages per photo, deskewed and flattened (dewarp). Best "
-                    "for thick or tightly-bound books.",
+        name=QT_TRANSLATE_NOOP("PipelineMode", "Open book"),
+        description=QT_TRANSLATE_NOOP(
+            "PipelineMode",
+            "Two pages per photo. Corrects the perspective, and the "
+            "curve of the pages near the spine. The best choice for "
+            "most books."),
         pipeline="book_curved_joint.yaml",
         icon="book_curved_x2",
+        note=QT_TRANSLATE_NOOP("PipelineMode", "Recommended"),
     ),
     PipelineMode(
         key="book_flat_x2",
-        name="Book — flat",
-        description="Open book pressed flat. Two pages per photo, "
-                    "perspective-corrected — no dewarp.",
+        name=QT_TRANSLATE_NOOP("PipelineMode", "Open book, pressed flat"),
+        description=QT_TRANSLATE_NOOP(
+            "PipelineMode",
+            "Two pages per photo, held flat, for example under glass. "
+            "Corrects the perspective only."),
         pipeline="book_flat_x2.yaml",
         icon="book_flat_x2",
     ),
     PipelineMode(
-        key="sheet_flat_x1",
-        name="Paper sheets",
-        description="Loose sheets or printouts, one page per photo. "
-                    "Deskewed and keystone-corrected.",
-        pipeline="sheet_flat_x1.yaml",
-        icon="sheet_flat_x1",
-    ),
-    PipelineMode(
         key="book_flat_x1",
-        name="Book — one page",
-        description="One book page at a time, flat. Text bleeding in from "
-                    "the facing page is discarded.",
+        name=QT_TRANSLATE_NOOP("PipelineMode", "Book, one page per photo"),
+        description=QT_TRANSLATE_NOOP(
+            "PipelineMode",
+            "One flat page at a time. Text from the facing page is "
+            "removed."),
         pipeline="book_flat_x1.yaml",
         icon="book_flat_x1_reject",
     ),
     PipelineMode(
+        key="sheet_flat_x1",
+        name=QT_TRANSLATE_NOOP("PipelineMode", "Loose sheets"),
+        description=QT_TRANSLATE_NOOP(
+            "PipelineMode",
+            "One sheet per photo: letters, printouts, handouts."),
+        pipeline="sheet_flat_x1.yaml",
+        icon="sheet_flat_x1",
+    ),
+    PipelineMode(
         key="book_curved_x2",
-        name="Book — curved pages (classic)",
-        description="The earlier method for curved pages: perspective first, "
-                    "then dewarp, as two separate steps.",
+        name=QT_TRANSLATE_NOOP("PipelineMode", "Open book (older method)"),
+        description=QT_TRANSLATE_NOOP(
+            "PipelineMode",
+            "The previous method for curved pages. Try it if the "
+            "recommended one gives a poor result on your book."),
         pipeline="book_curved_x2.yaml",
         icon="book_curved_x2",
+        more=True,
     ),
 )
 

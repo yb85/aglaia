@@ -20,6 +20,9 @@ SOURCES=()
 while IFS= read -r f; do SOURCES+=("$f"); done < <(find aglaia/gui -name "*.py" -not -path "*/__pycache__/*")
 while IFS= read -r f; do SOURCES+=("$f"); done < <(find aglaia/workers -name "*.py" -not -path "*/__pycache__/*")
 
+# Block and pipeline names, marked with QT_TRANSLATE_NOOP.
+SOURCES+=(aglaia/processors/*.py aglaia/app_data/modes.py)
+
 # Output catalogues — one per supported locale.
 TS_FILES=(
     aglaia/i18n/aglaia_en_US.ts

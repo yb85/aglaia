@@ -7,6 +7,7 @@
 
 import cv2
 from dataclasses import dataclass
+from aglaia.tr_noop import QT_TRANSLATE_NOOP
 from aglaia.ImageBuffer import ImageBuffer, ImageType
 from aglaia.processors.abstraction import AbstractImageProcessor, AbstractProcessorOption, ReplayTrait
 from aglaia.processors.option_specs import _i
@@ -19,7 +20,10 @@ class DPIfixerOption(AbstractProcessorOption):
 
 class DPIfixer(AbstractImageProcessor):
     name: str = "DPIfixer"
-    SUMMARY = "Clamp DPI to [min, max] by resampling."
+    LABEL = QT_TRANSLATE_NOOP("ProcessingBlock", "Set resolution")
+    SUMMARY = QT_TRANSLATE_NOOP(
+        "ProcessingBlock",
+        "Gives all pages the same resolution.")
     REPLAY_TRAIT = ReplayTrait.COORDINATE  # uniform scale resample → fuses with other warps
     OPTION_CLASS = DPIfixerOption
     _ESSENTIAL_PARAMS = ("min_dpi", "max_dpi")

@@ -47,6 +47,7 @@ from PySide6.QtWidgets import (
 
 from aglaia.ImageBuffer import ImageBuffer, ImageType
 from aglaia.processors import registry as _proc_registry
+from aglaia.gui.step_names import frame_title
 from aglaia.gui.ZoomCanvas import ZoomCanvas, ZoomToolbar
 from aglaia.gui.theme import icon
 from aglaia.gui.widgets import Card
@@ -759,7 +760,7 @@ class PipelinePreviewPanel(QWidget):
             self._layout_combo.blockSignals(False)
             return
         for k in keys:
-            self._layout_combo.addItem(k, k)
+            self._layout_combo.addItem(frame_title(k), k)
         self._layout_combo.setEnabled(True)
         # Default to the last final-leaf entry (★) when present, else the
         # very last stage. Users almost always want the pipeline output,

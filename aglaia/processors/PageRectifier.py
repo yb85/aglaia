@@ -72,6 +72,7 @@ import cv2
 import numpy as np
 
 from aglaia import meta_schema as _ms
+from aglaia.tr_noop import QT_TRANSLATE_NOOP
 from aglaia.meta_schema import MetaKind
 from aglaia.processors.manual import manual_value
 from aglaia.processors.option_specs import _b, _f, _s
@@ -122,8 +123,10 @@ _PIPELINES = Path(__file__).resolve().parents[1] / "config" / "pipelines"
 
 class PageRectifier(PageDewarper):
     name: str = "PageRectifier"
-    SUMMARY = ("Joint camera + page-surface fit (keystone and curl in one "
-               "solve), falling back to TrapezoidalCorrection → PageDewarper.")
+    LABEL = QT_TRANSLATE_NOOP("ProcessingBlock", "Flatten page")
+    SUMMARY = QT_TRANSLATE_NOOP(
+        "ProcessingBlock",
+        "Corrects the perspective and the curve of the page together.")
     OPTION_CLASS = RectifierOption
     PROVIDES_META = (PageDewarper.PROVIDES_META
                      | TrapezoidalCorrection.PROVIDES_META

@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (QGraphicsOpacityEffect, QWidget, QVBoxLayout,
 SCAN_DRAG_MIME = "application/x-aglaia-scan-id"
 
 from aglaia.Status import Status, STATUS_COLORS
+from aglaia.gui.step_names import stored_step_title
 from aglaia.gui.colors import (
     COLOR_BG_BUTTON,
     COLOR_BG_BUTTON_PRESSED,
@@ -889,10 +890,10 @@ class ScanItemWidget(QWidget):
             lbl.setFixedSize(new_w, new_h)
             lbl.setCursor(Qt.CursorShape.PointingHandCursor)
             # Hover tooltip = the stage this thumbnail shows.
-            lbl.setToolTip(str(actual_step))
+            lbl.setToolTip(stored_step_title(str(actual_step)))
             if node_info and node_info.get("node_id") is not None:
                 node_id = int(node_info["node_id"])
-                lbl_text = f"{stem} | {actual_step}"
+                lbl_text = f"{stem} | {stored_step_title(str(actual_step))}"
                 lbl.clicked.connect(
                     lambda nid=node_id, txt=lbl_text:
                     self.debug_requested.emit(nid, txt))

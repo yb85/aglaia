@@ -27,6 +27,7 @@ from typing import ClassVar, Optional
 import cv2
 import numpy as np
 
+from aglaia.tr_noop import QT_TRANSLATE_NOOP
 from aglaia.ImageBuffer import ImageBuffer, ImageType
 from aglaia.processors import text_metrics as _tm
 from aglaia.Status import Status, flag_for_review
@@ -214,7 +215,10 @@ from aglaia.processors.option_specs import _b, _e, _f, _i
 
 class TrapezoidalCorrection(AbstractImageProcessor):
     name: str = "TrapezoidalCorrection"
-    SUMMARY = "Perspective (keystone) rectification via column-quad detection + Zhang-He."
+    LABEL = QT_TRANSLATE_NOOP("ProcessingBlock", "Correct perspective")
+    SUMMARY = QT_TRANSLATE_NOOP(
+        "ProcessingBlock",
+        "Corrects a photo taken at an angle.")
     REPLAY_TRAIT = ReplayTrait.COORDINATE  # perspective warp
     OPTION_CLASS = TrapezoidalOption
     PROVIDES_META = frozenset({

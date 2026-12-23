@@ -8,6 +8,7 @@
 import cv2
 import numpy as np
 from dataclasses import dataclass, field, make_dataclass
+from aglaia.tr_noop import QT_TRANSLATE_NOOP
 from aglaia.ImageBuffer import ImageBuffer, ImageType
 from aglaia.processors import erase as _erase
 from aglaia.processors.utils import to_gray, to_rgb, is_binary
@@ -229,7 +230,10 @@ BinarizerOption = _build_binarizer_option_class()
 
 class Binarizer(AbstractImageProcessor):
     name: str = "Binarizer"
-    SUMMARY = "Doxapy (Wolf/Sauvola/…) or grayscale pass-through."
+    LABEL = QT_TRANSLATE_NOOP("ProcessingBlock", "Black & white")
+    SUMMARY = QT_TRANSLATE_NOOP(
+        "ProcessingBlock",
+        "Makes the text black and the paper white.")
     REPLAY_TRAIT = ReplayTrait.PIXEL_VALUE  # windowed thresholding → applied last
     OPTION_CLASS = BinarizerOption
     OPTIONS = _build_binarizer_options()
