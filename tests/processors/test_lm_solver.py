@@ -38,51 +38,10 @@ def _synthetic(n_cam=8, spine=None, nspans=9, npts=22, noise=2e-4, seed=0):
 
 
 def _assembled_gradient(obj, p):
-    """g = Jᵀr exactly as `minimize` assembles it (half the true gradient —
-    the LS convention where U = JᵀJ is half the Hessian)."""
-    ex, ey, geo = obj.residuals(p)
-    x, y, z, zp, _a, _b, R, pc0, pc1, inv_z, fz = geo
-    w = obj.weights if obj.weights is not None else np.ones_like(ex)
-    if obj.huber_delta > 0:
-        w = w / np.sqrt(1.0 + w * (ex * ex + ey * ey) / obj.huber_delta ** 2)
-    s_w = np.sqrt(w)
-    dR = L._rodrigues_derivatives(p[0:3], R)
-    jx3, jy3 = -fz * pc0 * inv_z, -fz * pc1 * inv_z
-
-    def proj(v):
-        return (s_w * (fz * v[..., 0] + jx3 * v[..., 2]),
-                s_w * (fz * v[..., 1] + jy3 * v[..., 2]))
-
-    exw, eyw = s_w * ex, s_w * ey
-    g = np.zeros_like(p)
-    p3 = np.stack([x, y, z], axis=-1)
-    cols = {a: proj(p3 @ dR[a].T) for a in range(3)}
-    zero = np.zeros_like(s_w)
-    cols[3] = (s_w * fz, zero)
-    cols[4] = (zero, s_w * fz)
-    cols[5] = (s_w * jx3, s_w * jy3)
-    aa = 1.0 if -L.CURL_CLIP < p[6] < L.CURL_CLIP else 0.0
-    bb = 1.0 if -L.CURL_CLIP < p[7] < L.CURL_CLIP else 0.0
-    cols[6] = proj(((x ** 3 - 2 * x ** 2 + x) * aa)[:, None] * R[:, 2])
-    cols[7] = proj(((x ** 3 - x ** 2) * bb)[:, None] * R[:, 2])
-    if obj.n_cam > 8:
-        cols[8] = (s_w, zero)
-        cols[9] = (zero, s_w)
-    for a, (cx, cy) in cols.items():
-        g[a] = np.sum(cx * exw + cy * eyw)
-    g[0] += obj.shear_cost * p[0]
-    g[1] += obj.yaw_roll_cost * p[1]
-    g[2] += obj.yaw_roll_cost * p[2]
-    if obj.cubic_cost:
-        g[6] += obj.cubic_cost * p[6]
-        g[7] += obj.cubic_cost * p[7]
-    jyx, jyy = proj(np.broadcast_to(R[:, 1], (obj.n, 3)))
-    jxx, jxy = proj(R[:, 0] + zp[:, None] * R[:, 2])
-    idx = keypoint_index(obj.span_counts, obj.n_cam)
-    for i in range(1, obj.n):
-        g[idx[i, 1]] += jyx[i] * exw[i] + jyy[i] * eyw[i]
-        g[idx[i, 0]] += jxx[i] * exw[i] + jxy[i] * eyw[i]
-    return g
+    """g = Jᵀr as the solver assembles it (half the true gradient — the LS
+    convention where U = JᵀJ is half the Hessian)."""
+    _U, g, _a, g_y, _WY, _b, _c, g_x, _WX = obj.linearise(obj.evaluate(p))
+    return np.concatenate([g, g_y, g_x])
 
 
 def _fd_gradient(f, p, h=1e-7):
