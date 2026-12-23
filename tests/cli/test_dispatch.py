@@ -123,3 +123,19 @@ def test_usage_errors_are_caught_from_typers_own_click():
     with pytest.raises(cli._ClickException):
         get_command(cli.app)(args=["run", "--no-such-option"],
                              standalone_mode=False)
+
+
+@pytest.mark.parametrize("code", [0, 1, 2])
+def test_the_exit_status_of_a_run_reaches_the_shell(monkeypatch, tmp_path, code):
+    """`run` and `ocr` end on `raise typer.Exit(rc)`, which Click turns into a
+    return value here. It used to be dropped: every run exited 0."""
+    import aglaia.app as app_mod
+    import aglaia.cli as cli
+
+    img = tmp_path / "p.png"
+    img.write_bytes(b"x")
+    monkeypatch.setattr(app_mod, "_run_headless", lambda cfg: code)
+    monkeypatch.setattr(app_mod, "_run_ocr_only", lambda cfg: code)
+    monkeypatch.setenv("AGLAIA_SECRETS_PLAINTEXT", "0")
+    assert cli.run(["run", str(img)]) == code
+    assert cli.run(["ocr", str(img)]) == code

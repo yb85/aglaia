@@ -82,6 +82,10 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **`aglaia run` no longer waits up to an hour after a page fails.** When no
   work is left, it says how many scans finished and goes on to OCR and export.
+- **`aglaia run` exits with status 1 when a page failed**, after it has exported
+  the others. It lists the missing pages. The status used to be 0.
+- **Exit statuses reach the shell.** Every `aglaia` command ended with 0, also
+  after a failed export or pages left without OCR.
 - **Pipeline editor: the preview shows the final output again** (#326). The
   `replay` frame was missing for every pipeline. It now comes from the engine
   of a real run, and a failure is written in the status line.

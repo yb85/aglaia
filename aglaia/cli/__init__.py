@@ -118,8 +118,9 @@ def run(argv: Optional[list[str]] = None) -> int:
             pass
     command = typer.main.get_command(app)
     try:
-        command(args=args, standalone_mode=False)
-        return 0
+        # Outside standalone mode Click does not raise `Exit(n)`: it RETURNS n.
+        rv = command(args=args, standalone_mode=False)
+        return rv if isinstance(rv, int) else 0
     except typer.Exit as exc:                     # typer.Exit / --version
         return int(getattr(exc, "exit_code", 0))
     except typer.Abort:                           # Ctrl-C
