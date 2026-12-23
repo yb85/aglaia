@@ -12,6 +12,8 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and the release page no longer repeats its notes once per platform (#364).
 - The macOS app is built on a Mac with one command, `scripts/release_macos.sh`. A
   version tag no longer starts a macOS build at GitHub (#365).
+- The PyPI package waits for the test suite on Linux and Windows, not on a macOS
+  runner that may never start.
 
 ### Removed
 
