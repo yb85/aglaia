@@ -6,6 +6,11 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The GitHub workflows use the current versions of their actions (Node.js 24),
+  and the release page no longer repeats its notes once per platform (#364).
+
 ### Removed
 
 - **JAX, and the old page-dewarp solvers** (JAX, MLX, Powell) with the `backend`
