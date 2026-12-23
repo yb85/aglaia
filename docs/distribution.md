@@ -164,22 +164,10 @@ so no FUSE mount is needed on the runner):
 |---|---|---|---|
 | `build-linux` | `gui voice dev package cloud surya` | `Aglaia-x86_64.AppImage` | CPU |
 
-**There is no CUDA build target** (removed 2026-09). It existed to batch the
-JAX page-dewarp on a GPU, back when the alternative was Powell. `backend:
-auto` now resolves to the **LM solver** (#59), which fits the same sheet on
-CPU in ~0.25 s/page — about 100× faster than the path the GPU was racing — so
-the CUDA AppImage carried a slim CUDA payload for no gain. Its job had also
-been failing since 2026-07 (`xgrammar` publishes no wheel for the runner), so
-every release from rc3 on published without it regardless.
-
-The `cuda` extra and `Aglaia.spec`'s slim-CUDA block are kept for a **local**
-build: `uv sync --extra cuda`, then `uv run pyinstaller Aglaia.spec`. The spec
-ships only the CUDA libs the dewarp actually loads (cuBLAS, nvrtc, nvjitlink,
-ptxas, cupti, cudart) and drops ~2.6 GB of dead weight (cuDNN, NCCL, nvshmem,
-cuFFT, cuSPARSE, cuSOLVER). JAX version-probes every CUDA lib at init and
-silently drops to CPU when one is missing, so `PageDewarper` sets
-`JAX_SKIP_CUDA_CONSTRAINTS_CHECK=1`; the bundled libs are the exact pinned
-wheels JAX was built against, so the skipped check would always have passed.
+**There is no CUDA build target** (removed 2026-09). It existed to run the page
+dewarp on a GPU. The LM solver (#59) fits the same sheet on the CPU in about
+0.25 s per page, and the GPU solvers are gone (#362). The `cuda` extra installs
+vLLM, for local VLM OCR from a source checkout.
 
 ## Local build (no CI)
 

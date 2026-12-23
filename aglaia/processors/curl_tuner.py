@@ -66,8 +66,6 @@ class CurlTuner:
     are honoured, since they change the problem."""
 
     def __init__(self, dewarper, buf):
-        if getattr(dewarper, "backend", None) != "lm":
-            raise TunerUnavailable("only the LM backend honours a manual curl")
         self.pdw = dewarper
         b = copy.copy(buf)
         b.meta = copy.deepcopy(buf.meta or {})

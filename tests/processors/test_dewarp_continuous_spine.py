@@ -16,7 +16,7 @@ from tests.processors.test_dewarp_lm_backend import BASE, _buf
 
 
 def _lm(**kw):
-    return PageDewarper(DewarpOption(**{**BASE, "backend": "lm", **kw}))
+    return PageDewarper(DewarpOption(**{**BASE, **kw}))
 
 
 def _problem():

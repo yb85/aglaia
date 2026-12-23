@@ -163,12 +163,11 @@ flowchart TD
   arrived for `quiesce_s`. **Silence is not the same as finished**: a page
   whose step outlived that window was still being processed when the chain was
   stopped, and it vanished with no node, no error and exit code 0 (#64;
-  measured as 2 of 4 pages lost under the ~75 s/page `powell` backend). Any new
+  measured as 2 of 4 pages lost under the ~75 s/page Powell solver, since removed). Any new
   completion check must ask the chain, not the clock.
 
   `is_idle` reads `_inflight` — a Manager dict carrying a `::busy` marker for
-  the whole of a page's processing, plus `::p` entries for pipelines parked on
-  the batched solver — and both queues. It is best-effort (`mp.Queue.empty()`
+  the whole of a page's processing — and both queues. It is best-effort (`mp.Queue.empty()`
   is approximate, and a worker that has just taken a page off the queue reads
   idle while it decodes it), hence the debounce, and hence a floor: 8 s
   without a branch event.

@@ -14,7 +14,7 @@ The doc is split into three parts:
    YAML and the UI, give it a debug visualisation, and make it survive
    pipeline restarts.
 3. **Useful patterns** — debugging recipes, probing tools, span-mask
-   trick, multi-processing constraints, MLX/JAX gotchas.
+   trick, multi-processing constraints, memory-pool gotchas.
 
 ---
 
@@ -237,8 +237,8 @@ already pulled from the queue by that dead worker are LOST.
 
 **Rule**:
 
-- Clear MLX/JAX caches regularly inside processor `process()` to
-  cap memory growth: `mx.clear_cache()`.
+- A native library with its own memory pool must be cleared inside
+  `process()`, or the worker grows up to the cap.
 - Don't pre-fetch from the queue in workers; `Queue.get(timeout=…)`
   per-scan is fine.
 - See `aglaia/workers/IntegratedProcessingChain.py` — single-scan-per-worker
@@ -481,26 +481,12 @@ Pass this `sm` to `baseline_from_ink(ink, bb, span_mask=sm)`. Inside,
 `crop = np.where(sm_crop > 0, crop, 0)` zeros all ink that doesn't
 belong to this span.
 
-### 3.3 MLX / JAX cache hygiene
+### 3.3 Memory pools of the old dewarp solvers (history)
 
-Long-running workers leak GPU/CPU memory through cached JIT'd
-objectives. Inside `PageDewarper.process()` finally clause:
-
-```python
-try:
-    import aglaia.processors.page_dewarp_mlx
-    aglaia.processors.page_dewarp_mlx.clear_caches()
-except Exception:
-    pass
-```
-
-`clear_caches()` resets:
-- The JIT'd value-and-grad function.
-- Cached constants (page dims, etc.).
-- MLX framework cache (`mx.clear_cache()` or `mx.metal.clear_cache()`).
-
-Without this, the 600k-iter Powell run on an uncalibrated K matrix
-leaks 14-58 GB. See `memory/project_camera_matrix_leak.md`.
+The JAX and MLX solvers kept compiled objectives and memory between pages, and
+workers grew to 14-58 GB. The LM solver has no such pool, and #362 removed the
+others. Keep the rule for any new native library: measure `phys_footprint` over
+many pages, not over one.
 
 ### 3.4 PDF + sqlite project debugging
 

@@ -109,7 +109,7 @@ class AbstractProcessorOption:
     # Per-processor wall-clock budget in seconds. 0 = disabled. Enforced
     # via SIGALRM in the worker; on expiry the chain logs an error and
     # treats the step as failed (passthrough fallback). Useful for
-    # JAX/XLA hangs in PageDewarper.
+    # native hangs.
     timeout_s: float = 0.0
 
 
@@ -401,7 +401,7 @@ class AbstractImageProcessor(ABC):
 
         This is what the pipeline view calls — building a processor just to
         read its parameters would run heavy ``__init__`` work (PageDewarper
-        spins up JAX/MLX). The base introspects the option dataclass via
+        may load heavy libraries). The base introspects the option dataclass via
         ``_ESSENTIAL_PARAMS``; subclasses with derived/conditional params
         (e.g. Binarizer's per-family window/k) override this classmethod."""
         return render_param_description(

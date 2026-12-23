@@ -34,7 +34,7 @@ from aglaia.processors.PageDewarper import DewarpOption, PageDewarper
 
 FIX = Path(__file__).resolve().parents[1] / "processors" / "fixtures"
 BASE = {"baseline_source": "bottom", "cubic_cost": 0.0, "focal_length": 1.3,
-        "backend": "lm", "principal_point": True}
+        "principal_point": True}
 
 
 def _buf(residual=None):

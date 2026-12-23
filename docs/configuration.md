@@ -50,8 +50,7 @@ YAML key: `args:`. Top-level CLI flags map 1:1.
     "max_oob": 1000, "margin": 5, "page_margin": 20, "shear_cost": 20.0,
     "remap_decimate": 16, "focal_length": 1.2,
     "debug_resize_w": 1280, "debug_resize_h": 700,
-    "mask_vis_opacity": 0.4,
-    "jax_metal": False
+    "mask_vis_opacity": 0.4
   },
   "calibration": {
     "board_cols_inner": 5,

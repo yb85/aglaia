@@ -64,7 +64,6 @@ pipeline:
 - name: pages_dewarp
   processor: PageDewarper
   options:
-    backend: auto
     # binding_side: auto reads the page_side meta PageDetector stamps on the
     # x2 split. Everything below needs it resolved.
     binding_side: auto

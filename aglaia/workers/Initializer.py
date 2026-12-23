@@ -80,18 +80,6 @@ def probe_capabilities() -> list[tuple[str, bool, str]]:
     Cheap — try/except imports only, no model loads."""
     caps: list[tuple[str, bool, str]] = []
 
-    # JAX (CPU or accelerated)
-    if _probe_import("jax"):
-        try:
-            import jax
-            devs = jax.devices()
-            kinds = ",".join(sorted({d.platform for d in devs}))
-            caps.append(("jax", True, f"devices={kinds}"))
-        except Exception as e:
-            caps.append(("jax", True, f"present but query failed: {e}"))
-    else:
-        caps.append(("jax", False, "pip install jax"))
-
     # MLX (Apple Silicon Metal)
     if _probe_import("mlx.core"):
         caps.append(("mlx", True, "Apple Metal"))
@@ -232,7 +220,6 @@ DEFAULT_CONFIG = {
         "remap_decimate": 16,
         "focal_length": 1.2,
         "mask_vis_opacity": 0.4,
-        "jax_metal": False # the metal bindings development is not complete and seems abandonned
     },
     "calibration": {
         "board_cols_inner": 5,
@@ -405,16 +392,28 @@ def load_pipeline_def(path):
         print(f"Error loading pipeline {path}: {e}")
         return None
 
+def known_options(step_opts, opt_class) -> tuple[dict, list]:
+    """``(options the class has, names worth a warning)``. A retired option
+    with a value that changes nothing (`opt_class.RETIRED`) is dropped
+    without a word."""
+    import dataclasses as _dc
+    valid = {f.name for f in _dc.fields(opt_class)}
+    retired = getattr(opt_class, "RETIRED", {})
+    opts = {k: v for k, v in (step_opts or {}).items() if k in valid}
+    extras = [k for k, v in (step_opts or {}).items()
+              if k not in valid and v not in retired.get(k, ())]
+    return opts, extras
+
+
 def pipeline_step_descriptions(pipeline_def) -> dict:
     """Map ``{processor_name: (essential, full)}`` for the pipeline view.
 
     Builds each step's option object from its YAML and renders it via the
     processor's ``describe_options`` classmethod (no processor is
-    constructed — so this never triggers PageDewarper's JAX/MLX init).
+    constructed — so this never runs a processor's constructor).
     Unknown processors (e.g. the Replay worker) and bad options are
     skipped. Keyed by processor name to match the timing view's row keys;
     on duplicate-named steps the last config wins."""
-    import dataclasses as _dc
     out: dict[str, tuple[str, str]] = {}
     if not pipeline_def:
         return out
@@ -423,9 +422,7 @@ def pipeline_step_descriptions(pipeline_def) -> dict:
         info = _proc_registry.get_processor(proc_name)
         if info is None:
             continue
-        valid = {f.name for f in _dc.fields(info.option_cls)}
-        step_opts = {k: v for k, v in (step.get("options") or {}).items()
-                     if k in valid}
+        step_opts, _ = known_options(step.get("options"), info.option_cls)
         try:
             opts = info.option_cls(**step_opts)
             ess = info.processor_cls.describe_options(opts, "essential")
@@ -598,13 +595,10 @@ def create_processing_chain(args, log_queue, queue_factory=multiprocessing.Queue
 
         # Drop unknown yaml keys. A stale option name would otherwise drop the
         # step silently, forwarding the previous buffer with no warning.
-        import dataclasses as _dc
-        _valid = {f.name for f in _dc.fields(opt_class)}
-        _extras = {k: v for k, v in step_opts.items() if k not in _valid}
+        step_opts, _extras = known_options(step_opts, opt_class)
         if _extras:
             print(f"Warning: step '{step_name}' has unknown option(s) "
-                  f"{list(_extras)}; ignoring (schema drift).")
-            step_opts = {k: v for k, v in step_opts.items() if k in _valid}
+                  f"{_extras}; ignoring (schema drift).")
 
         try:
             opts = opt_class(**step_opts)

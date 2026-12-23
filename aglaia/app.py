@@ -27,12 +27,6 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-# JAX/XLA host-memory tuning — must be set before any descendant process
-# imports `jax`. See aglaia/processors/PageDewarper.py for the leak this prevents.
-os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
-os.environ.setdefault("XLA_PYTHON_CLIENT_ALLOCATOR", "platform")
-os.environ.setdefault("ENABLE_PJRT_COMPATIBILITY", "1")
-
 # Ensure ./lib is importable when run from a checkout.
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:

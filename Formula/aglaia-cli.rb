@@ -17,7 +17,7 @@
 # (`aglaia.__main__:run`) wires up multiprocessing before launching.
 #
 # CAVEATS
-# - This builds a lot of native deps (jax, opencv, PySide6, pyobjc, …). It is a
+# - This builds a lot of native deps (opencv, PySide6, pyobjc, …). It is a
 #   heavy source install; for the macOS GUI app prefer the Cask (`brew install
 #   --cask aglaia`) — the signed, notarized DMG.
 # - The `jbig2` extra is omitted: it depends on the in-tree `aglaia_jbig2`

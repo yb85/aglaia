@@ -4308,23 +4308,23 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
         <translation>在文字周围留出均匀的边距。</translation>
     </message>
     <message>
-        <location filename="../processors/PageDetector.py" line="690"/>
+        <location filename="../processors/PageDetector.py" line="694"/>
         <source>Find pages</source>
         <extracomment>A gap narrower than this × the median page width takes no blank page.</extracomment>
         <translation>查找页面</translation>
     </message>
     <message>
-        <location filename="../processors/PageDetector.py" line="691"/>
+        <location filename="../processors/PageDetector.py" line="695"/>
         <source>Finds each page in the photo and cuts it out.</source>
         <translation>在照片中找到每一页并裁切出来。</translation>
     </message>
     <message>
-        <location filename="../processors/PageDewarper.py" line="798"/>
+        <location filename="../processors/PageDewarper.py" line="731"/>
         <source>Uncurl page</source>
         <translation>展平弯曲</translation>
     </message>
     <message>
-        <location filename="../processors/PageDewarper.py" line="799"/>
+        <location filename="../processors/PageDewarper.py" line="732"/>
         <source>Flattens the curve of the page near the spine.</source>
         <translation>展平书脊附近页面的弯曲。</translation>
     </message>
@@ -4805,64 +4805,39 @@ Image…</source>
         <translation>流水线工作进程数。0 = 自动（按 CPU 配置）。</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="403"/>
-        <source>Auto (GPU only)</source>
-        <translation>自动（仅 GPU）</translation>
-    </message>
-    <message>
-        <location filename="../gui/SettingsTab.py" line="403"/>
-        <source>On</source>
-        <translation>开</translation>
-    </message>
-    <message>
-        <location filename="../gui/SettingsTab.py" line="403"/>
-        <source>Off</source>
-        <translation>关</translation>
-    </message>
-    <message>
-        <location filename="../gui/SettingsTab.py" line="409"/>
-        <source>Batch the page-dewarp optimisation on the GPU across pages — a big speedup for bulk reprocessing on NVIDIA hardware. &apos;Auto&apos; enables it only on a CUDA build.</source>
-        <translation>在 GPU 上跨页批量执行页面去扭曲优化 — 在 NVIDIA 硬件上批量重新处理时可大幅提速。“自动”仅在 CUDA 构建中启用。</translation>
-    </message>
-    <message>
         <location filename="../gui/SettingsTab.py" line="412"/>
-        <source>Batched GPU dewarp:</source>
-        <translation>批量 GPU 去扭曲：</translation>
-    </message>
-    <message>
-        <location filename="../gui/SettingsTab.py" line="426"/>
         <source>models  (a relative path goes inside Aglaïa&apos;s data folder)</source>
         <translation>models（相对路径位于 Aglaïa 的数据文件夹内）</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="434"/>
-        <location filename="../gui/SettingsTab.py" line="479"/>
+        <location filename="../gui/SettingsTab.py" line="420"/>
+        <location filename="../gui/SettingsTab.py" line="465"/>
         <source>&lt;i&gt;Effective: &lt;a href=&quot;{p}&quot;&gt;{p}&lt;/a&gt;&lt;/i&gt;</source>
         <translation>&lt;i&gt;实际生效：&lt;a href=&quot;{p}&quot;&gt;{p}&lt;/a&gt;&lt;/i&gt;</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="438"/>
-        <location filename="../gui/SettingsTab.py" line="509"/>
+        <location filename="../gui/SettingsTab.py" line="424"/>
+        <location filename="../gui/SettingsTab.py" line="495"/>
         <source>Click to reveal in your file manager</source>
         <translation>点击在文件管理器中显示</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="444"/>
+        <location filename="../gui/SettingsTab.py" line="430"/>
         <source>Open model downloader…</source>
         <translation>打开模型下载器…</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="454"/>
+        <location filename="../gui/SettingsTab.py" line="440"/>
         <source>{name} v{ver}</source>
         <translation>{name} v{ver}</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="458"/>
+        <location filename="../gui/SettingsTab.py" line="444"/>
         <source>About Aglaïa…</source>
         <translation>关于 Aglaïa…</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="517"/>
+        <location filename="../gui/SettingsTab.py" line="503"/>
         <source>Open .agl files with this app</source>
         <translation>用此应用打开 .agl 文件</translation>
     </message>
@@ -4913,52 +4888,52 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
         <translation>工作进程：</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="413"/>
+        <location filename="../gui/SettingsTab.py" line="399"/>
         <source>Input DPI:</source>
         <translation>输入 DPI：</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="414"/>
+        <location filename="../gui/SettingsTab.py" line="400"/>
         <source>Camera ID:</source>
         <translation>摄像头 ID：</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="428"/>
+        <location filename="../gui/SettingsTab.py" line="414"/>
         <source>ML models directory:</source>
         <translation>ML 模型目录：</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="490"/>
+        <location filename="../gui/SettingsTab.py" line="476"/>
         <source>Project dir:</source>
         <translation>项目目录：</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="491"/>
+        <location filename="../gui/SettingsTab.py" line="477"/>
         <source>Export dir:</source>
         <translation>导出目录：</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="501"/>
+        <location filename="../gui/SettingsTab.py" line="487"/>
         <source>&lt;i&gt;Data folder: &lt;a href=&quot;{p}&quot;&gt;{p}&lt;/a&gt;&lt;/i&gt;&lt;br&gt;&lt;i&gt;Settings: &lt;a href=&quot;{db}&quot;&gt;aglaia-config.db&lt;/a&gt;, inside it&lt;/i&gt;</source>
         <translation>&lt;i&gt;数据文件夹：&lt;a href=&quot;{p}&quot;&gt;{p}&lt;/a&gt;&lt;/i&gt;&lt;br&gt;&lt;i&gt;设置：其中的 &lt;a href=&quot;{db}&quot;&gt;aglaia-config.db&lt;/a&gt;&lt;/i&gt;</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="519"/>
+        <location filename="../gui/SettingsTab.py" line="505"/>
         <source>Unregister</source>
         <translation>取消注册</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="529"/>
+        <location filename="../gui/SettingsTab.py" line="515"/>
         <source>Available only from the installed Aglaïa.app — not a CLI / source run.</source>
         <translation>仅可从已安装的 Aglaïa.app 使用 — 不适用于 CLI / 源码运行。</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="554"/>
+        <location filename="../gui/SettingsTab.py" line="540"/>
         <source>File-type registration</source>
         <translation>文件类型注册</translation>
     </message>
     <message>
-        <location filename="../gui/SettingsTab.py" line="554"/>
+        <location filename="../gui/SettingsTab.py" line="540"/>
         <source>File-type registration failed</source>
         <translation>文件类型注册失败</translation>
     </message>
@@ -5629,8 +5604,8 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
         <translation>赞赏开发者</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/ActivityBar.py" line="193"/>
         <location filename="../gui/StatusBarWidget.py" line="104"/>
+        <location filename="../gui/sidebar/ActivityBar.py" line="193"/>
         <source>Tip</source>
         <translation>赞赏</translation>
     </message>

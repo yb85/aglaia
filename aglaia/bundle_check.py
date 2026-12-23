@@ -21,7 +21,7 @@ import sys
 COMMON: dict[str, tuple[str, ...]] = {
     "window": ("PySide6.QtWidgets", "PySide6.QtSvg", "qdarktheme", "darkdetect"),
     "page processing": ("cv2", "scipy.optimize", "scipy.interpolate", "doxapy",
-                        "jax", "page_dewarp.dewarp"),
+                        "page_dewarp.dewarp"),
     "pdf": ("pikepdf", "pypdfium2", "PIL.TiffImagePlugin"),
     "cloud ocr": ("mistralai", "httpx"),
     "ocr text": ("html2text", "regex", "langcodes", "language_data"),

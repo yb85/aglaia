@@ -151,7 +151,7 @@ def _page():
 def _dewarp(**kw):
     return PageDewarper(DewarpOption(
         baseline_source="bottom", cubic_cost=0.0, focal_length=1.3,
-        backend="lm", **kw))
+        **kw))
 
 
 @pytest.mark.skipif(not FIX.exists(), reason="dewarp fixture not present")

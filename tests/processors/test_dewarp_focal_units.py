@@ -21,7 +21,7 @@ RES = (2160, 3840)
 
 
 def _lm(**kw):
-    return PageDewarper(DewarpOption(**{**BASE, "backend": "lm", **kw}))
+    return PageDewarper(DewarpOption(**{**BASE, **kw}))
 
 
 def test_crop_focal_is_the_frame_focal_at_the_crop_scale():

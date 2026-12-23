@@ -7,13 +7,13 @@
 
 ```bash
 uv sync                                  # install all deps into .venv
-uv run python -c "import cv2, jax, doxapy, PySide6, pikepdf"   # sanity check
+uv run python -c "import cv2, doxapy, PySide6, pikepdf"   # sanity check
 ```
 
 ## Runtime requirements
 
 - **macOS** at runtime only for the `apple_vision` page-detector backend and the Apple OCR engines. Voice control is Vosk, offline and cross-platform. Off macOS, `PageDetector` resolves to DBnet or EAST, so the default pipeline runs — install a layout model first (`aglaia setup`).
-- **Dewarp backend**: MLX on arm64 macOS, JAX (CPU) elsewhere — `.jax_cache/` is created on first JAX dewarp run (gitignored). `backend: auto` resolves to the LM solver, which fits a sheet on CPU in about 0.25 s; the CUDA build target was removed in 2026-09 because of it, and `--extra cuda` survives for a local build and for vLLM-served VLM OCR.
+- **Dewarp**: the LM solver (`aglaia/processors/lm_solver.py`), NumPy on the CPU, about 0.25 s per page. No JAX, no GPU. `--extra cuda` is for vLLM-served VLM OCR only.
 - **`model/` / `models/`** dirs hold downloaded ML weights (Surya / EAST / DBNet). Gitignored; managed via the `models_dir` config key (Settings → Models), default `<APP_DATA>/models`.
 
 ## Running

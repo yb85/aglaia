@@ -1,7 +1,6 @@
 """PageDewarper's LM backend end to end on a real page (issues #59, #60).
 
-Covers the wiring the unit tests cannot: that `auto` picks LM for the
-cylindrical model, that the #60 camera upgrades change the fit and are stamped
+Covers the wiring the unit tests cannot: that the #60 camera upgrades change the fit and are stamped
 into the replay params, and — the one that would silently corrupt a project —
 that replay rebuilds the SAME surface from those params. The grid geometry is
 derived from `camera_np` + `spine`; drop either and replay would remap the page
@@ -33,11 +32,17 @@ def _buf(page_side=None):
 
 
 def _lm(**kw):
-    return PageDewarper(DewarpOption(**{**BASE, "backend": "lm", **kw}))
+    return PageDewarper(DewarpOption(**{**BASE, **kw}))
 
 
-def test_auto_resolves_to_lm():
-    assert PageDewarper(DewarpOption(**BASE, backend="auto")).backend == "lm"
+def test_an_old_pipeline_that_names_a_solver_still_loads():
+    """`backend` left with the other solvers (#362). auto and lm meant the
+    solver that is left: no word. Another value gets the usual warning."""
+    from aglaia.workers.Initializer import known_options
+    for old, warned in (("auto", []), ("lm", []), ("jax", ["backend"])):
+        opts, extras = known_options({**BASE, "backend": old}, DewarpOption)
+        assert extras == warned
+        PageDewarper(DewarpOption(**opts))
 
 
 @pytest.mark.parametrize("retired", ["sine_twist", "bspline_twist",
@@ -48,17 +53,6 @@ def test_retired_sheet_models_are_rejected_not_silently_approximated(retired):
     from aglaia.processors.sheet_models import canonical_model
     with pytest.raises(ValueError, match="retired"):
         canonical_model(retired)
-
-
-def test_camera_upgrades_are_inert_on_the_other_backends():
-    """#60 lives in the LM assembly only; a stale flag would stamp a camera
-    the MLX/JAX/Powell objective never fitted."""
-    d = PageDewarper(DewarpOption(**BASE, backend="powell",
-                                  principal_point=True, spine_weight_boost=4.0,
-                                  spine_gammas="0.05"))
-    assert d.principal_point is False
-    assert d.spine_weight_boost == 1.0
-    assert d.spine_gammas == ()
 
 
 def test_lm_dewarps_the_page_and_stamps_the_camera_it_fitted():

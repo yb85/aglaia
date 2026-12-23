@@ -18,11 +18,8 @@ Transitive sub-dependencies are not listed.
 |---|---|---|---|---|
 | **aglaia_jbig2** (in-tree) | 0.1.0 | Aglaïa (this repo) | local, wraps [jbig2enc-rust](https://github.com/LegeApp/jbig2enc-rust) by *LegeApp* | MIT OR Apache-2.0 |
 | **doxapy** | 0.9.4 | Brandon M. Petty (Doxa project) | https://github.com/brandonmpetty/Doxa | CC0 1.0 (public domain) |
-| **jax** | 0.9.0 | Google (Matthew Johnson et al.) | https://github.com/jax-ml/jax | Apache-2.0 |
-| **jaxlib** | 0.9.0 | Google | https://github.com/jax-ml/jax | Apache-2.0 |
 | **keyring** *(optional — cloud OCR key storage)* | 25.7.0 | Jason R. Coombs (jaraco) | https://github.com/jaraco/keyring | MIT |
 | **mistralai** *(optional — Mistral cloud OCR)* | 1.5.2 | Mistral AI | https://github.com/mistralai/client-python | Apache-2.0 |
-| **ml-dtypes** | 0.5.4 | Google (JAX team) | https://github.com/jax-ml/ml_dtypes | Apache-2.0 |
 | **mlx** *(macOS arm64)* | 0.31.2 | Apple ML Research | https://github.com/ml-explore/mlx | MIT |
 | **mlx-metal** *(macOS arm64)* | 0.31.2 | Apple ML Research | https://github.com/ml-explore/mlx | MIT |
 | **mlx-vlm** | 0.6.2 | Prince Canuma | https://github.com/Blaizzy/mlx-vlm | MIT |
@@ -129,10 +126,9 @@ Algorithms and source ideas the pipeline directly builds on.
 * **ITU-T Recommendation T.6 (1988).** *Facsimile coding schemes and coding control functions for Group 4 facsimile equipment* (CCITT G4). — the fallback bitonal PDF encoder.
 * **ISO/IEC 14492:2001.** *Information technology — Lossy/lossless coding of bi-level images* (**JBIG2**). — the default bitonal PDF encoder via [`jbig2enc-rust`](https://github.com/LegeApp/jbig2enc-rust) (LegeApp).
 
-### Optimisation back-ends
+### Optimisation
 
-* **Liu, D. C., & Nocedal, J. (1989).** *On the limited-memory BFGS method for large-scale optimization.* Mathematical Programming, 45(3), 503–528. — L-BFGS-B used by the dewarp parameter fitter (both the JAX-CPU and MLX backends).
-* **Powell, M. J. D. (1964).** *An efficient method for finding the minimum of a function of several variables without calculating derivatives.* Computer Journal, 7(2), 155–162. — fallback optimiser when neither JAX nor MLX is available.
+* **Marquardt, D. W. (1963).** *An algorithm for least-squares estimation of nonlinear parameters.* Journal of the Society for Industrial and Applied Mathematics, 11(2), 431–441. — the solver of the page dewarp and of the joint fit.
 
 ### Document image processing — general references
 
