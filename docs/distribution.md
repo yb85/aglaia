@@ -155,14 +155,14 @@ signtool sign /f aglaia-codesign.pfx /p <password> /fd SHA256 `
 
 ## Linux AppImage
 
-The same tag triggers two `ubuntu-22.04` jobs (glibc 2.35 for portability),
-each PyInstaller-building the onedir and wrapping it with
+The same tag triggers one `ubuntu-22.04` job (glibc 2.35 for portability),
+PyInstaller-building the onedir and wrapping it with
 `packaging/build_appimage.sh` (`appimagetool`, `APPIMAGE_EXTRACT_AND_RUN=1`
 so no FUSE mount is needed on the runner):
 
 | Job | Extras | Asset | Dewarp |
 |---|---|---|---|
-| `build-linux` | `gui voice dev package cloud surya` | `Aglaia-x86_64.AppImage` | CPU |
+| `build-linux` | `gui server voice dev package cloud jbig2` | `Aglaia-x86_64.AppImage` | CPU |
 
 **There is no CUDA build target** (removed 2026-09). It existed to run the page
 dewarp on a GPU. The LM solver (#59) fits the same sheet on the CPU in about

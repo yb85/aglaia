@@ -3,7 +3,7 @@
 # Build:
 #   # 1. Sync deps for the target platform.
 #   uv sync --extra macos --extra dev --extra package --extra jbig2   # macOS
-#   uv sync --extra gui --extra voice --extra dev --extra package      # Windows
+#   uv sync --extra gui --extra server --extra voice --extra dev --extra package --extra jbig2   # Windows, Linux
 #
 #   # 2. Build the bundle.
 #   uv run pyinstaller Aglaia.spec --clean --noconfirm

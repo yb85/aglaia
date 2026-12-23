@@ -16,6 +16,12 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   removed solver still loads, with a warning. `AGLAIA_DEWARP_LM`,
   `AGLAIA_DEWARP_BATCH`, `AGLAIA_MLX` and `AGLAIA_JAX_PAD` have no effect (#362).
 
+### Added
+
+- **JBIG2 in the Windows and Linux apps.** They compile the in-tree encoder like
+  the macOS one, so black-and-white PDFs are smaller than with CCITT G4. The
+  release check stops if the encoder is missing (#360).
+
 ### Changed
 
 - **OpenCV is installed once.** `page-dewarp` and `mlx-vlm` also asked for

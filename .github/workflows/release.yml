@@ -225,11 +225,11 @@ jobs:
         # local VLM OCR engines (glm / Surya) ride the `macos` (MLX)
         # and `cuda` (vLLM) backends, so they're not built here — Windows OCR
         # uses cloud (Mistral) + the EAST/heuristic layout fallback (apple_vision
-        # is macOS-only). `jbig2` (Rust/maturin) is omitted too; PDF output falls
-        # back to G4 compression.
+        # is macOS-only). `jbig2` compiles the in-tree `aglaia_jbig2` crate: uv
+        # fetches maturin, cargo + rustc come with the runner image (all three).
         run: >-
           uv sync --extra gui --extra server --extra voice --extra dev --extra package
-          --extra cloud
+          --extra cloud --extra jbig2
 
       - name: Tests (release gate)
         timeout-minutes: 20      # see ci.yml / #146
@@ -350,7 +350,7 @@ jobs:
       - name: Sync deps (no macos/cuda — Apple + Linux-GPU extras are off-target)
         run: >-
           uv sync --extra gui --extra server --extra voice --extra dev --extra package
-          --extra cloud
+          --extra cloud --extra jbig2
 
       - name: Tests (release gate)
         env:

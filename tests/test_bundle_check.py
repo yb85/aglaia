@@ -33,6 +33,11 @@ def test_nothing_missing_is_ok(monkeypatch):
     assert bundle_check.main() == 0
 
 
+def test_jbig2_is_checked_on_every_system():
+    """The Windows and Linux apps quietly wrote G4 (#360)."""
+    assert "aglaia_jbig2._native" in bundle_check.COMMON["jbig2"]
+
+
 def test_opencv_is_installed_once():
     """`opencv-python` writes into the same cv2/ as the headless one (#361)."""
     lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
