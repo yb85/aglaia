@@ -127,3 +127,45 @@ def test_layout_split_produces_two_branches(tmp_path):
     assert b_branch["chosen_node_id"] == b_branch["terminal_node_id"]
     assert a_branch["chosen_node_id"] != b_branch["chosen_node_id"]
     conn.close()
+
+
+def test_a_rerun_carries_the_new_pipeline_version(tmp_path):
+    """The photo keeps the version it was captured with; the pages made from
+    it have the version that made them. The debug view reads its options
+    there."""
+    db_path = tmp_path / "p.sqlite"
+    conn = open_db(db_path)
+    ProjectRepo(conn).init("T", "t")
+    old, new = (PipelineRepo(conn).upsert(f"name: {n}\npipeline: []\n", n, step_count=2)
+                for n in ("old", "new"))
+    raw = _two_col_page()
+    persister = Persister(conn)
+    scan_id = ScanRepo(conn).create("import", old, capture_dpi=150.0)
+    root_id = persister.persist_node(
+        scan_id=scan_id, parent_id=None, pipeline_version_id=old,
+        step_idx=0, step_name=None, processor_name=None, branch_label=None,
+        depth=0, filestem="t_001",
+        image_id=persister.persist_image(raw, "COLOR", dpi=150.0))
+    ScanRepo(conn).set_root(scan_id, root_id)
+    conn.close()
+
+    log_q = multiprocessing.Queue()
+    chain = IntegratedProcessingChain([
+        SimpleChainElement("PageDetector", PageOption(
+            max_pages=2, processing_dpi=None, backend="heuristic"),
+            instance_name="01_layouts"),
+        SimpleChainElement("SkewFinder", SkewFinderOption(),
+                           instance_name="02_skew"),
+    ], num_workers=1, log_queue=log_q, db_path=str(db_path))
+    chain.start()
+    chain.enqueue(ImageBuffer(
+        raw.copy(), ImageType.COLOR, dpi=150.0, filestem="t_001",
+        scan_id=scan_id, parent_node_id=root_id, pipeline_version_id=new))
+    _drain_until(log_q, lambda ms: sum(
+        isinstance(m, tuple) and m[0] == "branch_ready" for m in ms) >= 2, timeout=30.0)
+    chain.stop()
+
+    nodes = NodeRepo(open_db(db_path)).by_scan(scan_id)
+    assert len(nodes) >= 5      # the photo, 2 pages x 2 steps, the final passes
+    assert {n["id"]: n["pipeline_version_id"] for n in nodes} == {
+        n["id"]: old if n["id"] == root_id else new for n in nodes}

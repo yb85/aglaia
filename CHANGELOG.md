@@ -62,6 +62,11 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Small pages in the scan cards** no longer disappear behind the buttons: their cell
   has a minimum size. An empty page shows as a white page with the words "Empty
   page", whatever its size.
+- **Redone pages carry the pipeline version that made them.** They kept the version
+  of the photo, so the curl sliders of the debug view could use old options.
+- **"Force rerun" just after a pipeline change** uses the new pipeline. It could wipe
+  the pages and queue them on the workers that were being stopped.
+- **A kept empty page is no longer marked for review**: it has no text to flatten.
 - **A page number alone at the foot or head of a page is no longer cut off.** The
   text detector does not see some isolated digits, mostly 1 to 9. The page crop
   now looks for them in the image itself, whatever the detector.

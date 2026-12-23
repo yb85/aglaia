@@ -239,7 +239,8 @@ class TrapezoidalCorrection(AbstractImageProcessor):
     # page_side: binding side on a spread (absent on a single page → the
     # spine features stay off). line_boxes: only with line_source=meta, and
     # falls back to connectivity when absent.
-    OPTIONAL_META = frozenset({"page_side", "line_boxes", "principal_point"})
+    OPTIONAL_META = frozenset({"page_side", "line_boxes", "principal_point",
+                               "blank_page"})
     # The column quad: four corners, no insertion.
     EDITABLE: ClassVar[dict[str, MetaKind]] = {"quad": MetaKind.POLYGON}
 
@@ -572,6 +573,9 @@ class TrapezoidalCorrection(AbstractImageProcessor):
         via Zhang-He (2002), and apply the single 4-point perspective
         transform.
         """
+        if buf.meta.get("blank_page"):      # white: nothing to correct
+            buf.meta["status"] = int(Status.SUCCESS)
+            return buf
         # 1. Resolve a BW working image at analysis resolution. All
         # detection below runs on the downsampled frame; the quad scales
         # back exactly (4 corner points) and the final warpPerspective is

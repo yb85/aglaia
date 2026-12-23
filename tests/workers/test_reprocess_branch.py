@@ -81,6 +81,7 @@ def test_reprocess_branch_isolates_sibling(db_path):
     assert call["node_id"] == anchor["id"]
     assert call["start_idx"] == anchor["step_idx"]
     assert call["branch_path"] == "A"
+    assert call["pipeline_version_id"] == 1
 
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row

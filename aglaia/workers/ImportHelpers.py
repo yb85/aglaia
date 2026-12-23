@@ -552,6 +552,7 @@ def reprocess_branch(*, db_path: str, pipeline_version_id: int, chain,
         node_id=resume_id, start_idx=resume_step,
         branch_path=str(branch_label), scan_id=int(scan_id),
         parent_stem=anchor_parent_stem,
+        pipeline_version_id=pipeline_version_id,
     )
     return 1
 
