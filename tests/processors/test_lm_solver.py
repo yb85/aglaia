@@ -12,7 +12,6 @@ import numpy as np
 import pytest
 from scipy.optimize import minimize as sp_minimize
 
-from aglaia.processors import lm_solver as L
 from aglaia.processors.lm_solver import (Objective, SpineCurl, keypoint_index,
                                          minimize, spine_weights)
 
@@ -38,51 +37,10 @@ def _synthetic(n_cam=8, spine=None, nspans=9, npts=22, noise=2e-4, seed=0):
 
 
 def _assembled_gradient(obj, p):
-    """g = Jᵀr exactly as `minimize` assembles it (half the true gradient —
-    the LS convention where U = JᵀJ is half the Hessian)."""
-    ex, ey, geo = obj.residuals(p)
-    x, y, z, zp, _a, _b, R, pc0, pc1, inv_z, fz = geo
-    w = obj.weights if obj.weights is not None else np.ones_like(ex)
-    if obj.huber_delta > 0:
-        w = w / np.sqrt(1.0 + w * (ex * ex + ey * ey) / obj.huber_delta ** 2)
-    s_w = np.sqrt(w)
-    dR = L._rodrigues_derivatives(p[0:3], R)
-    jx3, jy3 = -fz * pc0 * inv_z, -fz * pc1 * inv_z
-
-    def proj(v):
-        return (s_w * (fz * v[..., 0] + jx3 * v[..., 2]),
-                s_w * (fz * v[..., 1] + jy3 * v[..., 2]))
-
-    exw, eyw = s_w * ex, s_w * ey
-    g = np.zeros_like(p)
-    p3 = np.stack([x, y, z], axis=-1)
-    cols = {a: proj(p3 @ dR[a].T) for a in range(3)}
-    zero = np.zeros_like(s_w)
-    cols[3] = (s_w * fz, zero)
-    cols[4] = (zero, s_w * fz)
-    cols[5] = (s_w * jx3, s_w * jy3)
-    aa = 1.0 if -L.CURL_CLIP < p[6] < L.CURL_CLIP else 0.0
-    bb = 1.0 if -L.CURL_CLIP < p[7] < L.CURL_CLIP else 0.0
-    cols[6] = proj(((x ** 3 - 2 * x ** 2 + x) * aa)[:, None] * R[:, 2])
-    cols[7] = proj(((x ** 3 - x ** 2) * bb)[:, None] * R[:, 2])
-    if obj.n_cam > 8:
-        cols[8] = (s_w, zero)
-        cols[9] = (zero, s_w)
-    for a, (cx, cy) in cols.items():
-        g[a] = np.sum(cx * exw + cy * eyw)
-    g[0] += obj.shear_cost * p[0]
-    g[1] += obj.yaw_roll_cost * p[1]
-    g[2] += obj.yaw_roll_cost * p[2]
-    if obj.cubic_cost:
-        g[6] += obj.cubic_cost * p[6]
-        g[7] += obj.cubic_cost * p[7]
-    jyx, jyy = proj(np.broadcast_to(R[:, 1], (obj.n, 3)))
-    jxx, jxy = proj(R[:, 0] + zp[:, None] * R[:, 2])
-    idx = keypoint_index(obj.span_counts, obj.n_cam)
-    for i in range(1, obj.n):
-        g[idx[i, 1]] += jyx[i] * exw[i] + jyy[i] * eyw[i]
-        g[idx[i, 0]] += jxx[i] * exw[i] + jxy[i] * eyw[i]
-    return g
+    """g = Jᵀr as the solver assembles it (half the true gradient — the LS
+    convention where U = JᵀJ is half the Hessian)."""
+    _U, g, _a, g_y, _WY, _b, _c, g_x, _WX = obj.linearise(obj.evaluate(p))
+    return np.concatenate([g, g_y, g_x])
 
 
 def _fd_gradient(f, p, h=1e-7):
@@ -199,3 +157,53 @@ def test_empty_span_is_rejected_rather_than_silently_miscomputed():
     obj.span_counts = [span_counts[0], 0] + span_counts[1:]
     with pytest.raises(ValueError, match="keypoint per span"):
         minimize(obj, p_true)
+
+
+def test_a_rejected_step_reuses_its_linearisation(monkeypatch):
+    """The Jacobian belongs to a point, not to an iteration: only an accepted
+    step (or the start) pays for one."""
+    span_counts, dst, p_true = _synthetic(10, noise=2e-3)
+    obj = Objective(span_counts, dst, focal=FOCAL, huber_delta=0.005, n_cam=10)
+    costs, at = [], []
+    evaluate, linearise = Objective.evaluate, Objective.linearise
+    monkeypatch.setattr(Objective, "evaluate", lambda self, p, near=None: (
+        costs.append(evaluate(self, p, near)) or costs[-1]))
+    monkeypatch.setattr(Objective, "linearise", lambda self, v, *a: (
+        at.append(v) or linearise(self, v, *a)))
+    p0 = p_true.copy()
+    p0[:8] = [0.3, 0.2, -0.1, -0.5, -0.3, 2.6, 0.0, 0.0]
+    fit = minimize(obj, p0)
+    best, accepted = costs[0].cost, 0
+    for v in costs[1:]:
+        if v.cost < best:
+            best, accepted = v.cost, accepted + 1
+    assert fit.fun == best
+    assert accepted < fit.evaluations - 1, "no step was rejected: weak test"
+    assert len(at) == len({id(v) for v in at}) <= accepted + 1
+
+
+@pytest.mark.parametrize("n_cam", [8, 10])
+def test_projection_is_opencvs_to_the_float(n_cam):
+    """Old stamps must replay to the same map, so the projection without
+    derivatives has to give cv2.projectPoints' own numbers."""
+    import cv2
+
+    from aglaia.processors import sheet_models as sm
+    p = np.array([0.05, -0.08, 0.02, -0.65, -0.45, 1.9, 0.18, -0.09, 0.012, 0.14],
+                 dtype=np.float32)[:n_cam]
+    x = np.linspace(-0.1, PAGE_W, 60).astype(np.float32)
+    y = np.linspace(-0.1, PAGE_H, 80).astype(np.float32)
+    kw = dict(focal_length=FOCAL, n_cam=n_cam, spine=SpineCurl(0.05, 0.15, PAGE_W),
+              x_support=(0.1, PAGE_W - 0.1))
+    X, Y = np.meshgrid(x, y)
+    q = np.column_stack([X.ravel(), Y.ravel()]).astype(np.float64)
+    z = sm.cylindrical_z(q[:, 0], p[6], p[7], kw["spine"], kw["x_support"])
+    c = [float(v) for v in p[8:10]] if n_cam > 8 else [0.0, 0.0]
+    K = np.array([[FOCAL, 0, c[0]], [0, FOCAL, c[1]], [0, 0, 1]], dtype=np.float32)
+    ref, _ = cv2.projectPoints(np.column_stack([q, z]), p[:3].astype(np.float64),
+                               p[3:6].astype(np.float64), K, np.zeros(5))
+    got = sm.project_xy_model(q, p, **kw)
+    # float32 is what the remap reads; a compiler may fuse the last double bit
+    assert np.allclose(got, ref, rtol=0, atol=1e-14)
+    gx, gy = sm.project_grid_model(x, y[:, None], p, **kw)
+    assert np.array_equal(np.stack([gx.ravel(), gy.ravel()], 1), got.reshape(-1, 2))

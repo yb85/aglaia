@@ -108,6 +108,10 @@ class RectifierOption(DewarpOption):
     focal_max_ratio: float = 1.6
     max_tilt_deg: float = 25.0
     margin_max_rms_char: float = 0.5
+    # The frozen-curl screen (#275) looks for a better basin than the seeds'.
+    # Here it starts from a pose that is already fitted with every evidence:
+    # it changed none of 1,091 real pages, for a fifth of the step's time.
+    multistart_grid: bool = False
     # Letter sizes as evidence (#321), in units of the keypoint noise.
     glyph_weight: float = 1.0
     fallback_pipeline: str = "book_curved_x2"
@@ -260,13 +264,6 @@ class PageRectifier(PageDewarper):
             # focal nothing else holds: a hand-set curl keeps them.
             ctx.anchors, ctx.anchor_init = self._merge_anchors(
                 ctx.auto_anchors, ctx.traced_anchors)
-
-    @staticmethod
-    def _cost_unit(ctx) -> float:
-        """One unit of evidence in cost: the objective sums squared residuals
-        in pix2norm units, so it is the keypoint noise variance (≈ 0.5
-        analysis px)."""
-        return (0.5 * 2.0 / max(ctx.small.shape[:2])) ** 2
 
     def _glyph_scale(self, ctx):
         """The page's letter sizes (#321), measured on the full-resolution

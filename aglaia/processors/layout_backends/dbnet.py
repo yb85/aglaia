@@ -20,6 +20,7 @@ Resolution order:
   2. `./model/en_PP-OCRv4_mobile_det.onnx`
   3. Common absolute paths used by this repo
 """
+import math
 import os
 from pathlib import Path
 from typing import List
@@ -94,12 +95,18 @@ def _round32(n: int) -> int:
     return max(32, ((n + 31) // 32) * 32)
 
 
+# The normalised value of each uint8 level: one row per channel.
+_NORM_LUT = ((np.arange(256, dtype=np.float32)[:, None] - _MEAN) / _STD).T
+
+
 def _normalize(img_rgb: np.ndarray) -> np.ndarray:
-    """RGB uint8 image → (1, 3, H, W) float32 blob."""
-    x = img_rgb.astype(np.float32)
-    x -= _MEAN
-    x /= _STD
-    return x.transpose(2, 0, 1)[np.newaxis, ...]
+    """RGB uint8 image → (1, 3, H, W) float32 blob, C-contiguous (setInput
+    copies a transposed view much slower)."""
+    out = np.empty((1, 3) + img_rgb.shape[:2], np.float32)
+    for c in range(3):
+        cv2.LUT(cv2.extractChannel(img_rgb, c), _NORM_LUT[c:c + 1],
+                dst=out[0, c])
+    return out
 
 
 def _try_enable_gpu(net) -> bool:
@@ -131,6 +138,81 @@ def _try_enable_gpu(net) -> bool:
 # crashes outright (a long side of 2880).
 AUTO_MIN_SIDE = 960
 AUTO_MAX_SIDE = 1920
+
+# The high-resolution pass runs at this fraction of the `input_side` size in
+# auto, unless the print is small: a text line's kernel must stay at least
+# MIN_KERNEL_PX thick in the reduced input. That is where the folios of a
+# small-format book start to go; ordinary print loses none (see
+# docs/processors.md).
+REDUCED_SCALE = 0.8
+MIN_KERNEL_PX = 8.4
+
+# Margin kept around the 960 pass's text by `text_window`, as a fraction of
+# the long side: 80 px at 100 dpi, 20 mm. The furthest folio that only the
+# high-resolution pass sees was 45 px out, on 350 real captures.
+WINDOW_MARGIN = 80 / 1920
+
+
+def text_window(boxes, W: int, H: int):
+    """(x0, y0, x1, y1): the part of a W×H image worth a high-resolution
+    pass, given the `boxes` of the 960 pass. About half the frame: the rest
+    is the table around the book and its blank margins.
+
+    The boxes' bounds plus WINDOW_MARGIN, which holds the corner folios the
+    960 pass misses. The 960 pass can also miss more than a folio, so the
+    window opens further where the bounds leave room for it:
+
+    - sideways by 1.5 page widths, when the text is not wider than one page
+      (width < 1.1 × height; a spread is wider) and the free side could hold
+      another one: the facing page may carry a few faint lines only. Not to
+      the frame edge: a hand or a tool there is no page;
+    - to the full height, when the text is too short for a full page: a
+      short chapter end has its folio far below the last line.
+    """
+    if not boxes:
+        return 0, 0, W, H
+    bx0, by0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
+    bx1, by1 = max(b[2] for b in boxes), max(b[3] for b in boxes)
+    w, h = bx1 - bx0, by1 - by0
+    m = int(round(WINDOW_MARGIN * max(W, H)))
+    x0, y0 = max(0, bx0 - m), max(0, by0 - m)
+    x1, y1 = min(W, bx1 + m), min(H, by1 + m)
+    if w < 1.1 * h:
+        reach = int(1.5 * w)
+        if bx0 >= 0.6 * w:
+            x0 = max(0, bx0 - reach)
+        if W - bx1 >= 0.6 * w:
+            x1 = min(W, bx1 + reach)
+    if h < max(0.5 * H, 0.55 * w):
+        y0, y1 = 0, H
+    return x0, y0, x1, y1
+
+
+def reopen_window(boxes, win, W: int, H: int):
+    """`win` with each side pushed out to the frame edge where one of the
+    high-resolution `boxes` ends within a quarter of the margin of it: a
+    line pitch, so the text goes on past the window. The 960 pass can stop
+    short of the last lines when their print is small. A folio inside the
+    margin stays clear of the edge and reopens nothing."""
+    if not boxes:
+        return win
+    d = WINDOW_MARGIN * max(W, H) / 4
+    x0, y0, x1, y1 = win
+    return (0 if min(b[0] for b in boxes) < x0 + d else x0,
+            0 if min(b[1] for b in boxes) < y0 + d else y0,
+            W if max(b[2] for b in boxes) > x1 - d else x1,
+            H if max(b[3] for b in boxes) > y1 - d else y1)
+
+
+def _grow32(a: int, b: int, size: int, scale: float):
+    """[a, b) grown inside [0, size) to a length that is a multiple of 32
+    network pixels at `scale`, if the frame has room for it (else the whole
+    frame: `_detect_at` then stretches it to the next multiple)."""
+    need = int(math.ceil(_round32(int(math.ceil((b - a) * scale))) / scale))
+    if need >= size:
+        return 0, size
+    a = min(max(0, a - (need - (b - a)) // 2), size - need)
+    return a, a + need
 
 
 class DbnetBackend(LayoutBackend):
@@ -199,27 +281,57 @@ class DbnetBackend(LayoutBackend):
         sees at 960: a centred "- 5 -" folio above a chapter title scores
         ~1e-9 at 1600 px against 1.0 at 960 (10 pages in 306 lost one that
         way). So the 960 pass runs too, at a quarter of the pixels, and adds
-        each box of its own that touches none of the high-resolution boxes."""
+        each box of its own that touches none of the high-resolution boxes.
+
+        It runs first, and the high-resolution pass then only covers the
+        `text_window` around what it found."""
         self.kernel_sizes = []
         if self.net is None or img_rgb is None or img_rgb.size == 0:
             return []
         H, W = img_rgb.shape[:2]
         side = self.input_side(H, W)
-        found = self._detect_at(img_rgb, side)
-        if side > AUTO_MIN_SIDE:
+        if side <= AUTO_MIN_SIDE:
+            found = self._detect_at(img_rgb, side)
+        else:
+            lo = self._detect_at(img_rgb, AUTO_MIN_SIDE, net=self._second_net())
+            scale = side / max(H, W)
+            min_area = self.min_area_px
+            if self.target_size <= 0 and lo and REDUCED_SCALE * scale * float(
+                    np.median([k[1] for _, k in lo])) >= MIN_KERNEL_PX:
+                scale *= REDUCED_SCALE
+                min_area *= REDUCED_SCALE ** 2
+            win = text_window([b for b, _ in lo], W, H)
+            found = self._detect_window(img_rgb, win, scale, min_area)
+            wider = reopen_window([b for b, _ in found], win, W, H)
+            if wider != win:
+                found = self._detect_window(img_rgb, wider, scale, min_area)
+
             def touches(a, b):
                 return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
             hi = [b for b, _ in found]
-            found += [(b, k) for b, k in self._detect_at(
-                          img_rgb, AUTO_MIN_SIDE, net=self._second_net())
+            found += [(b, k) for b, k in lo
                       if not any(touches(b, o) for o in hi)]
         self.kernel_sizes = [k for _, k in found]
         return [b for b, _ in found]
 
-    def _detect_at(self, img_rgb: np.ndarray, side: int, net=None):
+    def _detect_window(self, img_rgb: np.ndarray, win, scale: float,
+                       min_area: float):
+        """`_detect_at` on the part `win` of the image, in image pixels."""
+        H, W = img_rgb.shape[:2]
+        x0, x1 = _grow32(win[0], win[2], W, scale)
+        y0, y1 = _grow32(win[1], win[3], H, scale)
+        side = int(round(scale * max(y1 - y0, x1 - x0)))
+        return [((b[0] + x0, b[1] + y0, b[2] + x0, b[3] + y0), k)
+                for b, k in self._detect_at(img_rgb[y0:y1, x0:x1], side,
+                                          min_area=min_area)]
+
+    def _detect_at(self, img_rgb: np.ndarray, side: int, net=None,
+                   min_area=None):
         """[(bbox, (length, thickness))] at one input size: the axis-aligned
         box, and the sides of the kernel's rotated rect (`kernel_sizes`), in
-        `img_rgb` pixels. `net` defaults to the main one."""
+        `img_rgb` pixels. `net` defaults to the main one, `min_area` (network
+        px²) to `min_area_px`."""
+        min_area = self.min_area_px if min_area is None else min_area
         net = self.net if net is None else net
         H, W = img_rgb.shape[:2]
         scale = side / max(H, W)
@@ -244,15 +356,15 @@ class DbnetBackend(LayoutBackend):
             if len(c) < 3:
                 continue
             area = cv2.contourArea(c)
-            if area < self.min_area_px:
+            if area < min_area:
                 continue
-            # Score: mean network probability inside the contour mask.
-            mask = np.zeros_like(binary)
-            cv2.drawContours(mask, [c], -1, 255, -1)
-            inside = prob[mask > 0]
-            if inside.size == 0:
-                continue
-            score = float(inside.mean())
+            # Score: mean network probability inside the contour mask, drawn
+            # in the contour's own bounding rect (a full-frame mask per
+            # contour made this grow with boxes × pixels).
+            bx, by, bw, bh = cv2.boundingRect(c)
+            mask = np.zeros((bh, bw), np.uint8)
+            cv2.drawContours(mask, [c], -1, 255, -1, offset=(-bx, -by))
+            score = float(cv2.mean(prob[by:by + bh, bx:bx + bw], mask)[0])
             if score < self.box_thr:
                 continue
 
