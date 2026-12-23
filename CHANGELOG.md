@@ -66,6 +66,12 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Books with black-and-white and colour pages.** A colour page (a cover, a
+  plate) was left out of JBIG2 and G4 exports, and made Cloud OCR send every
+  page as a JPEG: 173 MB in 4 jobs for a 242-page book, now 9.5 MB in one.
+  Each page is now encoded by its own type.
+- **Cloud OCR batch: each job is saved in the project as soon as it is sent.** A
+  dropped connection no longer loses the jobs already paid for.
 - **Debug view: the Arch and Tilt sliders start from the page's real curl.** On
   pages of the joint fit they could show values like −136 and throw the page at
   the first touch.

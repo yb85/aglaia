@@ -8,9 +8,9 @@
 """PDF helpers for project export.
 
 Wraps the DB-query layer over the assembly helpers in
-`aglaia/workers/pdf_export.py`. Bitonal rows go to `build_bitonal_pdf`
-(JBIG2 / CCITT G4), everything else to `build_native_pdf` (JPEG via
-DCTDecode), and the optional invisible text layer is injected via
+`aglaia/workers/pdf_export.py`: `build_bitonal_pdf` (BW pages as JBIG2 /
+CCITT G4, colour pages as JPEG) or `build_native_pdf` (every page as JPEG),
+and the optional invisible text layer is injected via
 `inject_ocr_layer`.
 """
 
@@ -277,9 +277,10 @@ def create_pdf_from_db(
     """Build a PDF from project SQLite rows.
 
     `compression`:
-      - "auto"   → JBIG2 (if installed) for every BW row; otherwise native.
-      - "jbig2"  → JBIG2 lossless. Non-BW rows are skipped.
-      - "g4"     → CCITT G4. Non-BW rows are skipped.
+      - "jbig2"  → BW pages as lossless JBIG2 (G4 if not installed),
+                   colour and grey pages as JPEG.
+      - "g4"     → the same with CCITT G4 for the BW pages.
+      - "auto"   → "jbig2".
       - "native" → pikepdf JPEG embedding for every row (colour or gray).
 
     `step_name` filters by node step; `None` exports each branch's chosen
@@ -306,17 +307,16 @@ def create_pdf_from_db(
         return False
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    all_bw = all(r["type"] == "BW" for r in rows)
     layout = (_layout_for(conn, rows, match_page, engine)
               if match_page is not None else None)
 
-    # Which rows actually became pages. Both builders skip rows (the bitonal
-    # one skips non-BW rows, the native one a row it cannot convert), and the
-    # OCR layer is laid page by page — so a list indexed by ROW put every page
-    # after a skipped one under the NEXT page's text (#149).
+    # Which rows actually became pages. Both builders skip a colour row they
+    # cannot convert, and the OCR layer is laid page by page — so a list
+    # indexed by ROW put every page after a skipped one under the NEXT page's
+    # text (#149).
     kept: list[int] = []
     ok: bool
-    if compression in ("jbig2", "g4") or (compression == "auto" and all_bw):
+    if compression in ("jbig2", "g4", "auto"):
         from aglaia.workers.pdf_export import build_bitonal_pdf
         bw_engine = "jbig2" if compression in ("auto", "jbig2") else "g4"
         ok = build_bitonal_pdf(rows, output_path, engine=bw_engine, pages=kept,

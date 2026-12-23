@@ -132,13 +132,12 @@ def _images_to_pdf(images_rgb: list[np.ndarray],
                    dpis: list[float], out_path: Path) -> bool:
     """Assemble the page images into one PDF, reusing pdf_export's builders.
 
-    All-bitonal → CCITT G4 (matches our scans). Otherwise → JPEG/native so
+    Bitonal pages → CCITT G4 (matches our scans), the others → JPEG so
     colour/grey figures survive. Returns False if no page was added."""
     from PIL import Image
     from aglaia.workers import pdf_export
 
     rows: list[dict] = []
-    all_bw = True
     for arr, dpi in zip(images_rgb, dpis):
         im = Image.fromarray(arr)
         buf = io.BytesIO()
@@ -148,7 +147,6 @@ def _images_to_pdf(images_rgb: list[np.ndarray],
                          "type": "BW", "format": "PNG",
                          "width": im.width, "height": im.height})
         else:
-            all_bw = False
             if im.mode != "RGB":
                 im = im.convert("RGB")
             im.save(buf, format="JPEG", quality=90)
@@ -156,9 +154,7 @@ def _images_to_pdf(images_rgb: list[np.ndarray],
                          "type": "COLOR", "format": "JPG",
                          "width": im.width, "height": im.height})
 
-    if all_bw:
-        return pdf_export.build_bitonal_pdf(rows, out_path, engine="g4")
-    return pdf_export.build_native_pdf(rows, out_path)
+    return pdf_export.build_bitonal_pdf(rows, out_path, engine="g4")
 
 
 def page_to_dict(pg) -> dict:
@@ -350,15 +346,13 @@ class MistralCloudEngine(BatchableOCR, OcrEngine):
                                     ) -> tuple[bytes, int]:
         """Like ``_build_capped_pdf`` but assembles directly from stored
         blobs via ``pdf_export`` — decodes one page at a time (low peak
-        memory). All-bitonal rows → CCITT G4 (Mistral-accepted, matches our
-        scans); any colour/grey row → native JPEG PDF."""
+        memory). Bitonal rows → CCITT G4 (Mistral-accepted, matches our
+        scans); colour/grey rows → JPEG, page by page."""
         from aglaia.workers import pdf_export
-        all_bw = all((r.get("type") == "BW") for r in rows)
         keep = min(len(rows), MAX_PAGES)
         while keep > 0:
             sub = rows[:keep]
-            ok = (pdf_export.build_bitonal_pdf(sub, pdf_path, engine="g4")
-                  if all_bw else pdf_export.build_native_pdf(sub, pdf_path))
+            ok = pdf_export.build_bitonal_pdf(sub, pdf_path, engine="g4")
             if not ok:
                 return b"", 0
             size = pdf_path.stat().st_size
