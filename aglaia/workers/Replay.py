@@ -42,7 +42,12 @@ from aglaia.processors.replay_transform import (
 
 
 def _decode_image(blob: bytes) -> np.ndarray:
-    return cv2.imdecode(np.frombuffer(blob, np.uint8), cv2.IMREAD_UNCHANGED)
+    """The stored image as the chain's buffers are: RGB, or 2-D grey / BW."""
+    img = cv2.imdecode(np.frombuffer(blob, np.uint8), cv2.IMREAD_UNCHANGED)
+    if img is None or img.ndim == 2:
+        return img
+    return cv2.cvtColor(
+        img, cv2.COLOR_BGRA2RGB if img.shape[2] == 4 else cv2.COLOR_BGR2RGB)
 
 
 

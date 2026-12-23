@@ -66,6 +66,9 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Colour pages keep their colours.** The final replay step swapped red and
+  blue: a red cover came out blue. Reprocess the page to correct it; black and
+  white pages were never affected.
 - **Books with black-and-white and colour pages.** A colour page (a cover, a
   plate) was left out of JBIG2 and G4 exports, and made Cloud OCR send every
   page as a JPEG: 173 MB in 4 jobs for a 242-page book, now 9.5 MB in one.
