@@ -40,6 +40,7 @@ from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import (
     QCheckBox,
     QFrame,
+    QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -410,6 +411,15 @@ class PipelineTimingView(QWidget):
         self._layout.addWidget(self._total_row)
         self._total_row.setVisible(False)
 
+        self._locked = False
+        self._lock_lbl = QLabel(self.tr(
+            "The pipeline editor is open. Close it to change the steps here."))
+        self._lock_lbl.setWordWrap(True)
+        self._lock_lbl.setStyleSheet(
+            f"color: {COLOR_PRIMARY}; font-size: 12px; padding: 4px 2px;")
+        self._lock_lbl.setVisible(False)
+        self._layout.insertWidget(0, self._lock_lbl)
+
         self._empty = QLabel(
             self.tr("No pipeline loaded — open one via Edit pipeline…")
         )
@@ -456,10 +466,27 @@ class PipelineTimingView(QWidget):
             self._layout.addWidget(row)
         self._dirty = True
 
+    def set_locked(self, on: bool) -> None:
+        """Gray the cards and say why: the open pipeline editor holds its own
+        copy of the pipeline, and would write over a change made here."""
+        self._locked = on
+        self._lock_lbl.setVisible(on)
+        for row in self._rows.values():
+            self._apply_lock(row)
+
+    def _apply_lock(self, row: _StepRow) -> None:
+        row.setEnabled(not self._locked)
+        effect = None
+        if self._locked:
+            effect = QGraphicsOpacityEffect(row)
+            effect.setOpacity(0.45)
+        row.setGraphicsEffect(effect)
+
     def _new_row(self, index: int, name: str) -> _StepRow:
         row = _StepRow(index, name, self)
         row.options_set.connect(self.options_set)
         row.edit_all.connect(self.edit_all)
+        self._apply_lock(row)
         return row
 
     @Slot(str, float, bool)

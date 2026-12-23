@@ -2281,11 +2281,6 @@ Once it sits still, click &lt;b&gt;Register&lt;/b&gt;. The tracker will use it a
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3464"/>
-        <source>Close the pipeline editor first.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../gui/MainWindow.py" line="3469"/>
         <source>Pages are still in progress. Try again when they are ready.</source>
         <translation type="unfinished"></translation>
@@ -3445,27 +3440,27 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 <context>
     <name>PipelineEditorDialog</name>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="844"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="849"/>
         <source>Edit pipeline</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="869"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="874"/>
         <source>Reprocess existing scans with new pipeline</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="874"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="879"/>
         <source>If on, every active scan is re-run through the updated pipeline.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="890"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="895"/>
         <source>Cancel</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="893"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="898"/>
         <source>Apply</source>
         <translation></translation>
     </message>
@@ -3473,57 +3468,57 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 <context>
     <name>PipelineEditorTab</name>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1119"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1124"/>
         <source>← All pipelines</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1120"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1125"/>
         <source>Browse saved pipelines</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1130"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1135"/>
         <source>If on, every active scan is re-run through the updated pipeline.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1133"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1138"/>
         <source>Redo the existing pages</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1139"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1144"/>
         <source>Save as new + apply</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1140"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1145"/>
         <source>Save current edits under a new pipeline name, then apply to the project</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1146"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1151"/>
         <source>Apply</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1148"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1153"/>
         <source>Apply to the project without saving the pipeline file</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1193"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1198"/>
         <source>Update “{name}” + apply</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1199"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1204"/>
         <source>Save as new pipeline</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1199"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1204"/>
         <source>Name:</source>
         <translation></translation>
     </message>
@@ -3531,104 +3526,104 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 <context>
     <name>PipelineEditorWidget</name>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="468"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="473"/>
         <source>Pipeline</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="491"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="496"/>
         <source>Steps</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="494"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="499"/>
         <source>Move up</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="495"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="500"/>
         <source>Move down</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="496"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="501"/>
         <source>Remove step</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="506"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="511"/>
         <source>Add step</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="471"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="476"/>
         <source>Load a saved pipeline</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="582"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="587"/>
         <source>step</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="716"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="721"/>
         <source>Load failed</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="717"/>
-        <location filename="../gui/PipelineEditorWidget.py" line="824"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="722"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="829"/>
         <source>{path}: {err}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="733"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="738"/>
         <source>Save pipeline as…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="733"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="738"/>
         <source>Name:</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="752"/>
-        <location filename="../gui/PipelineEditorWidget.py" line="790"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="757"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="795"/>
         <source>Restore defaults</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="753"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="758"/>
         <source>Replace the current pipeline with the bundled default?</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="768"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="773"/>
         <source>Pipeline file actions</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="784"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="789"/>
         <source>Update &apos;{name}.yaml&apos;</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="787"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="792"/>
         <source>Save as…</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="810"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="815"/>
         <source>Replace pipeline</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="811"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="816"/>
         <source>The file “{file}” already exists. Replace it?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="823"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="828"/>
         <source>Save failed</source>
         <translation></translation>
     </message>
@@ -3865,12 +3860,17 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 <context>
     <name>PipelineTimingView</name>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="401"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="402"/>
         <source>Total pipeline</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="414"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="416"/>
+        <source>The pipeline editor is open. Close it to change the steps here.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="424"/>
         <source>No pipeline loaded — open one via Edit pipeline…</source>
         <translation></translation>
     </message>
@@ -5297,7 +5297,7 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
         <translation type="unfinished">Select a step to edit its parameters.</translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="353"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="358"/>
         <source>No model installed for this backend — open the model downloader.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5696,42 +5696,42 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
 <context>
     <name>_SavedPipelinesListView</name>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="949"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="954"/>
         <source>Pipelines</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="953"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="958"/>
         <source>New pipeline</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="954"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="959"/>
         <source>Start from the bundled default</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1021"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1026"/>
         <source>1 step  ·  {filename}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1024"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1029"/>
         <source>{n} steps  ·  {filename}</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1039"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1044"/>
         <source>Active</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1048"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1053"/>
         <source>Properties</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/PipelineEditorWidget.py" line="1049"/>
+        <location filename="../gui/PipelineEditorWidget.py" line="1054"/>
         <source>Open this pipeline in the editor</source>
         <translation></translation>
     </message>
@@ -5752,37 +5752,37 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
 <context>
     <name>_StepRow</name>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="222"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="223"/>
         <source>Close</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="223"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="224"/>
         <source>Change the main parameters</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="255"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="256"/>
         <source>Redo the existing pages</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="257"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="258"/>
         <source>Off: only the next pages use the new values. On: all pages of this project are processed again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="262"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="263"/>
         <source>All parameters…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="272"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="273"/>
         <source>Set</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="274"/>
+        <location filename="../gui/sidebar/widgets/PipelineTimingView.py" line="275"/>
         <source>Change the pipeline of this project only. The saved pipeline file does not change.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5813,8 +5813,8 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/ActivityBar.py" line="193"/>
         <location filename="../gui/StatusBarWidget.py" line="104"/>
+        <location filename="../gui/sidebar/ActivityBar.py" line="193"/>
         <source>Tip</source>
         <translation></translation>
     </message>

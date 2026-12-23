@@ -125,8 +125,9 @@ its timing and its main options (`MAIN_OPTIONS`, see
 - **Set** changes the pipeline of this project only. It writes the session's
   pipeline and a new row in `pipeline_versions`; the saved pipeline file, which
   other projects use, does not change. It is refused while pages are in progress,
-  because a new pipeline replaces the chain, and while the editor is open, because
-  the editor holds its own copy.
+  because a new pipeline replaces the chain.
+- The cards are gray, with a line that says why, while the pipeline editor is open:
+  the editor holds its own copy and would write over the change.
 - **Redo the existing pages** is off by default: only the next pages use the new
   values.
 - **All parameters…** opens the editor on that step.

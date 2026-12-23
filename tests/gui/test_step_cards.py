@@ -97,3 +97,18 @@ def test_a_switch_set_before_it_is_shown_has_its_thumb_inside(app):
     s.show()
     assert s.offset == 22
     s.deleteLater()
+
+
+def test_locked_cards_are_gray_and_say_why(view):
+    row = view._rows["02_pages"]
+    row.set_open(True)
+    pages = _editor(row, "Pages per photo", QSpinBox)
+    pages.setValue(1)
+    view.set_locked(True)
+    assert not view._lock_lbl.isHidden()
+    assert not pages.isEnabled() and not row._set_btn.isEnabled()
+    view.set_steps(NAMES + ["05_new"], STEPS + [STEPS[0]])  # the editor applies
+    assert not any(r.isEnabled() for r in view._rows.values())
+    view.set_locked(False)
+    assert view._lock_lbl.isHidden()
+    assert all(r.isEnabled() for r in view._rows.values())
