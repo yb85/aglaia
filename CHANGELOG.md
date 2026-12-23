@@ -6,8 +6,38 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.0.0] — 2026-12-23
+
+The first stable release. Curved pages come out flatter with a new default
+method, a book exports at one page size, any OCR model behind an
+OpenAI-compatible endpoint can be used, and the app is easier to start with.
+
 ### Added
 
+- **OCR: any OpenAI-compatible endpoint** (#244). The new `openai` engine talks
+  to a local or hosted vision model (vLLM, LM Studio, Ollama, llama.cpp, a
+  provider): address, model, key, extra headers and extra body are settings.
+  `surya` and `glm` stay, with bug fixes only.
+- **PDF export: one page size for the whole book.** "Match page size" places
+  each page on the largest width and height, without padding or resampling the
+  images. Alignment can follow the text block, chosen pages can be excluded, and
+  "Inspect…" plots every page's size: click to exclude, right-click to open the
+  page in the debug view. Also for the OCR textpack and for destinations.
+- **Every Export-tab option on the command line** (#236), through `--export`.
+  An unknown key now stops the run instead of being ignored.
+- **Scanned PDFs keep their pixels and get their true DPI.** Pages are taken at
+  their native resolution. The DPI can be typed, measured on screen, or
+  estimated from the text size.
+- **More control over a curved page, in the debug view.** The sliders preview
+  the real result, "Find a better fit" proposes other fits, a handle places the
+  fold, text lines and edges can be traced by hand, and a remaining bend can be
+  dragged straight.
+- **Doubtful pages are flagged for review** (#249), with the reason, instead of
+  passing for a success.
+- **Simplified Chinese interface.**
+- **The plugin index is signed.** An index that does not verify is refused, and
+  the last good copy is used.
+- **A capture session starts from the last DPI used**, marked "uncalibrated".
 - **Geometry harness: glyph ruler** (#320). Reports how evenly the letters of
   an output page are scaled, across (`gx`, mm) and down (`gv`, %), on
   synthetic, fixture and real pages. Footnotes and headings do not bias it.
@@ -29,8 +59,8 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   process's output stream.
 - **Geometry harness: `--ab`** (#322). Re-runs raw captures of real projects in
   memory through two pipelines and compares them page by page, read-only.
-- **PageRectifier: letter sizes as evidence** (#321, `glyph_weight`), in the
-  opt-in `book_curved_joint` pipeline. The same letter must have the same size
+- **PageRectifier: letter sizes as evidence** (#321, `glyph_weight`) in
+  `PageRectifier`. The same letter must have the same size
   everywhere on the page, which gives the page's tilt without margins: centred
   and ragged pages now get the joint fit instead of the trap + dewarp pair.
 
@@ -80,6 +110,25 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Page detection** keeps large titles whole and finds more page numbers near
+  the edges.
+- **Keystone and dewarp hold on difficult pages**: an implausible correction is
+  refused, pages with little text are no longer over-corrected, margins without
+  text no longer fan out, and the same page always gives the same result.
+- **Facing pages come out at the same scale** (#202). One could be 11 % smaller
+  and the other 9 % larger.
+- **DPI from a bank card** is found in more scenes: coloured cards, cards on a
+  page, and pages that look like a card.
+- **Captures after a pipeline change are processed again** (#204). They were
+  sent to the stopped workers and lost.
+- **Cloud OCR: text selects where it is printed.** The PDF text layer now
+  follows the printed lines (about 0.04 mm off, was 1 mm).
+- **Cloud OCR: pages cut off by the provider stay pending**, so the next OCR run
+  continues them. `aglaia run` honours `--input-dpi` for PDFs.
+- **Hand edits of a page rerun only the steps after the edit.**
+- Downloads over 2 GiB show their progress (#243), "Reprocess all" no longer
+  jumps to 100 %, the start window no longer flickers on Windows, and a saved
+  key that cannot be read no longer looks unset.
 - **`aglaia run` no longer waits up to an hour after a page fails.** When no
   work is left, it says how many scans finished and goes on to OCR and export.
 - **`aglaia run` exits with status 1 when a page failed**, after it has exported
@@ -1066,6 +1115,7 @@ First public **alpha**. Well tested on macOS; Linux and Windows are unverified.
   EAST for such pages.
 - JAX Metal is disabled; the page dewarp runs on CPU (or CUDA/MLX where built).
 
+[1.0.0]: https://github.com/yb85/aglaia/releases/tag/v1.0.0
 [0.1.0rc7]: https://github.com/yb85/aglaia/releases/tag/v0.1.0rc7
 [0.1.0rc6]: https://github.com/yb85/aglaia/releases/tag/v0.1.0rc6
 [0.1.0rc5]: https://github.com/yb85/aglaia/releases/tag/v0.1.0rc5

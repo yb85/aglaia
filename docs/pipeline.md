@@ -57,7 +57,7 @@ See `docs/processors.md` for full per-processor details.
 | `Binarizer` | `BinarizerOption` | `aglaia/processors/Binarizer.py` |
 | `TrapezoidalCorrection` | `TrapezoidalOption` | `aglaia/processors/TrapezoidalCorrection.py` |
 | `PageDewarper` | `DewarpOption` | `aglaia/processors/PageDewarper.py` |
-| `PageRectifier` | `RectifierOption` | `aglaia/processors/PageRectifier.py` (experimental: replaces trap + dewarp, #257) |
+| `PageRectifier` | `RectifierOption` | `aglaia/processors/PageRectifier.py` (default geometry step: camera + sheet together, falls back to trap + dewarp) |
 | `MarginSetter` | `MarginSetterOption` | `aglaia/processors/MarginSetter.py` |
 
 Unknown processor names print a warning and are skipped.

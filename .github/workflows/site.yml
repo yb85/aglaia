@@ -18,6 +18,12 @@ on:
       - '.github/workflows/site.yml'
   workflow_dispatch:
 
+# One deploy at a time, newest last: two merges in a row used to deploy in
+# parallel, and the older build could finish last and take the site back.
+concurrency:
+  group: site-deploy
+  cancel-in-progress: true
+
 permissions:
   contents: read
   deployments: write
