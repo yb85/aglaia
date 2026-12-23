@@ -18,8 +18,9 @@ import pytest
 pytest.importorskip("PySide6")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QLabel, QWidget
 
+from aglaia.gui.colors import COLOR_REVIEW
 from aglaia.gui.FlowLayout import FlowLayout
 from aglaia.gui.ScanItemWidget import ScanItemWidget
 from aglaia.gui.widgets import ReviewBadge, review_tooltip
@@ -70,6 +71,18 @@ def test_the_tooltip_reads_the_reasons_in_words(app):
     assert not badge.pixmap().isNull(), "the flag glyph did not load"
 
 
+def test_every_reason_a_step_can_give_is_worded():
+    codes = {
+        "trap": ("full_width", "shear", "convergence", "side_ratio",
+                 "text_coverage"),
+        "dewarp": ("curl_railed", "stretch_weak", "stretch_extreme"),
+        "rectify": ("joint_failed", "joint_review", "focal", "margins", "pose"),
+    }
+    for owner, checks in codes.items():
+        for check in checks:
+            assert f"{owner}:{check}" not in review_tooltip([f"{owner}:{check}"])
+
+
 def test_a_flagged_layout_gets_the_badge_and_survives_the_filter(app):
     host = QWidget()
     flow = FlowLayout(host)
@@ -90,6 +103,9 @@ def test_a_flagged_layout_gets_the_badge_and_survives_the_filter(app):
     badges = flagged.findChildren(ReviewBadge)
     assert len(badges) == 1 and "keystone sheared" in badges[0].toolTip()
     assert clean.findChildren(ReviewBadge) == []
+    borders = [w.styleSheet() for w in flagged.findChildren(QLabel)]
+    assert any(f"border: 3px solid {COLOR_REVIEW}" in b for b in borders)
+    assert not any("purple" in b for b in borders)
 
     host.show()
     for c in (flagged, clean):

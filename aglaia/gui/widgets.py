@@ -35,7 +35,7 @@ from aglaia.gui.colors import (
     COLOR_OUTLINE,
     COLOR_OUTLINE_BUTTON_STRONG,
     COLOR_PRIMARY,
-    COLOR_WARNING,
+    COLOR_REVIEW,
     qcolor,
 )
 
@@ -101,9 +101,16 @@ REVIEW_REASON_LABELS = {
     "trap:shear": "keystone sheared",
     "trap:convergence": "keystone skipped — implausible convergence",
     "trap:side_ratio": "keystone skipped — implausible side ratio",
+    "trap:text_coverage": "keystone skipped — it missed part of the text",
     "dewarp:curl_railed": "dewarp curl at its limit on a sparse page",
     "dewarp:stretch_weak": "dewarp stretches a sparse page",
     "dewarp:stretch_extreme": "dewarp stretches the page strongly",
+    # The joint fit was dropped and the page went through keystone + dewarp.
+    "rectify:joint_failed": "page shape not found — used keystone and dewarp",
+    "rectify:joint_review": "page shape doubtful — used keystone and dewarp",
+    "rectify:focal": "camera distance implausible — used keystone and dewarp",
+    "rectify:margins": "margins don't line up — used keystone and dewarp",
+    "rectify:pose": "page tilt implausible — used keystone and dewarp",
 }
 
 
@@ -118,9 +125,9 @@ def review_tooltip(reasons) -> str:
 class ReviewBadge(QLabel):
     """The mark on a page a step flagged for review (#249).
 
-    Unlike the hand mark this IS a call to action — the step produced an
-    output it doubts — so it takes the warning colour; still a glyph and no
-    text, so a book with a few flagged pages does not turn into a wall of
+    Worth a look rather than a problem — the step doubts its output, which is
+    usually fine — so it takes its own yellowish green, not the warning amber;
+    a glyph and no text, so a book with a few flagged pages does not turn into a wall of
     badges. The tooltip says which step doubts what."""
 
     SIZE = 18
@@ -130,11 +137,13 @@ class ReviewBadge(QLabel):
         self._reasons = list(reasons or [])
         self.setFixedSize(self.SIZE, self.SIZE)
         self.setScaledContents(True)
-        self.setStyleSheet("background: transparent; border: none;")
+        # Scoped to the badge: a bare rule also styles its tooltip.
+        self.setStyleSheet(
+            "ReviewBadge { background: transparent; border: none; }")
         self.setToolTip(review_tooltip(self._reasons))
         try:
             from aglaia.gui.theme import lucide_pixmap
-            self.setPixmap(lucide_pixmap("flag", color=COLOR_WARNING,
+            self.setPixmap(lucide_pixmap("flag", color=COLOR_REVIEW,
                                          size=self.SIZE))
         except Exception:
             pass

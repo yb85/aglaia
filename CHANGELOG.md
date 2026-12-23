@@ -66,6 +66,10 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Flagged pages say why.** Hovering the flag now gives a readable reason for
+  pages the joint page-shape step doubted, instead of an internal code, and the
+  flag and the page's border are both yellowish green: a flagged page is worth
+  a look, and usually fine.
 - **Colour pages keep their colours.** The final replay step swapped red and
   blue: a red cover came out blue. Reprocess the page to correct it; black and
   white pages were never affected.

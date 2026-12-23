@@ -505,12 +505,12 @@ that stretches a sparse page) flags the page instead of reporting plain
 success (#249; codes and semantics in [imagebuffer.md](imagebuffer.md#review-flags)).
 The card grid makes those pages easy to find:
 
-- **Badge** — `widgets.ReviewBadge`, a `flag` glyph in the warning colour on
+- **Badge** — `widgets.ReviewBadge`, a yellowish green `flag` glyph (`COLOR_REVIEW`) on
   the layout's thumbnail, bottom edge just right of the eye toggle (the hand
   mark has the bottom centre, the OCR badge the bottom right). Its tooltip
   reads the reasons in words ("Check this page: keystone sheared; dewarp
-  stretches a sparse page"). Absent on an unflagged or hidden page. Unlike the
-  hand mark this is a call to action, hence the warning colour.
+  stretches a sparse page"). Absent on an unflagged or hidden page. It means
+  "take a look", not "bad page", hence not the warning colour.
 - **Filter** — a `flag` toggle in the Scans tab corner (grid view only):
   checked, the grid shows only the scans with a flagged page
   (`MainWindow.set_review_filter` → `ScanItemWidget.set_review_filter`). A
@@ -522,7 +522,8 @@ The card reads the reasons from its nodes' meta: live events carry the full
 meta, and at boot `load_existing_scans` restores, for REVIEW nodes only, their
 status and `review_reasons` (`_restored_review_meta`) — the other nodes are
 still restored without meta, so a large project does not parse every node's
-JSON at startup. A REVIEW stage also gets the status-coloured border.
+JSON at startup. A REVIEW stage also gets a border in the
+flag's colour.
 
 ## Calibration buttons
 

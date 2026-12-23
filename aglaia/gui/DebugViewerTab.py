@@ -51,6 +51,7 @@ from aglaia.gui.colors import (
     COLOR_PRIMARY,
     COLOR_PRIMARY_BG_STRONG,
     COLOR_SUCCESS,
+    COLOR_REVIEW,
     COLOR_WARNING,
 )
 from aglaia.meta_schema import MetaKind
@@ -339,14 +340,14 @@ def _draw_overlay(pix: QPixmap, processor: str, meta: dict) -> QPixmap:
 
 def _status_color(meta: dict, default: str = COLOR_FONT_MUTED) -> str:
     """The colour of a step's ``meta['status']`` (the `Status` enum):
-    green / amber / red; ``default`` when there is none."""
+    green / amber / red, yellowish green for a flagged page; ``default`` when there is none."""
     from aglaia.Status import Status
     status = meta.get("status")
     if not isinstance(status, int):
         return default
     return {int(Status.SUCCESS): COLOR_SUCCESS,
             int(Status.WARNING): COLOR_WARNING,
-            int(Status.REVIEW): COLOR_WARNING,
+            int(Status.REVIEW): COLOR_REVIEW,
             int(Status.ERROR): COLOR_ERROR}.get(int(status), default)
 
 
