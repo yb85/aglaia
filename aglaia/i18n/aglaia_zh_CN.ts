@@ -1388,43 +1388,43 @@ Once it sits still, click &lt;b&gt;Register&lt;/b&gt;. The tracker will use it a
 <context>
     <name>ImportTab</name>
     <message>
-        <location filename="../gui/sidebar/tabs/ImportTab.py" line="391"/>
-        <location filename="../gui/sidebar/tabs/ImportTab.py" line="461"/>
+        <location filename="../gui/sidebar/tabs/ImportTab.py" line="381"/>
+        <location filename="../gui/sidebar/tabs/ImportTab.py" line="451"/>
         <source>Import</source>
         <translation>导入</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ImportTab.py" line="395"/>
+        <location filename="../gui/sidebar/tabs/ImportTab.py" line="385"/>
         <source>Receive from phone…</source>
         <translation>从手机接收…</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ImportTab.py" line="397"/>
+        <location filename="../gui/sidebar/tabs/ImportTab.py" line="387"/>
         <source>Receive a capture from aglaia-bridge on your phone (scan the QR shown on screen).</source>
         <translation>从手机上的 aglaia-bridge 接收采集内容（扫描屏幕上显示的二维码）。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ImportTab.py" line="421"/>
+        <location filename="../gui/sidebar/tabs/ImportTab.py" line="411"/>
         <source>Nothing queued yet — drop files above or use the button to pick some.</source>
         <translation>队列为空 — 在上方拖放文件，或用按钮选择。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ImportTab.py" line="443"/>
+        <location filename="../gui/sidebar/tabs/ImportTab.py" line="433"/>
         <source>DPI tag for raw image imports. PDFs render at the page&apos;s embedded resolution; this only affects loose images.</source>
         <translation>导入原始图像时的 DPI 值。PDF 按页面内嵌分辨率渲染；此项仅影响零散图片。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ImportTab.py" line="449"/>
+        <location filename="../gui/sidebar/tabs/ImportTab.py" line="439"/>
         <source>Clear</source>
         <translation>清除</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ImportTab.py" line="510"/>
+        <location filename="../gui/sidebar/tabs/ImportTab.py" line="500"/>
         <source>Images &amp; PDFs (*.png *.jpg *.jpeg *.tif *.tiff *.bmp *.webp *.pbm *.pgm *.ppm *.pdf);;All files (*)</source>
         <translation>图像与 PDF（*.png *.jpg *.jpeg *.tif *.tiff *.bmp *.webp *.pbm *.pgm *.ppm *.pdf）;;所有文件 (*)</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ImportTab.py" line="514"/>
+        <location filename="../gui/sidebar/tabs/ImportTab.py" line="504"/>
         <source>Pick images or PDFs</source>
         <translation>选择图像或 PDF</translation>
     </message>
@@ -2629,53 +2629,53 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 <context>
     <name>ModePickerPanel</name>
     <message>
-        <location filename="../gui/ModePicker.py" line="193"/>
+        <location filename="../gui/ModePicker.py" line="192"/>
         <source>What are you scanning?</source>
         <translation>您要扫描什么？</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="259"/>
-        <location filename="../gui/ModePicker.py" line="351"/>
+        <location filename="../gui/ModePicker.py" line="258"/>
+        <location filename="../gui/ModePicker.py" line="350"/>
         <source>Show details</source>
         <translation>显示详情</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="263"/>
+        <location filename="../gui/ModePicker.py" line="262"/>
         <source>Customize…</source>
         <translation>自定义设置…</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="264"/>
+        <location filename="../gui/ModePicker.py" line="263"/>
         <source>Change the steps and their settings</source>
         <translation>更改步骤及其设置</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="321"/>
+        <location filename="../gui/ModePicker.py" line="320"/>
         <source>More…</source>
         <translation>更多…</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="329"/>
+        <location filename="../gui/ModePicker.py" line="328"/>
         <source>Custom…</source>
         <translation>自定义…</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="351"/>
+        <location filename="../gui/ModePicker.py" line="350"/>
         <source>Hide details</source>
         <translation>隐藏详情</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="410"/>
+        <location filename="../gui/ModePicker.py" line="409"/>
         <source>Your own processing steps.</source>
         <translation>您自己的处理步骤。</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="423"/>
+        <location filename="../gui/ModePicker.py" line="422"/>
         <source>Edit pipeline</source>
         <translation>编辑流水线</translation>
     </message>
     <message>
-        <location filename="../gui/ModePicker.py" line="446"/>
+        <location filename="../gui/ModePicker.py" line="445"/>
         <source>New pipeline</source>
         <translation>新建流水线</translation>
     </message>
@@ -2698,32 +2698,32 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
         <translation>已保存到 &lt;code&gt;{path}&lt;/code&gt;</translation>
     </message>
     <message>
-        <location filename="../gui/ModelDownloaderTab.py" line="1048"/>
+        <location filename="../gui/ModelDownloaderTab.py" line="1052"/>
         <source>Recommended</source>
         <translation>推荐</translation>
     </message>
     <message>
-        <location filename="../gui/ModelDownloaderTab.py" line="1054"/>
+        <location filename="../gui/ModelDownloaderTab.py" line="1058"/>
         <source>Other</source>
         <translation>其他</translation>
     </message>
     <message>
-        <location filename="../gui/ModelDownloaderTab.py" line="1074"/>
+        <location filename="../gui/ModelDownloaderTab.py" line="1078"/>
         <source>Close</source>
         <translation>关闭</translation>
     </message>
     <message>
-        <location filename="../gui/ModelDownloaderTab.py" line="1078"/>
+        <location filename="../gui/ModelDownloaderTab.py" line="1082"/>
         <source>Restart now</source>
         <translation>立即重启</translation>
     </message>
     <message>
-        <location filename="../gui/ModelDownloaderTab.py" line="1144"/>
+        <location filename="../gui/ModelDownloaderTab.py" line="1148"/>
         <source>Restart needed</source>
         <translation>需要重启</translation>
     </message>
     <message>
-        <location filename="../gui/ModelDownloaderTab.py" line="1145"/>
+        <location filename="../gui/ModelDownloaderTab.py" line="1149"/>
         <source>New models were downloaded. Restart Aglaïa for them to be picked up by the engines.</source>
         <translation>已下载新模型。重启 Aglaïa 以便引擎加载它们。</translation>
     </message>
@@ -2737,7 +2737,7 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
     </message>
     <message>
         <location filename="../gui/sidebar/tabs/OcrTab.py" line="102"/>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1332"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1339"/>
         <source>Engine</source>
         <translation>引擎</translation>
     </message>
@@ -2763,13 +2763,13 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
     </message>
     <message>
         <location filename="../gui/sidebar/tabs/OcrTab.py" line="191"/>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1345"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1352"/>
         <source>OCR all branches with missing or stale text</source>
         <translation>对所有缺失或过期的文本分支运行 OCR</translation>
     </message>
     <message>
         <location filename="../gui/sidebar/tabs/OcrTab.py" line="233"/>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1503"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1510"/>
         <source>Force OCR on all</source>
         <translation>对所有强制 OCR</translation>
     </message>
@@ -2790,310 +2790,315 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
     </message>
     <message>
         <location filename="../gui/sidebar/tabs/OcrTab.py" line="273"/>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1415"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1422"/>
         <source>Pipeline running — OCR will unlock when done.</source>
         <translation>流水线运行中 — 完成后 OCR 将解锁。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="379"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="380"/>
         <source>{name} (missing)</source>
         <translation>{name}（缺失）</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="563"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="405"/>
+        <source>Not available on this computer</source>
+        <translation>此电脑上不可用</translation>
+    </message>
+    <message>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="570"/>
         <source>Complement engine</source>
         <translation>补足引擎</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="564"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="571"/>
         <source>(non-Latin scripts)</source>
         <translation>（非拉丁文字）</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="600"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="607"/>
         <source>None</source>
         <translation>无</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="614"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="621"/>
         <source>Recognises regions Apple Vision can&apos;t (non-Latin scripts like Greek). Surya is most accurate.</source>
         <translation>识别 Apple Vision 无法识别的区域（如希腊文等非拉丁文字）。Surya 最准确。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="689"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="696"/>
         <source>Set API key…</source>
         <translation>设置 API 密钥…</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="717"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="724"/>
         <source>Batch job (cheaper, async)</source>
         <translation>批量任务（更便宜，异步）</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="722"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="729"/>
         <source>Mistral Batch API: ~50% cheaper, processed asynchronously. Submit now, pull results later with &apos;Check result&apos;.</source>
         <translation>Mistral 批量 API：约便宜 50%，异步处理。现在提交，稍后用“检查结果”拉取结果。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="749"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="756"/>
         <source>Check result</source>
         <translation>检查结果</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="751"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="758"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="764"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="771"/>
         <source>Jobs</source>
         <translation>任务</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="767"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="774"/>
         <source>Mistral OCR jobs for all projects</source>
         <translation>所有项目的 Mistral OCR 任务</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="813"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="820"/>
         <source>Cancel batch job?</source>
         <translation>取消批量任务？</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="814"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="821"/>
         <source>Cancel the pending Mistral batch job(s)? The pages they cover stay un-OCR&apos;d.</source>
         <translation>取消待处理的 Mistral 批量任务？它们覆盖的页面将保持未 OCR 状态。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="842"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="849"/>
         <source>Batch job pending ({n}) — submitted {ago}</source>
         <translation>批量任务待处理（{n}）— 已提交 {ago}</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="848"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="855"/>
         <source>A Mistral batch job is pending — use &apos;Check result&apos; to pull it, or &apos;Cancel&apos;, before running OCR again.</source>
         <translation>有 Mistral 批量任务待处理 — 再次运行 OCR 前，请用“检查结果”拉取结果，或选择“取消”。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="888"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="895"/>
         <source>API key set.</source>
         <translation>API 密钥已设置。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="892"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="899"/>
         <source>Select Cloud OCR to use a key from your keychain, or add one below.</source>
         <translation>选择 Cloud OCR 以使用钥匙串中的密钥，或在下方添加。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="896"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="903"/>
         <source>No API key set — pages can&apos;t be sent yet.</source>
         <translation>未设置 API 密钥 — 尚无法发送页面。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="910"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="917"/>
         <source>Mistral API key</source>
         <translation>Mistral API 密钥</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="916"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="923"/>
         <source>Paste your Mistral API key. It is stored in your OS keychain. Leave empty to remove.</source>
         <translation>粘贴你的 Mistral API 密钥。它将保存在系统钥匙串中。留空则移除。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="921"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="928"/>
         <source>Paste your Mistral API key. No OS keychain is reachable here, so it will be stored as PLAIN TEXT. Leave empty to remove.</source>
         <translation>粘贴你的 Mistral API 密钥。此处无法访问系统钥匙串，因此将以明文保存。留空则移除。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="955"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="962"/>
         <source>Key storage failed</source>
         <translation>密钥保存失败</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="973"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="980"/>
         <source>No OS keychain answered on this system — the key was saved as plain text in {env_path} instead.</source>
         <translation>此系统上没有可用的系统钥匙串 — 密钥已改为以明文保存在 {env_path}。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="976"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="983"/>
         <source>API key saved</source>
         <translation>API 密钥已保存</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="991"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="998"/>
         <source>Not set up</source>
         <translation>未设置</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="997"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1004"/>
         <source>Settings…</source>
         <translation>设置…</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1350"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1357"/>
         <source>{name} isn&apos;t set up yet — use Settings… on the card.</source>
         <translation>{name} 尚未设置 — 请使用卡片上的“设置…”。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1501"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1508"/>
         <source>this engine</source>
         <translation>此引擎</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1504"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1511"/>
         <source>{n} page(s) already OCR&apos;d with {eng} will be erased and re-processed. Continue?</source>
         <translation>已用 {eng} 做过 OCR 的 {n} 页将被清除并重新处理。继续？</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1026"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1033"/>
         <source>Install {name} model</source>
         <translation>安装 {name} 模型</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="471"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="478"/>
         <source>▴  Fewer engines</source>
         <extracomment>How many engine cards stay on screen before the rest fold away. Three is what fits without scrolling and covers the real choice: on macOS Apple Document, Cloud and a local VLM; elsewhere Cloud and the two local VLMs.</extracomment>
         <translation>▴  收起引擎</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="472"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="479"/>
         <source>▾  {n} more engine(s)…</source>
         <translation>▾  还有 {n} 个引擎…</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="676"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="683"/>
         <source>Aglaïa could not load the component Cloud OCR needs. Reinstalling Aglaïa should fix it.</source>
         <translation>Aglaïa 无法加载 Cloud OCR 所需的组件。重装 Aglaïa 应可修复。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="883"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="890"/>
         <source>Key set by your shell environment.</source>
         <translation>密钥由你的 shell 环境设置。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="884"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="891"/>
         <source>Key stored in your keychain.</source>
         <translation>密钥保存在你的钥匙串中。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="885"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="892"/>
         <source>Key stored as plain text. Less secure.</source>
         <translation>密钥以明文保存。安全性较低。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="935"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="942"/>
         <source>A key set in your shell environment, or stored as plain text, is used instead of this one.</source>
         <translation>将优先使用 shell 环境中的密钥或明文保存的密钥，而非此处的密钥。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="967"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="974"/>
         <source>Aglaïa could not load the component that talks to the keychain, so the key was saved as plain text in {env_path} instead. Reinstalling Aglaïa should fix it.</source>
         <translation>Aglaïa 无法加载与钥匙串通信的组件，因此密钥已改为以明文保存在 {env_path}。重装 Aglaïa 应可修复。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1097"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1104"/>
         <source>speed</source>
         <translation>速度</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1103"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1110"/>
         <source>accuracy</source>
         <translation>准确度</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1123"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1130"/>
         <source>Live OCR</source>
         <translation>实时 OCR</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1126"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1133"/>
         <source>Auto-OCR every page ~10 s after it finishes processing. The 10 s grace window leaves time to delete a scan before OCR cost is spent on it.</source>
         <translation>每页处理完成后约 10 秒自动 OCR。这 10 秒宽限期留出时间删除扫描，避免在其上花费 OCR 成本。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1181"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1188"/>
         <source>{dpi} DPI</source>
         <translation>{dpi} DPI</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1196"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1203"/>
         <source>Pages get downsampled to this DPI before being sent to the engine. 72 = fastest, 150 = balanced default, 200 = sharper. Capped at the project&apos;s layout DPI — upsampling above the source DPI gains no information.</source>
         <translation>页面发送到引擎前会降采样到此 DPI。72 = 最快，150 = 平衡默认，200 = 更清晰。上限为项目的版面 DPI — 超过源 DPI 的上采样不会带来更多信息。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1300"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1307"/>
         <source>batch</source>
         <translation>批量</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1300"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1307"/>
         <source>standard</source>
         <translation>标准</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1308"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1315"/>
         <source>⚠ Cloud OCR — pages are uploaded to Mistral (billed per page).</source>
         <translation>⚠ 云 OCR — 页面将上传至 Mistral（按页计费）。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1312"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1319"/>
         <source>⚠ ≈ ${cost:.2f} — {n} page(s) → Mistral cloud ({mode})</source>
         <translation>⚠ ≈ ${cost:.2f} — {n} 页 → Mistral 云端（{mode}）</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1318"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1325"/>
         <source>Estimate at Mistral&apos;s {mode} list price (~{ppd} pages/$, mistral-ocr-latest) — prices may change. No account-balance API; check remaining credit at {url}</source>
         <translation>按 Mistral {mode} 标价估算（约 {ppd} 页/美元，mistral-ocr-latest）— 价格可能变动。无账户余额 API；请在 {url} 查看剩余额度</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1356"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1363"/>
         <source>{name} isn&apos;t installed yet — use the inline Install button on the card to fetch its weights.</source>
         <translation>{name} 尚未安装 — 使用卡片上的内联“安装”按钮获取其权重。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1371"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1378"/>
         <source>Unavailable for cloud OCR — it would auto-spend per page. Run OCR manually.</source>
         <translation>云 OCR 不可用 — 它会按页自动计费。请手动运行 OCR。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1417"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1424"/>
         <source>Pipeline running…</source>
         <translation>流水线运行中…</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1421"/>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1432"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1428"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1439"/>
         <source>Ready.</source>
         <translation>就绪。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1427"/>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1428"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1434"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1435"/>
         <source>OCR running…</source>
         <translation>OCR 运行中…</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1444"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1451"/>
         <source>All branches OCR&apos;d — nothing to do.</source>
         <translation>所有分支均已 OCR — 无需操作。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1449"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1456"/>
         <source>{n} missing</source>
         <translation>{n} 个缺失</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1451"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1458"/>
         <source>{n} stale</source>
         <translation>{n} 个过期</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1453"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1460"/>
         <source>{summary} · ready.</source>
         <translation>{summary} · 就绪。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1492"/>
+        <location filename="../gui/sidebar/tabs/OcrTab.py" line="1499"/>
         <source>OCR already complete — use “Force all” to re-run.</source>
         <translation>OCR 已完成 — 使用“全部强制”重新运行。</translation>
     </message>
@@ -5283,12 +5288,12 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
 <context>
     <name>_DropZone</name>
     <message>
-        <location filename="../gui/sidebar/tabs/ImportTab.py" line="196"/>
+        <location filename="../gui/sidebar/tabs/ImportTab.py" line="186"/>
         <source>Drop images or PDFs</source>
         <translation>拖入图像或 PDF</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ImportTab.py" line="200"/>
+        <location filename="../gui/sidebar/tabs/ImportTab.py" line="190"/>
         <source>…or click to pick files</source>
         <translation>…或点击选择文件</translation>
     </message>
@@ -5473,12 +5478,12 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
 <context>
     <name>_QueueRow</name>
     <message>
-        <location filename="../gui/sidebar/tabs/ImportTab.py" line="314"/>
+        <location filename="../gui/sidebar/tabs/ImportTab.py" line="304"/>
         <source>{n} pages</source>
         <translation>{n} 页</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/ImportTab.py" line="326"/>
+        <location filename="../gui/sidebar/tabs/ImportTab.py" line="316"/>
         <source>Remove from queue</source>
         <translation>从队列移除</translation>
     </message>
@@ -5624,8 +5629,8 @@ Buy yb85 a coffee — tips keep Aglaïa free and ad-free.</source>
         <translation>赞赏开发者</translation>
     </message>
     <message>
-        <location filename="../gui/StatusBarWidget.py" line="104"/>
         <location filename="../gui/sidebar/ActivityBar.py" line="193"/>
+        <location filename="../gui/StatusBarWidget.py" line="104"/>
         <source>Tip</source>
         <translation>赞赏</translation>
     </message>

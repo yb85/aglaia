@@ -12,6 +12,23 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   on an older Mac. The macOS file of an existing release can be built again on
   its own.
 
+### Added
+
+- `Aglaia --check-bundle` imports every library the features need. The release
+  runs it on the packaged app, on each system, and stops if one is missing.
+
+### Fixed
+
+These fixes are also in the macOS file of 1.0.0, built again on 2026-12-23: the
+first one lacked libraries.
+
+- **GLM-OCR and Surya 2 work in the macOS app.** The program that runs them was
+  not in the app, which asked to install a model that was already there.
+- `aglaia server` works from the packaged app.
+- The import panel shows the thumbnail and the page count of a PDF again.
+- The model downloader no longer offers files this computer cannot use, and an
+  OCR engine that cannot run here says so instead of asking for a download.
+
 ## [1.0.0] — 2026-12-23
 
 The first stable release. Curved pages come out flatter with a new default

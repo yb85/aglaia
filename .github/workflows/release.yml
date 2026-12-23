@@ -88,7 +88,7 @@ jobs:
         # [tool.uv] override-dependencies (a loose pip install can't — hence
         # the split). Both ship in the .app so all OCR backends are available.
         run: >-
-          uv sync --python-platform aarch64-apple-darwin --extra gui --extra voice --extra macos --extra dev --extra package
+          uv sync --python-platform aarch64-apple-darwin --extra gui --extra server --extra voice --extra macos --extra dev --extra package
           --extra jbig2 --extra cloud --extra keyring-bitwarden --extra keyring-1password
 
       - name: Tests (release gate)
@@ -135,6 +135,9 @@ jobs:
         env:
           AGLAIA_VERSION: ${{ steps.ver.outputs.version }}
         run: uv run pyinstaller Aglaia.spec --clean --noconfirm
+
+      - name: Check that no library is missing from the app
+        run: dist/Aglaia.app/Contents/MacOS/Aglaia --check-bundle
 
       - name: Check the oldest macOS of the bundled binaries
         run: |
@@ -220,7 +223,7 @@ jobs:
         # is macOS-only). `jbig2` (Rust/maturin) is omitted too; PDF output falls
         # back to G4 compression.
         run: >-
-          uv sync --extra gui --extra voice --extra dev --extra package
+          uv sync --extra gui --extra server --extra voice --extra dev --extra package
           --extra cloud
 
       - name: Tests (release gate)
@@ -231,6 +234,13 @@ jobs:
         env:
           AGLAIA_VERSION: ${{ steps.ver.outputs.version }}
         run: uv run pyinstaller Aglaia.spec --clean --noconfirm
+
+      - name: Check that no library is missing from the app
+        shell: pwsh
+        run: |
+          # A windowed exe has no console and PowerShell does not wait for it.
+          $p = Start-Process dist\Aglaia\Aglaia.exe -ArgumentList '--check-bundle' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "a library is missing from the app" }
 
       - name: Sign app exe (optional)
         if: ${{ env.WINDOWS_CERT_PFX_BASE64 != '' }}
@@ -322,7 +332,7 @@ jobs:
 
       - name: Sync deps (no macos/cuda — Apple + Linux-GPU extras are off-target)
         run: >-
-          uv sync --extra gui --extra voice --extra dev --extra package
+          uv sync --extra gui --extra server --extra voice --extra dev --extra package
           --extra cloud
 
       - name: Tests (release gate)
@@ -334,6 +344,11 @@ jobs:
         env:
           AGLAIA_VERSION: ${{ steps.ver.outputs.version }}
         run: uv run pyinstaller Aglaia.spec --clean --noconfirm
+
+      - name: Check that no library is missing from the app
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: dist/Aglaia/Aglaia --check-bundle
 
       - name: Fetch appimagetool
         # Named plainly `appimagetool` on PATH; build_appimage.sh runs it with

@@ -180,6 +180,12 @@ class OpenAiCompatVlmOcr(DirectBlockOCR, OcrEngine):
             return ""
         return self.mlx_target_key if backend.name == "mlx" else self.vllm_target_key
 
+    @property
+    def can_run_here(self) -> bool:
+        """False when this build has nothing to run a local model with: then
+        no download can make the engine available."""
+        return self._backend() is not None
+
     def _weights_ready(self) -> bool:
         be = self._backend()
         key = self._target_key_for(be)

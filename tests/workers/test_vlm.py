@@ -108,3 +108,31 @@ def test_log_sink_routing(monkeypatch):
     S._LOG("hello", level="warn")
     S.set_log_sink(None)  # restore stdout
     assert ("warn", "hello") in seen
+
+
+def test_packaged_app_starts_itself_as_the_server(monkeypatch):
+    """`sys.executable` is Aglaïa there, not Python: it has no `-m`."""
+    monkeypatch.setattr(B.sys, "frozen", True, raising=False)
+    cmd = B.MlxBackend().spawn_cmd("/w/m", 8200, max_tokens=9, log_level="INFO")
+    assert "-m" not in cmd
+    assert cmd[1] == B.FROZEN_MLX_FLAG
+    assert cmd[cmd.index("--model") + 1] == "/w/m"
+
+
+def test_a_normal_launch_is_not_the_server():
+    assert B.run_frozen_server(["Aglaia"]) is False
+    assert B.run_frozen_server(["Aglaia", "run", "book.pdf"]) is False
+
+
+def test_the_server_gets_its_own_arguments(monkeypatch):
+    import sys
+    import types
+
+    seen = []
+    fake = types.ModuleType("mlx_vlm.server")
+    fake.main = lambda: seen.append(list(sys.argv))
+    monkeypatch.setitem(sys.modules, "mlx_vlm", types.ModuleType("mlx_vlm"))
+    monkeypatch.setitem(sys.modules, "mlx_vlm.server", fake)
+    monkeypatch.setattr(sys, "argv", ["Aglaia"])
+    assert B.run_frozen_server(["Aglaia", B.FROZEN_MLX_FLAG, "--port", "1"])
+    assert seen == [["mlx_vlm.server", "--port", "1"]]

@@ -64,6 +64,18 @@ These mirror the local `.env` (`AGLAIA_SIGN_IDENTITY`,
 never leave GitHub's encrypted secret store; the workflow drops them into
 an ephemeral keychain that dies with the runner.
 
+## Missing libraries: `--check-bundle`
+
+PyInstaller follows plain imports. A library loaded inside a function under a
+`try`, or by name, can be left out: the app starts, and one feature is silently
+off. `Aglaia --check-bundle` (`aglaia/bundle_check.py`) imports them all from
+inside the packaged app and exits 1 if one fails; each build job runs it.
+**A new dependency goes in that list**, and in `Aglaia.spec` if the check fails.
+
+The packaged app has no Python to call: `sys.executable` is Aglaïa. The local
+OCR server is therefore the app itself, started with `--mlx-vlm-server`
+(`aglaia/workers/vlm/backends.py`).
+
 ## Windows installer & code signing
 
 The same tag triggers the `build-windows` job (`windows-latest`): it

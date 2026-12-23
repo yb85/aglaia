@@ -102,11 +102,8 @@ def _human_bytes(n: int) -> str:
 def _pdf_page_count(path: Path) -> int:
     """Best-effort page count; returns 0 on failure."""
     try:
-        import fitz  # PyMuPDF
-        doc = fitz.open(str(path))
-        n = len(doc)
-        doc.close()
-        return n
+        from aglaia.workers.pdf_extract import page_count
+        return page_count(path)
     except Exception:
         return 0
 
@@ -125,23 +122,16 @@ def _make_thumb(path: Path, kind: str) -> QPixmap:
                 )
                 return pix
         elif kind == "pdf":
-            import fitz
-            doc = fitz.open(str(path))
-            try:
-                if len(doc) > 0:
-                    page = doc[0]
-                    matrix = fitz.Matrix(0.2, 0.2)
-                    pm = page.get_pixmap(matrix=matrix, alpha=False)
-                    img = QImage(pm.samples, pm.width, pm.height,
-                                 pm.stride, QImage.Format.Format_RGB888)
-                    pix = QPixmap.fromImage(img.copy()).scaled(
-                        _THUMB_PX, _THUMB_PX,
-                        Qt.AspectRatioMode.KeepAspectRatio,
-                        Qt.TransformationMode.SmoothTransformation,
-                    )
-                    return pix
-            finally:
-                doc.close()
+            from aglaia.workers.pdf_extract import render_one
+            rgb = render_one(path, 0, 15.0)
+            h, w = rgb.shape[:2]
+            img = QImage(rgb.tobytes(), w, h, 3 * w,
+                         QImage.Format.Format_RGB888)
+            return QPixmap.fromImage(img.copy()).scaled(
+                _THUMB_PX, _THUMB_PX,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
     except Exception:
         pass
 

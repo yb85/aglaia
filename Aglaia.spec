@@ -198,6 +198,10 @@ hiddenimports = (
     # Baked version module (written above). aglaia.version imports it inside a
     # try/except, which static analysis can miss — name it so it's bundled.
     + ["aglaia._version"]
+    # Imported by name only (try/except, `importlib`): see bundle_check.py.
+    + collect_submodules("aglaia.server") + collect_submodules("uvicorn")
+    + ["python_multipart", "html2text", "aglaia.bundle_check"]
+    + (["onepassword_keyring", "bitwarden_keyring"] if IS_MAC else [])
     # keyring picks its backend at RUNTIME, through entry points and a
     # dynamic import of `keyring.backends.<name>`. Static analysis sees none
     # of that, and there is no bundled PyInstaller hook for it, so a frozen
@@ -229,6 +233,17 @@ for _pkg in ("mlx", "vosk"):
         hiddenimports += _h
     except Exception:
         pass
+
+# The local OCR models (glm, surya) are served by mlx-vlm. It loads each model
+# architecture by name, so static analysis sees none of them. Without it every
+# local engine is unavailable in the app, whatever was downloaded.
+if IS_MAC:
+    for _pkg in ("mlx_vlm", "mlx_lm", "mlx_audio", "llguidance"):
+        _d, _b, _h = collect_all(
+            _pkg, filter_submodules=lambda n: ".evals" not in n and ".tests" not in n)
+        datas += _d
+        _native_pkg_binaries += _b
+        hiddenimports += _h
 
 # ── slim CUDA bundle for GPU page-dewarp (Linux only) ────────────────
 #
@@ -333,12 +348,7 @@ a = Analysis(
         # Heavy dev-only deps we don't need at runtime.
         "matplotlib",
         "pytest",
-        # Web stack stripped — Aglaïa is Qt-only now.
-        "fastapi",
-        "uvicorn",
-        "jinja2",
         "sse_starlette",
-        "starlette",
     ],
     cipher=block_cipher,
 )

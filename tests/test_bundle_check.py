@@ -1,0 +1,46 @@
+# Aglaïa — book scanner
+# Copyright (c) 2026 Yann Barbotin <aglaia@bibli.cc>
+# https://aglaia.bibli.cc
+# SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+# Source-available under the PolyForm Shield License 1.0.0; any use except
+# building a competing product. See LICENSE or https://polyformproject.org/licenses/shield/1.0.0/
+"""The packaged app must hold what its features load (glm, 1.0.0)."""
+
+from __future__ import annotations
+
+import sys
+
+from aglaia import bundle_check
+from aglaia.app_data.downloads import DownloadTarget
+
+
+def test_a_library_that_does_not_import_is_reported(monkeypatch, capsys):
+    monkeypatch.setattr(bundle_check, "COMMON",
+                        {"x": ("json", "no_such_module_here")})
+    monkeypatch.setattr(bundle_check, "MACOS", {})
+    assert bundle_check.main() == 1
+    out = capsys.readouterr().out
+    assert "no_such_module_here" in out and "json:" not in out
+
+
+def test_nothing_missing_is_ok(monkeypatch):
+    monkeypatch.setattr(bundle_check, "COMMON", {"x": ("json",)})
+    monkeypatch.setattr(bundle_check, "MACOS", {})
+    assert bundle_check.main() == 0
+
+
+def _target(platform: str) -> DownloadTarget:
+    return DownloadTarget(key="k", title="t", filename="f", url="u",
+                          approx_size_mb=1, kind="file", platform=platform)
+
+
+def test_only_usable_model_files_are_offered(monkeypatch):
+    from aglaia.app_data import downloads
+    monkeypatch.setattr(downloads._platform, "machine", lambda: "arm64")
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert _target("any").runs_here()
+    assert _target("darwin-arm64").runs_here()
+    assert not _target("cuda").runs_here()
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert _target("cuda").runs_here()
+    assert not _target("darwin-arm64").runs_here()

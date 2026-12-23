@@ -32,6 +32,8 @@ safe without the heavy engine deps (registration is metadata only).
 from __future__ import annotations
 
 import json
+import platform as _platform
+import sys
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -68,6 +70,13 @@ class DownloadTarget:
     platform: str = "any"  # "any" | "darwin-arm64" | "cuda" — for filtering
     registered_by: str = "core"  # "core" or the plugin module that registered it
     revision: str = "main"  # HF git ref to fetch — pin a commit sha for immutability
+
+    def runs_here(self) -> bool:
+        """Whether this kind of computer can use the files at all."""
+        mac = sys.platform == "darwin"
+        if self.platform == "darwin-arm64":
+            return mac and _platform.machine() == "arm64"
+        return not (self.platform == "cuda" and mac)
 
 
 # ── catalogue (in-memory, rebuilt each process) ───────────────────────
