@@ -115,6 +115,7 @@ flag. Codes:
 | `dewarp:curl_railed` | `\|α\|` or `\|β\|` ≥ `review_curl_rail` on a weak page |
 | `dewarp:stretch_weak` | `dewarp_jx` > `review_weak_stretch` on a weak page |
 | `dewarp:stretch_extreme` | `dewarp_jx` > `review_max_stretch` on any page |
+| `dewarp:page_size` | the fitted page height is off by more than a factor 2 and its aspect is not the measured one: the size correction was clipped |
 | `trap:text_coverage` | the keystone quad holds less than `min_text_coverage` of the text (the page passed through) |
 | `rectify:joint_failed`, `rectify:joint_review`, `rectify:focal`, `rectify:margins`, `rectify:pose` | PageRectifier refused its joint fit and ran the keystone → dewarp pair; see the fallback table in [processors.md](processors.md) |
 

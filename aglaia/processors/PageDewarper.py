@@ -407,14 +407,16 @@ class DewarpOption(AbstractProcessorOption):
     weak_pose_cost: float = 40.0
     flat_below_spans: int = 6
     # Review flags (#249). The fit only fails on OOB, so a runaway sheet that
-    # stays in bounds was reported SUCCESS. Three signals, from data the step
+    # stays in bounds was reported SUCCESS. Four signals, from data the step
     # already holds, set Status.REVIEW and add a `dewarp:<check>` reason to
     # `review_reasons` (the output is unchanged):
     #   curl_railed     — |α| or |β| ≥ review_curl_rail on a WEAK page: a
     #                     few short lines drove the curl to the clip (±0.5);
     #   stretch_weak    — horizontal scale ratio jx > review_weak_stretch on
     #                     a weak page;
-    #   stretch_extreme — jx > review_max_stretch on any page.
+    #   stretch_extreme — jx > review_max_stretch on any page;
+    #   page_size       — the fitted page has neither the measured height
+    #                     (factor 2) nor the measured aspect (`_scale_zoom`).
     # jx = p98 / p2 of the remap's local horizontal scale (source px per
     # output px) over the central 90 % of the output grid: ~1.0-1.15 for a
     # uniform rectification, > 1.4 for a local bulge or a squeezed column.
@@ -1127,8 +1129,8 @@ class PageDewarper(AbstractImageProcessor):
                        0.0)
         return np.concatenate([[0.0], np.cumsum(ds * (1.0 + zp2) ** (k / 2.0))])
 
-    # Bounds on the scale-preserving zoom (#202). A fit that moved the page
-    # height by more than this is not a scale error worth following.
+    # Bounds on the scale-preserving zoom (#202) of a page whose fitted aspect
+    # is not the measured one: its height is wrong, not just its unit.
     _ZOOM_MIN, _ZOOM_MAX = 0.5, 2.0
 
     @staticmethod
@@ -1142,11 +1144,23 @@ class PageDewarper(AbstractImageProcessor):
         (1.96 on both). With zoom 1.0 each page came out rescaled by its own
         arbitrary factor while still stamped at the input DPI. Scaling by
         `rough_h / page_h` sizes the output from the measured height instead.
+
+        The drift has no natural limit: page and distance scaled together
+        give the same image. It moves both sides alike, so a correction
+        outside [_ZOOM_MIN, _ZOOM_MAX] is followed when the fitted aspect is
+        within `_GRID_ASPECT` of the measured one (#387). Otherwise the
+        height itself is wrong and the zoom is clipped: following it would
+        blow up the output width, which is height × fitted aspect.
         """
-        rough_h, page_h = float(rough_dims[1]), float(page_dims[1])
+        rough_w, rough_h = float(rough_dims[0]), float(rough_dims[1])
+        page_w, page_h = float(page_dims[0]), float(page_dims[1])
         if not (rough_h > 0 and page_h > 0):
             return 1.0
-        return float(np.clip(rough_h / page_h, PageDewarper._ZOOM_MIN,
+        zoom = rough_h / page_h
+        k = PageDewarper._GRID_ASPECT
+        if rough_w > 0 and 1.0 / k < zoom * page_w / rough_w < k:
+            return zoom
+        return float(np.clip(zoom, PageDewarper._ZOOM_MIN,
                              PageDewarper._ZOOM_MAX))
 
     @staticmethod
@@ -2280,6 +2294,7 @@ class PageDewarper(AbstractImageProcessor):
     #: Page-size sanity of a grid fit, against the keystone's rough page:
     #: each side within this factor, and its aspect (= the output's, the
     #: remap height being pinned to the rough page) within `_GRID_ASPECT`.
+    #: `_scale_zoom` uses the same aspect limit.
     _GRID_DIMS = (0.5, 2.0)
     _GRID_ASPECT = 1.25
     _GRID_ITERATIONS = 15
@@ -2807,11 +2822,15 @@ class PageDewarper(AbstractImageProcessor):
         # runaway. Downgrades the status to REVIEW; the pixels stay.
         jx = _stretch_ratio(im_x_dec, im_y_dec)
         img_buf.meta["dewarp_jx"] = jx
-        flag_for_review(img_buf.meta, self._review_checks(params, ctx, jx),
+        # `page_size`: the zoom was clipped, so the output is not at the
+        # input's scale (#387).
+        clipped = not np.isclose(zoom * page_dims[1], ctx.rough_dims[1])
+        flag_for_review(img_buf.meta,
+                        self._review_checks(params, ctx, jx, clipped),
                         owner="dewarp")
         return img_buf
 
-    def _review_checks(self, params, ctx, jx) -> list[str]:
+    def _review_checks(self, params, ctx, jx, clipped=False) -> list[str]:
         """The review signals that fire on this fit (see DewarpOption)."""
         if not self.review_flags or ctx.manual_curl is not None:
             return []
@@ -2824,4 +2843,6 @@ class PageDewarper(AbstractImageProcessor):
                 checks.append("stretch_weak")
             if jx > self.review_max_stretch:
                 checks.append("stretch_extreme")
+        if clipped:
+            checks.append("page_size")
         return checks

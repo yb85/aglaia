@@ -75,7 +75,8 @@ def test_every_reason_a_step_can_give_is_worded():
     codes = {
         "trap": ("full_width", "shear", "convergence", "side_ratio",
                  "text_coverage"),
-        "dewarp": ("curl_railed", "stretch_weak", "stretch_extreme"),
+        "dewarp": ("curl_railed", "stretch_weak", "stretch_extreme",
+                   "page_size"),
         "rectify": ("joint_failed", "joint_review", "focal", "margins", "pose"),
     }
     for owner, checks in codes.items():

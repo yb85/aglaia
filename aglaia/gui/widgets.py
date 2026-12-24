@@ -105,6 +105,7 @@ REVIEW_REASON_LABELS = {
     "dewarp:curl_railed": "dewarp curl at its limit on a sparse page",
     "dewarp:stretch_weak": "dewarp stretches a sparse page",
     "dewarp:stretch_extreme": "dewarp stretches the page strongly",
+    "dewarp:page_size": "page size doubtful — the output may be out of scale",
     # The joint fit was dropped and the page went through keystone + dewarp.
     "rectify:joint_failed": "page shape not found — used keystone and dewarp",
     "rectify:joint_review": "page shape doubtful — used keystone and dewarp",
