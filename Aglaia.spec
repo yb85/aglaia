@@ -104,6 +104,7 @@ datas = [
     (str(REPO / "aglaia" / "assets" / "SKILL.md"), "aglaia/assets"),
     (str(REPO / "aglaia" / "assets" / "icons"), "aglaia/assets/icons"),
     (str(REPO / "aglaia" / "assets" / "modes"), "aglaia/assets/modes"),
+    (str(REPO / "aglaia" / "assets" / "help"), "aglaia/assets/help"),
     (str(REPO / "aglaia" / "assets" / "sounds"), "aglaia/assets/sounds"),
     # Theme-aware wordmarks (About dialog / startup) + the 1024 logo.
     (str(REPO / "aglaia" / "assets" / "brand" / "aglaia-light.png"), "aglaia/assets/brand"),

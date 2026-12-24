@@ -582,6 +582,7 @@ flag's colour.
 
 - **Full Calibration** — guides the user through capturing `calnum` (default 10) chessboard frames. Last sample is taken with board flat at "book distance" → its measured px-per-square sets the DPI. Calls `Calibrator.finalize_calibration` → `save_calibration(...)` → writes `<APP_DATA>/camera_params.json`. Restart capture to pick up the new calibration.
 - **Calibrate DPI** — single-sample, updates only the DPI field while keeping the existing camera matrix.
+- **Calibrate focal length (2 cards)** — in the DPI window, once a card gave the DPI: measures the camera distance shown under the DPI in the Capture tab (click it to type a value). See [calibration.md](calibration.md).
 
 Print `assets/calibration/calibration-chessboard_A4_7x10sq_25mm.pdf` on real A4 (at 100%) as the calibration target — generate it with `scripts/gen_calibration_board.py`. Default board is 6×9 inner corners at 25mm squares (see `docs/calibration.md`).
 

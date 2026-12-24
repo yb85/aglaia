@@ -362,6 +362,16 @@ class ScansDpiTab(QWidget):
             for image_id, dpi in images.items():
                 conn.execute("UPDATE images SET dpi = ? WHERE id = ?", (dpi, image_id))
             for scan_id, dpi in edits.items():
+                # The focal length in px does not change: with another dpi, the
+                # recorded camera distance is another one too (#391).
+                conn.execute(
+                    "UPDATE nodes SET meta_json = json_set(meta_json, '$.camera_distance_mm', "
+                    " json_extract(meta_json, '$.camera_distance_mm') * "
+                    " (SELECT capture_dpi FROM scans WHERE id = ?) / ?) "
+                    "WHERE id = (SELECT root_node_id FROM scans WHERE id = ?) "
+                    "  AND json_extract(meta_json, '$.camera_distance_mm') IS NOT NULL "
+                    "  AND (SELECT capture_dpi FROM scans WHERE id = ?) > 0",
+                    (scan_id, dpi, scan_id, scan_id))
                 conn.execute("UPDATE scans SET capture_dpi = ? WHERE id = ?", (dpi, scan_id))
             conn.commit()
         # A PDF page was RENDERED at the old density, so its pixels hold that

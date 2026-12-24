@@ -5,7 +5,7 @@
 # Source-available under the PolyForm Shield License 1.0.0; any use except
 # building a competing product. See LICENSE or https://polyformproject.org/licenses/shield/1.0.0/
 
-"""Camera distance from two cards at two heights: `scripts/card_distance.py` (#391).
+"""Camera distance from two cards at two heights: `CardDistance` (#391).
 
 The photographs are rendered with a known pinhole camera: a table card and a
 raised card, the camera tilted, fingers on the raised card, then blur, noise
@@ -15,20 +15,19 @@ and JPEG.
 from __future__ import annotations
 
 import importlib.util
-import sys
 from pathlib import Path
 
 import cv2
 import numpy as np
 import pytest
 
+import aglaia.workers.CardDistance as cd
 from tests.fixtures.card_synth import PXMM, _card_mask, _card_texture
 
 _PATH = Path(__file__).resolve().parents[1] / "scripts" / "card_distance.py"
 _spec = importlib.util.spec_from_file_location("card_distance", _PATH)
-cd = importlib.util.module_from_spec(_spec)
-sys.modules["card_distance"] = cd
-_spec.loader.exec_module(cd)
+script = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(script)
 
 SIZE = (2400, 1800)
 
@@ -138,6 +137,22 @@ def test_two_photographs_of_a_fixed_camera():
     assert r.focal_px == pytest.approx(focal, rel=0.08)
 
 
+@pytest.mark.parametrize("zoom", [1.0, 1.3])
+def test_the_table_card_then_a_t_held_by_hand(zoom):
+    """What the DPI dialog does, with a zoom change in between."""
+    focal, cam, table, raised = _scene(8, 400, 53.98)
+    raised[0][:2] = 5.0, -10.0
+    a, quads = _photo(8, [table], cam, focal)
+    b, _ = _photo(9, [raised], cam, focal * zoom,
+                  HOLDS["thumb and finger on the short sides"])
+    card = cd.scaled(cd.card_at(a, quads[0]), zoom, SIZE)
+    live = cd.find_raised(b, card, fast=True)
+    up = cd.find_raised(b, card)
+    assert np.abs(live.quad - up.quad).max() < 4.0
+    r = cd.fit(card, up, 53.98, SIZE)
+    assert r.focal_px == pytest.approx(focal * zoom, rel=0.08)
+
+
 def test_exact_corners_give_the_exact_camera():
     """Camera tilted by 8°: the plain ratio is far off, the fit is not."""
     cam, focal = np.array([400.0, 0.12, 0.08]), 2700.0
@@ -158,7 +173,7 @@ def test_the_command_writes_the_wireframe(tmp_path, capsys):
     img, _ = _photo(32, [table, raised], cam, focal)
     photo, out = tmp_path / "photo.png", tmp_path / "wire.png"
     cv2.imwrite(str(photo), img)
-    assert cd.main([str(photo), "--overlay", str(out)]) == 0
+    assert script.main([str(photo), "--overlay", str(out)]) == 0
     assert "camera_distance_mm" in capsys.readouterr().out
     assert cv2.absdiff(cv2.imread(str(out)), img).any()
 
@@ -168,5 +183,5 @@ def test_one_card_only_is_an_error(tmp_path, capsys):
     img, _ = _photo(7, [table], cam, focal)
     p = tmp_path / "one.png"
     cv2.imwrite(str(p), img)
-    assert cd.main([str(p)]) == 1
+    assert script.main([str(p)]) == 1
     assert "2 needed" in capsys.readouterr().err

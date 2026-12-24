@@ -13,6 +13,7 @@ Provided as reusable top-level functions so the Qt entry can reuse them.
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
@@ -23,6 +24,14 @@ from aglaia.ImageBuffer import ImageBuffer, ImageType
 from aglaia.storage.db import open_db
 from aglaia.storage.persister import Persister
 from aglaia.storage.repo import ScanRepo
+
+
+def _root_meta(root) -> dict:
+    """What the capture recorded with the raw image (`camera_distance_mm`)."""
+    try:
+        return json.loads(root["meta_json"] or "{}") or {}
+    except (ValueError, TypeError):
+        return {}
 
 
 def _persist_raw(db_path: str, pipeline_version_id: int, slug: str,
@@ -427,6 +436,7 @@ def reprocess_active_scans(*, db_path: str, pipeline_version_id: int,
                     parent_node_id=root_id,
                     pipeline_version_id=pipeline_version_id, depth=0,
                 )
+                buf.meta.update(_root_meta(root))
                 chain.enqueue(buf)
                 count += 1
         finally:
@@ -671,6 +681,7 @@ def catchup_active_scans(*, db_path: str, pipeline_version_id: int,
                     parent_node_id=root_id,
                     pipeline_version_id=pipeline_version_id, depth=0,
                 )
+                buf.meta.update(_root_meta(root))
                 chain.enqueue(buf)
                 count += 1
         finally:

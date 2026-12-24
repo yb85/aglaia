@@ -103,6 +103,8 @@ META_SCHEMA: dict[str, MetaKind] = {
     "dewarp_jx": MetaKind.SCALAR,        # PageDewarper: horizontal scale ratio p98/p2 (#249)
     "dewarp_residual": MetaKind.OPAQUE,  # PageDewarper: residual mesh held-out test ({heldout_mm, applied, max_shift_mm}, #276)
     "rectify_mode": MetaKind.LABEL,      # PageRectifier: "joint" | "pair" (#257)
+    "camera_distance_mm": MetaKind.SCALAR,  # capture: measured with two cards; PageRectifier's focal prior (#391)
+    "camera_distance_measured": MetaKind.SCALAR,  # … False: the value of an earlier session, a loose prior
     "rectify_focal": MetaKind.SCALAR,    # PageRectifier: fitted focal, crop-normalised
     "rectify_fallback": MetaKind.LABEL,  # PageRectifier: why the pair ran
     "oob_pct": MetaKind.SCALAR,

@@ -133,7 +133,9 @@ class PageRectifier(PageDewarper):
                      | frozenset({"rectify_mode", "rectify_focal",
                                   "rectify_fallback"}))
     OPTIONAL_META = (PageDewarper.OPTIONAL_META
-                     | TrapezoidalCorrection.OPTIONAL_META)
+                     | TrapezoidalCorrection.OPTIONAL_META
+                     | frozenset({"camera_distance_mm",
+                                  "camera_distance_measured"}))
     # Two rows in the debug view (#322): the keystone's quad, then the
     # dewarp's controls. A quad is a keystone decision, so it sends the page
     # to the pair. A curl or a traced line belongs to the frame it was made
@@ -209,21 +211,31 @@ class PageRectifier(PageDewarper):
         self.opt = options
         self._pair_steps = None
         self._in_joint = False
+        # The camera distance of this page's capture, and whether it was
+        # measured in that session (tight prior) or only remembered (loose).
+        self._capture_mm: float | None = None
+        self._measured = False
         self._diag: dict = {}
 
     # ── the joint fit: PageDewarper with a true camera ────────────────────
 
     def _page_focal(self, analysis_dpi: float, analysis_hw) -> float:
         """The focal PRIOR in the analysis crop's units (pix2norm of the
-        padded crop: 2 / max(h, w)): the calibration's, or the one of a
-        camera at `camera_distance_mm` — f_px = D · dpi / 25.4."""
-        if self._calib_focal_px is not None:
+        padded crop: 2 / max(h, w)): the one of a camera at the distance
+        measured for this capture (two cards, #391), the calibration's, or the
+        one of a camera at the distance of the capture panel, or else at
+        `camera_distance_mm` — f_px = D · dpi / 25.4."""
+        if self._calib_focal_px is not None and not self._measured:
             return super()._page_focal(analysis_dpi, analysis_hw)
         h, w = int(analysis_hw[0]), int(analysis_hw[1])
-        return (2.0 * float(self.opt.camera_distance_mm) * float(analysis_dpi)
+        return (2.0 * float(self._capture_mm or self.opt.camera_distance_mm) * float(analysis_dpi)
                 / 25.4 / float(max(h, w)))
 
     def _build_dewarp_problem(self, img_buf):
+        meta = img_buf.meta or {}
+        distance = meta.get("camera_distance_mm")
+        self._capture_mm = float(distance) if distance else None
+        self._measured = bool(distance and meta.get("camera_distance_measured"))
         ctx, early = super()._build_dewarp_problem(img_buf)
         if not self._in_joint or ctx is None:
             return ctx, early
@@ -256,7 +268,8 @@ class PageRectifier(PageDewarper):
         ctx.params = p.astype(np.float32)
         ctx.fixed_pp = True
         self._diag = {"focal_prior": float(ctx.focal),
-                      "calibrated": self._calib_focal_px is not None,
+                      "calibrated": (self._measured
+                                     or self._calib_focal_px is not None),
                       "h_char_px": float(ctx.char_h_frac) * sh,
                       # every solve starts here: the live tuner solves again
                       # and again, and must land where one rerun lands

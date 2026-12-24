@@ -208,32 +208,55 @@ tall, which cannot show a book page.
 Lay the card **on the page**, not beside the book: the card measures the
 plane it lies on (3 cm of book at 40 cm is ~7 %). Don't hold it.
 
-## Camera distance from two cards (prototype, #391)
+## Focal length from two cards (#391)
 
-`scripts/card_distance.py` measures the distance and the focal length of a fixed
-camera from one photograph: a bank card on the table, a second one level at a
-known height above it (a box, or a third card standing on its long side,
-53.98 mm). It is not used by the app yet.
+The page rectifier needs the focal length, above all on strongly curled pages.
+For a fixed camera, `f_px = D · dpi / 25.4`: with the DPI known, the distance `D`
+from the camera to the page gives it. The capture panel shows that distance under
+the DPI.
+
+**Measure it.** In the DPI window, once the card on the table gave a DPI, click
+**Calibrate focal length (2 cards)**. The DPI is registered at once. A picture then
+shows what to do (tick **Do not show again** to skip it): stand one card on its
+long side and hold the other one flat on top of it, like a T. The live view comes
+back, finds the raised card and captures when it holds steady. Check that the green
+lines follow its edges, then click **Use this focal length**, or **Recapture**.
+Fingers may hide a part of the card, as long as a part of each side stays visible.
+
+**Type it.** Click the distance in the capture panel.
+
+| Where the distance comes from | Shown as | Prior of the rectifier |
+|---|---|---|
+| measured or typed in this session | `Distance: 412 mm` | tight (`focal_prior_sd_calibrated`) |
+| an earlier session (`camera_distance_mm` in `aglaia-config.db`) | `… (uncalibrated)` | loose (`focal_prior_sd`) |
+| never set | `Distance: 300 mm (uncalibrated)` | the step's own `camera_distance_mm` |
+
+A measured distance wins over the chessboard's focal length. An earlier session's
+does not.
+
+- **Zoom** multiplies the focal length and the DPI by the same factor, so the
+  distance does not depend on it.
+- **When the camera is moved**, measure the DPI again. After a two-card
+  measurement, the distance follows: the focal length of the camera is the same.
+  A typed distance stays as it is. Another camera or format forgets the focal
+  length, so measure again.
+- **Each capture keeps its distance** (`camera_distance_mm` and
+  `camera_distance_measured` in the metadata of the raw image), so processing it
+  again gives the same result. Imported files have none. "Fix input DPI" corrects
+  the distance together with the DPI.
+
+**Method** (`aglaia/workers/CardDistance.py`). The raised card looks larger by
+`r = D / (D - h)`, `h` = 53.98 mm. That ratio alone is wrong by 10 to 20 % when the
+camera is tilted by a few degrees, so a pinhole camera is fitted on the visible
+sides of both cards. On rendered photographs (camera at 400 mm, 170 dpi, tilted by
+about 4°), with fingers on the raised card: median error 0.4 %, at most 3.3 % when
+each side was at least 40 % visible. Not checked on real photographs yet.
+
+`scripts/card_distance.py` does the same on photographs, and writes the wireframe:
 
 ```bash
-uv run python scripts/card_distance.py photo.jpg --height 53.98
+uv run python scripts/card_distance.py table.jpg raised.jpg --height 53.98
 ```
-
-The script writes `card_distance.jpg` with the wireframe of the two cards. Look
-at it first: if a line is not on the edge of a card, take the photograph again.
-Fingers may hide a part of a card, as long as a part of each side stays visible.
-Then copy the two printed values into the page rectifier step.
-
-The raised card looks larger by `r = D / (D - h)`. That ratio alone is wrong by
-10 to 20 % when the camera is tilted by a few degrees, so the script fits a
-pinhole camera on the visible sides of both cards. Zoom multiplies the focal
-length and the DPI by the same factor: **the distance does not depend on the
-zoom**, which is why it is the value to keep.
-
-On rendered photographs (camera at 400 mm, 170 dpi, tilted by about 4°), with
-fingers on the raised card: median error of the focal length 0.4 %, at most
-3.3 % when each side was at least 40 % visible. Not checked on real photographs
-yet.
 
 ## At capture time
 

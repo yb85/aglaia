@@ -251,13 +251,13 @@ Waiting on %s:%d…
     <name>CaptureTab</name>
     <message>
         <location filename="../gui/sidebar/tabs/CaptureTab.py" line="214"/>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="450"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="461"/>
         <source>Capture</source>
         <translation>采集</translation>
     </message>
     <message>
         <location filename="../gui/sidebar/tabs/CaptureTab.py" line="234"/>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="490"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="501"/>
         <source>No camera</source>
         <translation>无摄像头</translation>
     </message>
@@ -292,149 +292,169 @@ Waiting on %s:%d…
         <translation>当前缩放下的有效扫描分辨率。点击可手动设置，或用信用卡大小的物体校准。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="286"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="277"/>
+        <source>Distance: —</source>
+        <translation>距离：—</translation>
+    </message>
+    <message>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="281"/>
+        <source>Distance from the camera to the page. It helps to flatten strongly curled pages. Click to set it manually, or measure it with two cards in the DPI calibration window.</source>
+        <translation>相机到页面的距离，有助于展平弯曲严重的页面。点击可手动设置，或在 DPI 校准窗口中用两张卡片测量。</translation>
+    </message>
+    <message>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="297"/>
         <source>Deactivate camera</source>
         <translation>停用摄像头</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="289"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="300"/>
         <source>Stop the camera and return to the picker.</source>
         <translation>停止摄像头并返回选择器。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="297"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="308"/>
         <source>Full calibration</source>
         <translation>完整校准</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="308"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="319"/>
         <source>Calibrate DPI</source>
         <translation>校准 DPI</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="311"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="322"/>
         <source>Use a credit card to anchor real-world scale.</source>
         <translation>用信用卡确定真实世界比例。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="320"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="331"/>
         <source>Zoom</source>
         <translation>缩放</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="337"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="348"/>
         <source>Rotation</source>
         <translation>旋转</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="344"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="355"/>
         <source>Apply</source>
         <translation>应用</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="355"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="366"/>
         <source>Hands-free triggers</source>
         <translation>免手持触发</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="362"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="373"/>
         <source>Deactivate voice control</source>
         <translation>停用语音控制</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="363"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="374"/>
         <source>Activate voice control</source>
         <translation>启用语音控制</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="365"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="376"/>
         <source>Toggle voice commands (say &apos;photo&apos;). Use ⌄ to choose the engine.</source>
         <translation>切换语音命令（说“photo”）。用 ⌄ 选择引擎。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="369"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="380"/>
         <source>Hands-free tracking</source>
         <translation>免手持跟踪</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="418"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="429"/>
         <source>Keyboard shortcuts</source>
         <translation>键盘快捷键</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="425"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="436"/>
         <source>Edit capture shortcuts</source>
         <translation>编辑采集快捷键</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="514"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="525"/>
         <source>below 80 DPI usual book text is barely readable</source>
         <translation>低于 80 DPI 时普通书籍文字几乎无法辨认</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="520"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="531"/>
         <source>DPI auto-updated on zoom — recalibrate for accuracy</source>
         <translation>缩放时 DPI 会自动更新 — 如需精确请重新校准</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="526"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="537"/>
         <source>below 110 dpi finer prints will be unreadable</source>
         <translation>低于 110 DPI 时更精细的印刷内容将无法辨认</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="571"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="547"/>
+        <source>Distance: {mm:.0f} mm</source>
+        <translation>距离：{mm:.0f} mm</translation>
+    </message>
+    <message>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="550"/>
+        <source>Distance: {mm:.0f} mm (uncalibrated)</source>
+        <translation>距离：{mm:.0f} mm（未校准）</translation>
+    </message>
+    <message>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="593"/>
         <source>capture</source>
         <translation>采集</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="572"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="594"/>
         <source>delete last</source>
         <translation>删除最后一张</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="573"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="595"/>
         <source>quit</source>
         <translation>退出</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="596"/>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="604"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="618"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="626"/>
         <source>none set</source>
         <translation>未设置</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="301"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="312"/>
         <source>Print the board in assets/calibration/ at 100% (not &apos;fit to page&apos;) and glue it to a rigid flat backing. Run, then tilt the board to all sides and into the frame corners across the samples; keep it still and glare-free. Last sample: hold it flat at book distance.</source>
         <translation>以 100%（而非“适合页面”）打印 assets/calibration/ 中的标定板，并粘到坚硬平整的背板上。运行后，将标定板向各方向倾斜并伸入画面四角、覆盖各采样点；保持静止且无反光。最后一个样本：在书籍距离处平举标定板。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="373"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="384"/>
         <source>Register a small pattern; briefly covering it triggers a capture.</source>
         <translation>注册一个小图案；短暂遮挡它即可触发采集。</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="393"/>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="561"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="404"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="583"/>
         <source>Heard: —</source>
         <translation>听到：—</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="499"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="510"/>
         <source>DPI: {dpi:.0f}</source>
         <translation>DPI：{dpi:.0f}</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="503"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="514"/>
         <source>DPI: {dpi:.0f} (manual)</source>
         <translation>DPI：{dpi:.0f}（手动）</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="507"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="518"/>
         <source>DPI: {dpi:.0f} (uncalibrated)</source>
         <translation>DPI：{dpi:.0f}（未校准）</translation>
     </message>
     <message>
-        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="556"/>
+        <location filename="../gui/sidebar/tabs/CaptureTab.py" line="578"/>
         <source>Heard: {text}</source>
         <translation>听到：{text}</translation>
     </message>
@@ -872,220 +892,314 @@ Waiting on %s:%d…
 <context>
     <name>DpiCalibrationDialog</name>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="232"/>
-        <location filename="../gui/CalibrationDialogs.py" line="325"/>
-        <location filename="../gui/CalibrationDialogs.py" line="346"/>
+        <location filename="../gui/CalibrationDialogs.py" line="254"/>
+        <location filename="../gui/CalibrationDialogs.py" line="357"/>
+        <location filename="../gui/CalibrationDialogs.py" line="378"/>
         <source>Calibrate DPI</source>
         <translation>校准 DPI</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="414"/>
+        <location filename="../gui/CalibrationDialogs.py" line="477"/>
         <source>Lay an ISO ID-1 card (bank or ID card) flat on the page, and take your hand away. A coloured or dark card is easiest to see. The green outline is the auto-detected card.</source>
         <translation>将一张 ISO ID-1 卡片（银行卡或身份证）平放在书页上，然后把手移开。彩色或深色的卡片最容易识别。绿色轮廓为自动检测到的卡片。</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="289"/>
+        <location filename="../gui/CalibrationDialogs.py" line="321"/>
         <source>Waiting for camera…</source>
         <translation>正在等待摄像头…</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="322"/>
+        <location filename="../gui/CalibrationDialogs.py" line="354"/>
         <source>Trace manually</source>
         <translation>手动描边</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="330"/>
+        <location filename="../gui/CalibrationDialogs.py" line="362"/>
         <source>Reset corners</source>
         <translation>重置角点</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="334"/>
+        <location filename="../gui/CalibrationDialogs.py" line="366"/>
         <source>Back to live</source>
         <translation>返回实时</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="338"/>
+        <location filename="../gui/CalibrationDialogs.py" line="370"/>
         <source>Use this DPI</source>
         <translation>使用此 DPI</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="342"/>
+        <location filename="../gui/CalibrationDialogs.py" line="374"/>
+        <location filename="../gui/CalibrationDialogs.py" line="403"/>
         <source>Recapture</source>
         <translation>重新采集</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="356"/>
+        <location filename="../gui/CalibrationDialogs.py" line="406"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="788"/>
+        <location filename="../gui/CalibrationDialogs.py" line="857"/>
         <source> · live median ≈ {med:.0f}</source>
         <translation> · 实时中位数 ≈ {med:.0f}</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="807"/>
+        <location filename="../gui/CalibrationDialogs.py" line="877"/>
         <source>Measured ≈ &lt;b&gt;{dpi:.0f} dpi&lt;/b&gt; (edge-refined){cross}. Click &lt;b&gt;Use this DPI&lt;/b&gt; to apply, or &lt;b&gt;Recapture&lt;/b&gt;.</source>
         <translation>测得 ≈ &lt;b&gt;{dpi:.0f} dpi&lt;/b&gt;（边缘精修）{cross}。点击 &lt;b&gt;使用此 DPI&lt;/b&gt; 应用，或&lt;b&gt;重新采集&lt;/b&gt;。</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="688"/>
-        <location filename="../gui/CalibrationDialogs.py" line="708"/>
+        <location filename="../gui/CalibrationDialogs.py" line="757"/>
+        <location filename="../gui/CalibrationDialogs.py" line="777"/>
         <source>No frame from camera.</source>
         <translation>摄像头无画面。</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="297"/>
+        <location filename="../gui/CalibrationDialogs.py" line="329"/>
         <source>Auto-capture when the card holds steady</source>
         <translation>卡片稳定时自动采集</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="306"/>
+        <location filename="../gui/CalibrationDialogs.py" line="338"/>
         <source>Distance (mm):</source>
         <translation>距离（mm）：</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="309"/>
+        <location filename="../gui/CalibrationDialogs.py" line="341"/>
         <source>e.g. 85.6</source>
         <translation>例如 85.6</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="317"/>
+        <location filename="../gui/CalibrationDialogs.py" line="349"/>
+        <location filename="../gui/CalibrationDialogs.py" line="395"/>
         <source>Capture now</source>
         <translation>立即采集</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="350"/>
+        <location filename="../gui/CalibrationDialogs.py" line="382"/>
         <source>Reset line</source>
         <translation>重置直线</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="353"/>
+        <location filename="../gui/CalibrationDialogs.py" line="385"/>
         <source>Back</source>
         <translation>返回</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="404"/>
+        <location filename="../gui/CalibrationDialogs.py" line="389"/>
+        <source>Calibrate focal length (2 cards)</source>
+        <translation>校准焦距（2 张卡片）</translation>
+    </message>
+    <message>
+        <location filename="../gui/CalibrationDialogs.py" line="392"/>
+        <source>OK</source>
+        <translation>确定</translation>
+    </message>
+    <message>
+        <location filename="../gui/CalibrationDialogs.py" line="398"/>
+        <source>Show the picture</source>
+        <translation>显示示意图</translation>
+    </message>
+    <message>
+        <location filename="../gui/CalibrationDialogs.py" line="400"/>
+        <source>Use this focal length</source>
+        <translation>使用此焦距</translation>
+    </message>
+    <message>
+        <location filename="../gui/CalibrationDialogs.py" line="461"/>
+        <source>Measure the DPI with a card first.</source>
+        <translation>请先用卡片测量 DPI。</translation>
+    </message>
+    <message>
+        <location filename="../gui/CalibrationDialogs.py" line="467"/>
         <source>Choose how to calibrate the scan DPI.</source>
         <translation>选择扫描 DPI 的校准方式。</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="406"/>
+        <location filename="../gui/CalibrationDialogs.py" line="469"/>
         <source>Both measure DPI at the current camera distance.</source>
         <translation>两者都在当前摄像头距离下测量 DPI。</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="441"/>
+        <location filename="../gui/CalibrationDialogs.py" line="507"/>
         <source>Click two points a known distance apart (e.g. a ruler held in the scan plane), enter that distance, then Calibrate.</source>
         <translation>点击相隔已知距离的两点（例如在扫描平面内放置的直尺），输入该距离，然后校准。</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="468"/>
+        <location filename="../gui/CalibrationDialogs.py" line="534"/>
         <source>Use a credit / ID-sized card</source>
         <translation>使用信用卡 / 身份证大小的卡片</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="469"/>
+        <location filename="../gui/CalibrationDialogs.py" line="535"/>
         <source>Lay an ISO ID-1 card on the page — auto-detected.</source>
         <translation>将一张 ISO ID-1 卡片放在书页上 — 自动检测。</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="472"/>
+        <location filename="../gui/CalibrationDialogs.py" line="538"/>
         <source>Measure a known distance on screen</source>
         <translation>在屏幕上测量已知距离</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="473"/>
+        <location filename="../gui/CalibrationDialogs.py" line="539"/>
         <source>Freeze a frame, click two points, enter the distance.</source>
         <translation>冻结一帧，点击两点，输入距离。</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="493"/>
+        <location filename="../gui/CalibrationDialogs.py" line="559"/>
         <source>No camera frame yet — wait a moment, then retry.</source>
         <translation>尚无摄像头画面 — 请稍等片刻后重试。</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="504"/>
+        <location filename="../gui/CalibrationDialogs.py" line="570"/>
         <source>Click the two endpoints of a known length.</source>
         <translation>点击已知长度的两个端点。</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="544"/>
+        <location filename="../gui/CalibrationDialogs.py" line="610"/>
         <source>Line too short — pick two points farther apart.</source>
         <translation>直线太短 — 请选择相距更远的两点。</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="554"/>
+        <location filename="../gui/CalibrationDialogs.py" line="620"/>
         <source>Measured ≈ &lt;b&gt;{dpi:.0f} dpi&lt;/b&gt; ({mm:.1f} mm / {px:.0f} px). Click &lt;b&gt;Use this DPI&lt;/b&gt; to apply, or &lt;b&gt;Recapture&lt;/b&gt;.</source>
         <translation>测得 ≈ &lt;b&gt;{dpi:.0f} dpi&lt;/b&gt;（{mm:.1f} mm / {px:.0f} px）。点击 &lt;b&gt;使用此 DPI&lt;/b&gt; 应用，或&lt;b&gt;重新采集&lt;/b&gt;。</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="588"/>
+        <location filename="../gui/CalibrationDialogs.py" line="657"/>
         <source>Looking for a card — lay an ID-1 card flat on the page.</source>
         <translation>正在寻找卡片 — 请将 ID-1 卡片平放在书页上。</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="598"/>
+        <location filename="../gui/CalibrationDialogs.py" line="667"/>
         <source>Card looks tilted or partly hidden — lay it flat on the page and take your hand away.</source>
         <translation>卡片似乎倾斜或被部分遮挡 — 请将其平放在书页上并把手移开。</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="794"/>
+        <location filename="../gui/CalibrationDialogs.py" line="863"/>
         <source>Measured ≈ &lt;b&gt;{dpi:.0f} dpi&lt;/b&gt;, but the long and short sides disagree by {pct:.1f} % — check the corners. Click &lt;b&gt;Use this DPI&lt;/b&gt; anyway, or &lt;b&gt;Recapture&lt;/b&gt;.</source>
         <translation>测得 ≈ &lt;b&gt;{dpi:.0f} dpi&lt;/b&gt;，但长边与短边相差 {pct:.1f} % — 请检查角点。仍可点击&lt;b&gt;使用此 DPI&lt;/b&gt;，或&lt;b&gt;重新拍摄&lt;/b&gt;。</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="801"/>
+        <location filename="../gui/CalibrationDialogs.py" line="871"/>
         <source>Not reliable: the long and short sides disagree by {pct:.1f} %. Lay the card flat on the page, take your hand away, and click &lt;b&gt;Recapture&lt;/b&gt;.</source>
         <translation>测量不可靠：长边与短边相差 {pct:.1f} %。请将卡片平放在书页上，把手移开，然后点击&lt;b&gt;重新拍摄&lt;/b&gt;。</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="613"/>
+        <location filename="../gui/CalibrationDialogs.py" line="899"/>
+        <source>Do not show again</source>
+        <extracomment>Height of the raised card: the other card stands on its long side.</extracomment>
+        <translation>不再显示</translation>
+    </message>
+    <message>
+        <location filename="../gui/CalibrationDialogs.py" line="913"/>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <location filename="../gui/CalibrationDialogs.py" line="931"/>
+        <source>Do not move the camera. Stand one card on its long side, and hold the other one flat on top of it, like a T. Leave a part of each side of the top card visible.</source>
+        <translation>请勿移动相机。将一张卡片以长边立起，把另一张平放在其上方，呈 T 形。上方卡片的每条边都要露出一部分。</translation>
+    </message>
+    <message>
+        <location filename="../gui/CalibrationDialogs.py" line="934"/>
+        <source>The DPI is registered.</source>
+        <translation>DPI 已保存。</translation>
+    </message>
+    <message>
+        <location filename="../gui/CalibrationDialogs.py" line="957"/>
+        <source>Hold the top card flat and centred on the standing card. The green lines must follow its edges.</source>
+        <translation>将上方卡片保持水平，并居中放在立起的卡片上。绿线应与其边缘重合。</translation>
+    </message>
+    <message>
+        <location filename="../gui/CalibrationDialogs.py" line="959"/>
+        <location filename="../gui/CalibrationDialogs.py" line="984"/>
+        <source>Looking for the raised card…</source>
+        <translation>正在查找抬高的卡片…</translation>
+    </message>
+    <message>
+        <location filename="../gui/CalibrationDialogs.py" line="989"/>
+        <source>A side of the card is hidden. Move your fingers.</source>
+        <translation>卡片有一条边被遮住，请移动手指。</translation>
+    </message>
+    <message>
+        <location filename="../gui/CalibrationDialogs.py" line="999"/>
+        <source>Card found. Hold steady…</source>
+        <translation>已找到卡片，请保持不动…</translation>
+    </message>
+    <message>
+        <location filename="../gui/CalibrationDialogs.py" line="1002"/>
+        <source>Card found. Click &lt;b&gt;Capture now&lt;/b&gt;.</source>
+        <translation>已找到卡片。请点击&lt;b&gt;立即采集&lt;/b&gt;。</translation>
+    </message>
+    <message>
+        <location filename="../gui/CalibrationDialogs.py" line="1020"/>
+        <source>The raised card was lost. Hold it steady.</source>
+        <translation>抬高的卡片已丢失，请保持不动。</translation>
+    </message>
+    <message>
+        <location filename="../gui/CalibrationDialogs.py" line="1033"/>
+        <source>Check that the green lines follow the edges of the card. If not, click &lt;b&gt;Recapture&lt;/b&gt;.</source>
+        <translation>请检查绿线是否与卡片边缘重合。如不重合，请点击&lt;b&gt;重新采集&lt;/b&gt;。</translation>
+    </message>
+    <message>
+        <location filename="../gui/CalibrationDialogs.py" line="1035"/>
+        <source>Camera at ≈ &lt;b&gt;{mm:.0f} mm&lt;/b&gt; (± {sd:.0f}).</source>
+        <translation>相机距离 ≈ &lt;b&gt;{mm:.0f} mm&lt;/b&gt;（± {sd:.0f}）。</translation>
+    </message>
+    <message>
+        <location filename="../gui/CalibrationDialogs.py" line="1039"/>
+        <source>Not sure: a side is hidden, or the card is not flat.</source>
+        <translation>结果不确定：有一条边被遮住，或卡片未放平。</translation>
+    </message>
+    <message>
+        <location filename="../gui/CalibrationDialogs.py" line="682"/>
         <source> — ≈ {med:.0f} dpi</source>
         <translation> — ≈ {med:.0f} dpi</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="620"/>
+        <location filename="../gui/CalibrationDialogs.py" line="689"/>
         <source>Card steady{dpi} — capturing…</source>
         <translation>卡片稳定{dpi} — 正在采集…</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="626"/>
+        <location filename="../gui/CalibrationDialogs.py" line="695"/>
         <source>Card steady{dpi} — auto-capturing in {secs:.1f}s (or click &lt;b&gt;Capture now&lt;/b&gt;).</source>
         <translation>卡片稳定{dpi} — {secs:.1f} 秒后自动采集（或点击&lt;b&gt;立即采集&lt;/b&gt;）。</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="631"/>
+        <location filename="../gui/CalibrationDialogs.py" line="700"/>
         <source>Card detected{dpi} — hold steady, or click &lt;b&gt;Capture now&lt;/b&gt; / &lt;b&gt;Trace manually&lt;/b&gt;.</source>
         <translation>检测到卡片{dpi} — 请保持稳定，或点击&lt;b&gt;立即采集&lt;/b&gt; / &lt;b&gt;手动描边&lt;/b&gt;。</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="661"/>
+        <location filename="../gui/CalibrationDialogs.py" line="730"/>
         <source>Looking for a card…</source>
         <translation>正在寻找卡片…</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="672"/>
+        <location filename="../gui/CalibrationDialogs.py" line="741"/>
         <source>Card looks tilted — hold it flat and square to the camera.</source>
         <translation>卡片似乎倾斜 — 请平放并与摄像头垂直。</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="677"/>
+        <location filename="../gui/CalibrationDialogs.py" line="746"/>
         <source>Hold the whole card flat in view — the outline looks off.</source>
         <translation>将整张卡片平放于视野中 — 轮廓似乎不对。</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="700"/>
+        <location filename="../gui/CalibrationDialogs.py" line="769"/>
         <source>Auto-detect lost the card on capture — switch to &lt;b&gt;Trace manually&lt;/b&gt;.</source>
         <translation>采集时自动检测丢失了卡片 — 请切换到&lt;b&gt;手动描边&lt;/b&gt;。</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="723"/>
+        <location filename="../gui/CalibrationDialogs.py" line="792"/>
         <source>Drag the 4 corners onto the card, then click &lt;b&gt;Calibrate DPI&lt;/b&gt;.</source>
         <translation>将 4 个角拖到卡片上，然后点击&lt;b&gt;校准 DPI&lt;/b&gt;。</translation>
     </message>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="737"/>
+        <location filename="../gui/CalibrationDialogs.py" line="806"/>
         <source>Corners cleared. Click 4 points or use &lt;b&gt;Back to live&lt;/b&gt;.</source>
         <translation>角点已清除。请点击 4 个点，或使用&lt;b&gt;返回实时&lt;/b&gt;。</translation>
     </message>
@@ -1350,7 +1464,7 @@ Waiting on %s:%d…
 <context>
     <name>FreehandRegistrationDialog</name>
     <message>
-        <location filename="../gui/CalibrationDialogs.py" line="861"/>
+        <location filename="../gui/CalibrationDialogs.py" line="1101"/>
         <source>Hands-free capture — register pattern</source>
         <translation>免手持采集 — 注册图案</translation>
     </message>
@@ -1466,886 +1580,906 @@ Once it sits still, click &lt;b&gt;Register&lt;/b&gt;. The tracker will use it a
 <context>
     <name>MainWindow</name>
     <message>
-        <location filename="../gui/MainWindow.py" line="293"/>
+        <location filename="../gui/MainWindow.py" line="299"/>
         <source>Aglaïa · {name}</source>
         <translation>Aglaïa · {name}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="410"/>
+        <location filename="../gui/MainWindow.py" line="416"/>
         <source>Hide side panel</source>
         <extracomment>Directories holding an export made only to hand to a plugin. The in-flight `DestinationJob`, if any.</extracomment>
         <translation>隐藏侧栏</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="469"/>
+        <location filename="../gui/MainWindow.py" line="475"/>
         <source>— (no change)</source>
         <translation>—（无变化）</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="470"/>
+        <location filename="../gui/MainWindow.py" line="476"/>
         <source>Rotate -90°</source>
         <translation>旋转 -90°</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="471"/>
+        <location filename="../gui/MainWindow.py" line="477"/>
         <source>Mirror</source>
         <translation>镜像</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="472"/>
+        <location filename="../gui/MainWindow.py" line="478"/>
         <source>Flip</source>
         <translation>翻转</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="473"/>
+        <location filename="../gui/MainWindow.py" line="479"/>
         <source>Rotate 90°</source>
         <translation>旋转 90°</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="474"/>
+        <location filename="../gui/MainWindow.py" line="480"/>
         <source>Rotate 180°</source>
         <translation>旋转 180°</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="509"/>
+        <location filename="../gui/MainWindow.py" line="515"/>
         <source>Ready. Say &apos;Scan&apos; or Press Space.</source>
         <translation>就绪。说“Scan”或按空格键。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="564"/>
+        <location filename="../gui/MainWindow.py" line="570"/>
         <source>Show side panel</source>
         <translation>显示侧栏</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="625"/>
+        <location filename="../gui/MainWindow.py" line="631"/>
         <source>Scans</source>
         <translation>扫描</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="986"/>
+        <location filename="../gui/MainWindow.py" line="992"/>
         <source>Ready. Scans loaded from project DB.</source>
         <translation>就绪。已从项目数据库加载扫描。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1316"/>
+        <location filename="../gui/MainWindow.py" line="1322"/>
         <source>Ready. All workers active.</source>
         <translation>就绪。所有工作进程已启用。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1344"/>
+        <location filename="../gui/MainWindow.py" line="1350"/>
         <source>Rotated to {deg}°</source>
         <translation>已旋转至 {deg}°</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1349"/>
         <location filename="../gui/MainWindow.py" line="1355"/>
+        <location filename="../gui/MainWindow.py" line="1361"/>
         <source>ON</source>
         <translation>开</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1349"/>
         <location filename="../gui/MainWindow.py" line="1355"/>
+        <location filename="../gui/MainWindow.py" line="1361"/>
         <source>OFF</source>
         <translation>关</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1350"/>
+        <location filename="../gui/MainWindow.py" line="1356"/>
         <source>Mirror: {state}</source>
         <translation>镜像：{state}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1356"/>
+        <location filename="../gui/MainWindow.py" line="1362"/>
         <source>Flip: {state}</source>
         <translation>翻转：{state}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1404"/>
-        <location filename="../gui/MainWindow.py" line="1457"/>
-        <location filename="../gui/MainWindow.py" line="1607"/>
-        <location filename="../gui/MainWindow.py" line="1899"/>
+        <location filename="../gui/MainWindow.py" line="1410"/>
+        <location filename="../gui/MainWindow.py" line="1463"/>
+        <location filename="../gui/MainWindow.py" line="1614"/>
+        <location filename="../gui/MainWindow.py" line="1913"/>
         <source>Capture</source>
         <translation>采集</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1408"/>
+        <location filename="../gui/MainWindow.py" line="1414"/>
         <source>Camera</source>
         <translation>摄像头</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1414"/>
+        <location filename="../gui/MainWindow.py" line="1420"/>
         <source>Default camera</source>
         <translation>默认摄像头</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1416"/>
+        <location filename="../gui/MainWindow.py" line="1422"/>
         <source>{name}  (id {cid})</source>
         <translation>{name}（ID {cid}）</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1458"/>
-        <location filename="../gui/MainWindow.py" line="1900"/>
+        <location filename="../gui/MainWindow.py" line="1464"/>
+        <location filename="../gui/MainWindow.py" line="1914"/>
         <source>Failed to start camera #{cid}: {err}</source>
         <translation>启动摄像头 #{cid} 失败：{err}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1609"/>
+        <location filename="../gui/MainWindow.py" line="1616"/>
         <source>Import</source>
         <translation>导入</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1612"/>
-        <location filename="../gui/MainWindow.py" line="3487"/>
-        <location filename="../gui/MainWindow.py" line="3507"/>
-        <location filename="../gui/MainWindow.py" line="3635"/>
+        <location filename="../gui/MainWindow.py" line="1619"/>
+        <location filename="../gui/MainWindow.py" line="3549"/>
+        <location filename="../gui/MainWindow.py" line="3569"/>
+        <location filename="../gui/MainWindow.py" line="3697"/>
         <source>Pipeline</source>
         <translation>流水线</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1614"/>
-        <location filename="../gui/MainWindow.py" line="4402"/>
+        <location filename="../gui/MainWindow.py" line="1621"/>
+        <location filename="../gui/MainWindow.py" line="4464"/>
         <source>OCR</source>
         <translation>OCR</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1616"/>
+        <location filename="../gui/MainWindow.py" line="1623"/>
         <source>Export</source>
         <translation>导出</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1631"/>
-        <location filename="../gui/MainWindow.py" line="5547"/>
-        <location filename="../gui/MainWindow.py" line="5548"/>
+        <location filename="../gui/MainWindow.py" line="1638"/>
+        <location filename="../gui/MainWindow.py" line="5609"/>
+        <location filename="../gui/MainWindow.py" line="5610"/>
         <source>Settings</source>
         <translation>设置</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2225"/>
-        <location filename="../gui/MainWindow.py" line="2235"/>
+        <location filename="../gui/MainWindow.py" line="2239"/>
+        <location filename="../gui/MainWindow.py" line="2249"/>
         <source>Zoom: {f:.2f}x</source>
         <translation>缩放：{f:.2f}x</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2414"/>
+        <location filename="../gui/MainWindow.py" line="2428"/>
         <source>Could not extract a stable pattern from that frame (only {n} keypoints). Try a busier pattern.</source>
         <translation>无法从该帧提取稳定图案（仅 {n} 个关键点）。请尝试更复杂的图案。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2380"/>
-        <location filename="../gui/MainWindow.py" line="2412"/>
+        <location filename="../gui/MainWindow.py" line="2394"/>
+        <location filename="../gui/MainWindow.py" line="2426"/>
         <source>Hands-free</source>
         <translation>免手持</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="788"/>
+        <location filename="../gui/MainWindow.py" line="794"/>
         <source>Settings…</source>
         <translation>设置…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="792"/>
+        <location filename="../gui/MainWindow.py" line="798"/>
         <source>Quit Aglaïa</source>
         <translation>退出 Aglaïa</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="795"/>
+        <location filename="../gui/MainWindow.py" line="801"/>
         <source>File</source>
         <translation>文件</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="805"/>
+        <location filename="../gui/MainWindow.py" line="811"/>
         <source>New Project…</source>
         <translation>新建项目…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="808"/>
+        <location filename="../gui/MainWindow.py" line="814"/>
         <source>Open Project…</source>
         <translation>打开项目…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="818"/>
+        <location filename="../gui/MainWindow.py" line="824"/>
         <source>Close Project</source>
         <translation>关闭项目</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="823"/>
+        <location filename="../gui/MainWindow.py" line="829"/>
         <source>View</source>
         <translation>视图</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="831"/>
+        <location filename="../gui/MainWindow.py" line="837"/>
         <source>Close Tab</source>
         <translation>关闭标签页</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="837"/>
+        <location filename="../gui/MainWindow.py" line="843"/>
         <source>Table</source>
         <translation>表格</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="838"/>
+        <location filename="../gui/MainWindow.py" line="844"/>
         <source>Grid</source>
         <translation>网格</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="839"/>
+        <location filename="../gui/MainWindow.py" line="845"/>
         <source>Gallery</source>
         <translation>画廊</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="854"/>
+        <location filename="../gui/MainWindow.py" line="860"/>
         <source>Help</source>
         <translation>帮助</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="856"/>
+        <location filename="../gui/MainWindow.py" line="862"/>
         <source>Aglaïa Documentation</source>
         <translation>Aglaïa 文档</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="860"/>
+        <location filename="../gui/MainWindow.py" line="866"/>
         <source>Report a Bug…</source>
         <translation>报告问题…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="902"/>
+        <location filename="../gui/MainWindow.py" line="908"/>
         <source>Close current project?</source>
         <translation>关闭当前项目？</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="903"/>
+        <location filename="../gui/MainWindow.py" line="909"/>
         <source>Close the current project and return to the launcher?</source>
         <translation>关闭当前项目并返回启动器？</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="929"/>
+        <location filename="../gui/MainWindow.py" line="935"/>
         <source>Loading existing scans…</source>
         <translation>正在加载现有扫描…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1240"/>
+        <location filename="../gui/MainWindow.py" line="1246"/>
         <source>Inspect · {label}</source>
         <translation>检查 · {label}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1241"/>
+        <location filename="../gui/MainWindow.py" line="1247"/>
         <source>Inspect · node {nid}</source>
         <translation>检查 · 节点 {nid}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1307"/>
+        <location filename="../gui/MainWindow.py" line="1313"/>
         <source>{frame} Workers loading {progress}…</source>
         <translation>{frame} 正在加载工作进程 {progress}…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1420"/>
+        <location filename="../gui/MainWindow.py" line="1426"/>
         <source>Activate capture</source>
         <translation>启用采集</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1619"/>
+        <location filename="../gui/MainWindow.py" line="1626"/>
         <source>Close project (⌘W)</source>
         <translation>关闭项目 (⌘W)</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1623"/>
+        <location filename="../gui/MainWindow.py" line="1630"/>
         <source>Report a bug</source>
         <translation>报告问题</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1627"/>
-        <location filename="../gui/MainWindow.py" line="4293"/>
-        <location filename="../gui/MainWindow.py" line="4360"/>
+        <location filename="../gui/MainWindow.py" line="1634"/>
+        <location filename="../gui/MainWindow.py" line="4355"/>
+        <location filename="../gui/MainWindow.py" line="4422"/>
         <source>Plugins</source>
         <translation>插件</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1852"/>
+        <location filename="../gui/MainWindow.py" line="1865"/>
         <source>Auto (widest)</source>
         <translation>自动（最宽）</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2047"/>
+        <location filename="../gui/MainWindow.py" line="2061"/>
         <source>{name} cannot be used</source>
         <translation>{name} 无法使用</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2048"/>
+        <location filename="../gui/MainWindow.py" line="2062"/>
         <source>This plugin is damaged. Remove it from the Plugins tab, or report it to whoever wrote it.</source>
         <translation>此插件已损坏。请在插件标签页中移除它，或向作者报告。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2130"/>
-        <location filename="../gui/MainWindow.py" line="2132"/>
         <location filename="../gui/MainWindow.py" line="2144"/>
+        <location filename="../gui/MainWindow.py" line="2146"/>
+        <location filename="../gui/MainWindow.py" line="2158"/>
         <source>Sending to {name}…</source>
         <translation>正在发送到 {name}…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2155"/>
+        <location filename="../gui/MainWindow.py" line="2169"/>
         <source>{name}: done.</source>
         <translation>{name}：完成。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2309"/>
+        <location filename="../gui/MainWindow.py" line="2323"/>
         <source>Voice control is not available in this build.</source>
         <translation>此构建不支持语音控制。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2381"/>
+        <location filename="../gui/MainWindow.py" line="2395"/>
         <source>Hands-free capture needs the webcam preview.</source>
         <translation>免手持采集需要摄像头预览。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2435"/>
+        <location filename="../gui/MainWindow.py" line="2449"/>
         <source>Hands-free armed ({n} keypoints) — cover pattern to capture.</source>
         <translation>免手持已就绪（{n} 个关键点）— 遮挡图案以采集。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2469"/>
+        <location filename="../gui/MainWindow.py" line="2483"/>
         <source>Hands-free disabled.</source>
         <translation>免手持已禁用。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2637"/>
+        <location filename="../gui/MainWindow.py" line="2651"/>
         <source>Voice Command Detected: {cmd}</source>
         <extracomment>What each bindable action does. One table, used by both the application-level filter and the window&apos;s own fallback.</extracomment>
         <translation>检测到语音命令：{cmd}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2165"/>
-        <location filename="../gui/MainWindow.py" line="2638"/>
-        <location filename="../gui/MainWindow.py" line="2959"/>
-        <location filename="../gui/MainWindow.py" line="3080"/>
-        <location filename="../gui/MainWindow.py" line="3085"/>
-        <location filename="../gui/MainWindow.py" line="3127"/>
-        <location filename="../gui/MainWindow.py" line="3142"/>
-        <location filename="../gui/MainWindow.py" line="3191"/>
-        <location filename="../gui/MainWindow.py" line="3242"/>
-        <location filename="../gui/MainWindow.py" line="3252"/>
+        <location filename="../gui/MainWindow.py" line="2179"/>
+        <location filename="../gui/MainWindow.py" line="2652"/>
+        <location filename="../gui/MainWindow.py" line="2972"/>
+        <location filename="../gui/MainWindow.py" line="3093"/>
+        <location filename="../gui/MainWindow.py" line="3098"/>
+        <location filename="../gui/MainWindow.py" line="3140"/>
+        <location filename="../gui/MainWindow.py" line="3155"/>
+        <location filename="../gui/MainWindow.py" line="3204"/>
+        <location filename="../gui/MainWindow.py" line="3255"/>
+        <location filename="../gui/MainWindow.py" line="3265"/>
         <source>Ready.</source>
         <translation>就绪。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="825"/>
+        <location filename="../gui/MainWindow.py" line="831"/>
         <source>Show downloader</source>
         <translation>显示下载器</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2653"/>
+        <location filename="../gui/MainWindow.py" line="2667"/>
         <source>Capture unavailable in this mode.</source>
         <translation>此模式下无法采集。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2662"/>
+        <location filename="../gui/MainWindow.py" line="2676"/>
         <source>OCR running — capture disabled until it finishes.</source>
         <translation>OCR 运行中 — 采集已禁用，直至完成。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2726"/>
+        <location filename="../gui/MainWindow.py" line="2739"/>
         <source>Captured {stem}</source>
         <translation>已采集 {stem}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2733"/>
+        <location filename="../gui/MainWindow.py" line="2746"/>
         <source>Nothing to undo.</source>
         <translation>无可撤销的操作。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2737"/>
+        <location filename="../gui/MainWindow.py" line="2750"/>
         <source>Undid scan {sid}</source>
         <translation>已撤销扫描 {sid}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2749"/>
+        <location filename="../gui/MainWindow.py" line="2762"/>
         <source>Deleted scan #{sid}</source>
         <translation>已删除扫描 #{sid}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2866"/>
+        <location filename="../gui/MainWindow.py" line="2879"/>
         <source>Export PDF</source>
         <translation>导出 PDF</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2866"/>
+        <location filename="../gui/MainWindow.py" line="2879"/>
         <source>PDF (*.pdf)</source>
         <translation>PDF (*.pdf)</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2871"/>
+        <location filename="../gui/MainWindow.py" line="2884"/>
         <source>Generating PDF ({src}, {comp})…</source>
         <translation>正在生成 PDF（{src}，{comp}）…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2937"/>
-        <location filename="../gui/MainWindow.py" line="3078"/>
-        <location filename="../gui/MainWindow.py" line="3131"/>
-        <location filename="../gui/MainWindow.py" line="3185"/>
+        <location filename="../gui/MainWindow.py" line="2950"/>
+        <location filename="../gui/MainWindow.py" line="3091"/>
+        <location filename="../gui/MainWindow.py" line="3144"/>
+        <location filename="../gui/MainWindow.py" line="3198"/>
         <source>Saved: {name}</source>
         <translation>已保存：{name}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2939"/>
+        <location filename="../gui/MainWindow.py" line="2952"/>
         <source>PDF saved — {name}</source>
         <translation>PDF 已保存 — {name}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2957"/>
+        <location filename="../gui/MainWindow.py" line="2970"/>
         <source>Failed to create PDF (no images).</source>
         <translation>创建 PDF 失败（无图像）。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2958"/>
+        <location filename="../gui/MainWindow.py" line="2971"/>
         <source>PDF export failed.</source>
         <translation>PDF 导出失败。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3016"/>
-        <location filename="../gui/MainWindow.py" line="3021"/>
-        <location filename="../gui/MainWindow.py" line="3043"/>
-        <location filename="../gui/MainWindow.py" line="3086"/>
+        <location filename="../gui/MainWindow.py" line="3029"/>
+        <location filename="../gui/MainWindow.py" line="3034"/>
+        <location filename="../gui/MainWindow.py" line="3056"/>
+        <location filename="../gui/MainWindow.py" line="3099"/>
         <source>Slim export</source>
         <translation>精简导出</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2974"/>
-        <location filename="../gui/MainWindow.py" line="3017"/>
+        <location filename="../gui/MainWindow.py" line="2987"/>
+        <location filename="../gui/MainWindow.py" line="3030"/>
         <source>Wait for the OCR pass to finish first.</source>
         <translation>请先等待 OCR 完成。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="799"/>
+        <location filename="../gui/MainWindow.py" line="805"/>
         <source>No save : project autosaves</source>
         <translation>无需保存：项目会自动保存</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="812"/>
+        <location filename="../gui/MainWindow.py" line="818"/>
         <source>Slim-down current project…</source>
         <translation>精简当前项目…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="828"/>
+        <location filename="../gui/MainWindow.py" line="834"/>
         <source>Mistral OCR jobs…</source>
         <translation>Mistral OCR 任务…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="858"/>
+        <location filename="../gui/MainWindow.py" line="864"/>
         <source>Diagnostics…</source>
         <translation>诊断…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="862"/>
+        <location filename="../gui/MainWindow.py" line="868"/>
         <source>Contact (aglaia@bibli.cc)…</source>
         <translation>联系（aglaia@bibli.cc）…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="866"/>
+        <location filename="../gui/MainWindow.py" line="872"/>
         <source>About Aglaïa</source>
         <translation>关于 Aglaïa</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1718"/>
+        <location filename="../gui/MainWindow.py" line="1725"/>
         <source>Full camera calibration isn&apos;t ready yet — use “Calibrate DPI”.</source>
         <translation>完整摄像头校准尚未就绪 — 请使用“校准 DPI”。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1794"/>
+        <location filename="../gui/MainWindow.py" line="1804"/>
         <source>Set DPI manually</source>
         <translation>手动设置 DPI</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1795"/>
+        <location filename="../gui/MainWindow.py" line="1805"/>
         <source>Scan resolution in DPI:</source>
         <translation>扫描分辨率（DPI）：</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1800"/>
+        <location filename="../gui/MainWindow.py" line="1810"/>
         <source>DPI set manually — {dpi:.0f} dpi.</source>
         <translation>已手动设置 DPI — {dpi:.0f} dpi。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2291"/>
+        <location filename="../gui/MainWindow.py" line="2305"/>
         <source>Vosk — offline</source>
         <translation>Vosk — 离线</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2314"/>
+        <location filename="../gui/MainWindow.py" line="2328"/>
         <source>The Vosk voice model isn&apos;t downloaded yet.</source>
         <translation>Vosk 语音模型尚未下载。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2334"/>
+        <location filename="../gui/MainWindow.py" line="2348"/>
         <source>Voice control</source>
         <translation>语音控制</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2337"/>
+        <location filename="../gui/MainWindow.py" line="2351"/>
         <source>Open downloader</source>
         <translation>打开下载器</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2554"/>
+        <location filename="../gui/MainWindow.py" line="2568"/>
         <source>Capture shortcuts</source>
         <translation>采集快捷键</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2555"/>
+        <location filename="../gui/MainWindow.py" line="2569"/>
         <source>Could not save: {err}</source>
         <translation>无法保存：{err}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2877"/>
+        <location filename="../gui/MainWindow.py" line="2890"/>
         <source>Generating PDF…</source>
         <translation>正在生成 PDF…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2973"/>
-        <location filename="../gui/MainWindow.py" line="2978"/>
+        <location filename="../gui/MainWindow.py" line="2986"/>
+        <location filename="../gui/MainWindow.py" line="2991"/>
         <source>Slim-down</source>
         <translation>精简</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2979"/>
+        <location filename="../gui/MainWindow.py" line="2992"/>
         <source>Wait for the pipeline to finish before slimming down.</source>
         <translation>请等待流水线完成后再精简。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2984"/>
+        <location filename="../gui/MainWindow.py" line="2997"/>
         <source>Slim-down current project</source>
         <translation>精简当前项目</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2986"/>
+        <location filename="../gui/MainWindow.py" line="2999"/>
         <source>After slimming down, the intermediate processing states are not available anymore (they can be regenerated since the originals are kept).</source>
         <translation>精简后，中间处理状态将不再可用（由于保留了原始文件，可重新生成）。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2990"/>
+        <location filename="../gui/MainWindow.py" line="3003"/>
         <source>The current view will close and re-open.</source>
         <translation>当前视图将关闭并重新打开。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2992"/>
+        <location filename="../gui/MainWindow.py" line="3005"/>
         <source>Slim down</source>
         <translation>精简</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3023"/>
+        <location filename="../gui/MainWindow.py" line="3036"/>
         <source>The pipeline is still running. Export the current DB anyway? (In-flight nodes won&apos;t be in the result.)</source>
         <translation>流水线仍在运行。仍要导出当前数据库吗？（进行中的节点不会包含在结果中。）</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3036"/>
+        <location filename="../gui/MainWindow.py" line="3049"/>
         <source>Export slimmed project</source>
         <translation>导出精简项目</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3044"/>
+        <location filename="../gui/MainWindow.py" line="3057"/>
         <source>Destination must differ from the active project.</source>
         <translation>目标位置必须不同于当前活动项目。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3047"/>
+        <location filename="../gui/MainWindow.py" line="3060"/>
         <source>Building slim project…</source>
         <translation>正在构建精简项目…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3071"/>
+        <location filename="../gui/MainWindow.py" line="3084"/>
         <source>Slim export saved: {name}
 {after_mb:.1f} MB (was {before_mb:.1f} MB) · {kept} kept, {dropped} dropped image(s)</source>
         <translation>精简导出已保存：{name}
 {after_mb:.1f} MB（原为 {before_mb:.1f} MB）· 保留 {kept} 张，丢弃 {dropped} 张图像</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3084"/>
+        <location filename="../gui/MainWindow.py" line="3097"/>
         <source>Slim export failed.</source>
         <translation>精简导出失败。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3097"/>
+        <location filename="../gui/MainWindow.py" line="3110"/>
         <source>Export Markdown</source>
         <translation>导出 Markdown</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3098"/>
+        <location filename="../gui/MainWindow.py" line="3111"/>
         <source>Markdown (*.md)</source>
         <translation>Markdown (*.md)</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3108"/>
+        <location filename="../gui/MainWindow.py" line="3121"/>
         <source>Polishing with Apple Intelligence…</source>
         <translation>正在用 Apple Intelligence 润色…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3109"/>
+        <location filename="../gui/MainWindow.py" line="3122"/>
         <source>Writing Markdown…</source>
         <translation>正在写入 Markdown…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3122"/>
+        <location filename="../gui/MainWindow.py" line="3135"/>
         <source>Markdown export failed. See the Log tab.</source>
         <translation>Markdown 导出失败。请查看日志标签页。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3126"/>
+        <location filename="../gui/MainWindow.py" line="3139"/>
         <source>Markdown export failed.</source>
         <translation>Markdown 导出失败。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3133"/>
+        <location filename="../gui/MainWindow.py" line="3146"/>
         <source>Markdown saved — {name}</source>
         <translation>Markdown 已保存 — {name}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3140"/>
+        <location filename="../gui/MainWindow.py" line="3153"/>
         <source>No OCR text to export.</source>
         <translation>没有可导出的 OCR 文本。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3141"/>
+        <location filename="../gui/MainWindow.py" line="3154"/>
         <source>Markdown export skipped — no OCR text.</source>
         <translation>已跳过 Markdown 导出 — 无 OCR 文本。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3231"/>
+        <location filename="../gui/MainWindow.py" line="3244"/>
         <source>Normalising widths (computing scales)…</source>
         <translation>正在统一宽度（计算比例）…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3240"/>
+        <location filename="../gui/MainWindow.py" line="3253"/>
         <source>Normalise: no terminal images found.</source>
         <translation>统一宽度：未找到终端图像。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3245"/>
+        <location filename="../gui/MainWindow.py" line="3258"/>
         <source>Normalising widths (writing {n} files)…</source>
         <translation>正在统一宽度（写入 {n} 个文件）…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3249"/>
+        <location filename="../gui/MainWindow.py" line="3262"/>
         <source>Normalised {n} files → {dir}/</source>
         <translation>已统一 {n} 个文件 → {dir}/</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3251"/>
+        <location filename="../gui/MainWindow.py" line="3264"/>
         <source>Normalise failed: {err}</source>
         <translation>统一宽度失败：{err}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3258"/>
+        <location filename="../gui/MainWindow.py" line="3271"/>
         <source>Error: No frame from camera.</source>
         <translation>错误：摄像头无画面。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3265"/>
+        <location filename="../gui/MainWindow.py" line="3278"/>
         <source>Calibration Mode: Capture 1/{total}</source>
         <translation>校准模式：采集 1/{total}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3272"/>
+        <location filename="../gui/MainWindow.py" line="3285"/>
         <source>Sample failed: {msg}</source>
         <translation>采样失败：{msg}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3280"/>
+        <location filename="../gui/MainWindow.py" line="3293"/>
         <source>Last one : put the board flat, at book distance</source>
         <translation>最后一个：在书籍距离处平举标定板</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3281"/>
+        <location filename="../gui/MainWindow.py" line="3294"/>
         <source>Prepare final sample: {n}/{total}</source>
         <translation>准备最终样本：{n}/{total}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3285"/>
+        <location filename="../gui/MainWindow.py" line="3298"/>
         <source>Retake ({n} more ...)</source>
         <translation>重拍（还需 {n} 次...）</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3286"/>
+        <location filename="../gui/MainWindow.py" line="3299"/>
         <source>Sample added! Capture {n}/{total}</source>
         <translation>样本已添加！采集 {n}/{total}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3291"/>
+        <location filename="../gui/MainWindow.py" line="3304"/>
         <source>Finalizing calibration... please wait.</source>
         <translation>正在完成校准…请稍候。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3306"/>
+        <location filename="../gui/MainWindow.py" line="3319"/>
         <source>Full Calibration Success! DPI: {dpi:.1f}</source>
         <translation>完整校准成功！DPI：{dpi:.1f}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3314"/>
+        <location filename="../gui/MainWindow.py" line="3327"/>
         <source>Full Calibration Failed: {msg}</source>
         <translation>完整校准失败：{msg}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3292"/>
+        <location filename="../gui/MainWindow.py" line="3305"/>
         <source>Processing…</source>
         <translation>正在处理…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="1113"/>
+        <location filename="../gui/MainWindow.py" line="1119"/>
         <source>Could not re-run this scan. See the Log tab.</source>
         <translation>无法重新运行此扫描。请查看日志标签页。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2947"/>
+        <location filename="../gui/MainWindow.py" line="2960"/>
         <source>PDF not saved: {err}</source>
         <translation>PDF 未保存：{err}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2949"/>
+        <location filename="../gui/MainWindow.py" line="2962"/>
         <source>PDF export failed — OCR layer incomplete.</source>
         <translation>PDF 导出失败 — OCR 层不完整。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2952"/>
+        <location filename="../gui/MainWindow.py" line="2965"/>
         <source>PDF not saved — exclude list: {err}</source>
         <translation>PDF 未保存——排除列表：{err}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="2954"/>
+        <location filename="../gui/MainWindow.py" line="2967"/>
         <source>PDF export failed — check the exclude list.</source>
         <translation>PDF 导出失败——请检查排除列表。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3156"/>
+        <location filename="../gui/MainWindow.py" line="3169"/>
         <source>Export OCR textpack</source>
         <translation>导出 OCR 文本包</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3157"/>
+        <location filename="../gui/MainWindow.py" line="3170"/>
         <source>Textpack (*.textpack)</source>
         <translation>文本包 (*.textpack)</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3161"/>
+        <location filename="../gui/MainWindow.py" line="3174"/>
         <source>Building OCR textpack…</source>
         <translation>正在构建 OCR 文本包…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3182"/>
+        <location filename="../gui/MainWindow.py" line="3195"/>
         <source>Textpack not saved: {err}</source>
         <translation>文本包未保存：{err}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3183"/>
+        <location filename="../gui/MainWindow.py" line="3196"/>
         <source>Textpack export failed. See the Log tab.</source>
         <translation>文本包导出失败。请查看日志标签页。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3187"/>
+        <location filename="../gui/MainWindow.py" line="3200"/>
         <source>Textpack saved — {name}</source>
         <translation>文本包已保存 — {name}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3318"/>
+        <location filename="../gui/MainWindow.py" line="3331"/>
         <source>Full calibration</source>
         <translation>完整校准</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3356"/>
+        <location filename="../gui/MainWindow.py" line="3369"/>
         <source>No webcam available.</source>
         <translation>无可用摄像头。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3388"/>
+        <location filename="../gui/MainWindow.py" line="3402"/>
         <source>DPI calibrated — {dpi:.0f} dpi.</source>
         <translation>DPI 已校准 — {dpi:.0f} dpi。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3418"/>
+        <location filename="../gui/MainWindow.py" line="3413"/>
+        <source>Focal length calibrated — camera at {mm:.0f} mm.</source>
+        <translation>焦距已校准 — 相机距离 {mm:.0f} mm。</translation>
+    </message>
+    <message>
+        <location filename="../gui/MainWindow.py" line="3445"/>
+        <source>Set the camera distance manually</source>
+        <translation>手动设置相机距离</translation>
+    </message>
+    <message>
+        <location filename="../gui/MainWindow.py" line="3446"/>
+        <source>Distance from the camera to the page, in mm:</source>
+        <translation>相机到页面的距离（mm）：</translation>
+    </message>
+    <message>
+        <location filename="../gui/MainWindow.py" line="3452"/>
+        <source>Camera distance set manually — {mm:.0f} mm.</source>
+        <translation>已手动设置相机距离 — {mm:.0f} mm。</translation>
+    </message>
+    <message>
+        <location filename="../gui/MainWindow.py" line="3480"/>
         <source>Fix input DPI</source>
         <translation>修正输入 DPI</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3426"/>
-        <location filename="../gui/MainWindow.py" line="3436"/>
-        <location filename="../gui/MainWindow.py" line="3494"/>
-        <location filename="../gui/MainWindow.py" line="3517"/>
+        <location filename="../gui/MainWindow.py" line="3488"/>
+        <location filename="../gui/MainWindow.py" line="3498"/>
+        <location filename="../gui/MainWindow.py" line="3556"/>
+        <location filename="../gui/MainWindow.py" line="3579"/>
         <source>Pipeline editor</source>
         <translation>流水线编辑器</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3427"/>
+        <location filename="../gui/MainWindow.py" line="3489"/>
         <source>No pipeline yaml path was set for this session.</source>
         <translation>本次会话未设置流水线 yaml 路径。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3437"/>
-        <location filename="../gui/MainWindow.py" line="3488"/>
+        <location filename="../gui/MainWindow.py" line="3499"/>
+        <location filename="../gui/MainWindow.py" line="3550"/>
         <source>Could not load pipeline: {err}</source>
         <translation>无法加载流水线：{err}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3455"/>
-        <location filename="../gui/MainWindow.py" line="3456"/>
+        <location filename="../gui/MainWindow.py" line="3517"/>
+        <location filename="../gui/MainWindow.py" line="3518"/>
         <source>Edit pipeline</source>
         <translation>编辑流水线</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3479"/>
+        <location filename="../gui/MainWindow.py" line="3541"/>
         <source>Pages are still in progress. Try again when they are ready.</source>
         <translation>仍有页面正在处理。请在处理完成后重试。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3495"/>
+        <location filename="../gui/MainWindow.py" line="3557"/>
         <source>Pipeline saved but no live-swap callback is wired.</source>
         <translation>流水线已保存，但未接好热切换回调。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3500"/>
+        <location filename="../gui/MainWindow.py" line="3562"/>
         <source>Applying pipeline + reprocessing…</source>
         <translation>正在应用流水线并重新处理…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3501"/>
+        <location filename="../gui/MainWindow.py" line="3563"/>
         <source>Applying pipeline…</source>
         <translation>正在应用流水线…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3518"/>
+        <location filename="../gui/MainWindow.py" line="3580"/>
         <source>Apply failed: {err}</source>
         <translation>应用失败：{err}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3520"/>
+        <location filename="../gui/MainWindow.py" line="3582"/>
         <source>Pipeline updated.</source>
         <translation>流水线已更新。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3521"/>
+        <location filename="../gui/MainWindow.py" line="3583"/>
         <source>Pipeline applied. Reprocessing started.</source>
         <translation>流水线已应用。已开始重新处理。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3522"/>
+        <location filename="../gui/MainWindow.py" line="3584"/>
         <source>Pipeline applied.</source>
         <translation>流水线已应用。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3723"/>
+        <location filename="../gui/MainWindow.py" line="3785"/>
         <source>{n} scans produced no pages. See the Log tab.</source>
         <translation>{n} 个扫描未生成页面。请查看日志标签页。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3988"/>
+        <location filename="../gui/MainWindow.py" line="4050"/>
         <source>Stopping OCR…</source>
         <translation>正在停止 OCR…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3994"/>
+        <location filename="../gui/MainWindow.py" line="4056"/>
         <source>Force rerun not wired in this build.</source>
         <translation>此构建未接入强制重跑。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="3997"/>
+        <location filename="../gui/MainWindow.py" line="4059"/>
         <source>No scans to reprocess.</source>
         <translation>没有可重新处理的扫描。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4001"/>
+        <location filename="../gui/MainWindow.py" line="4063"/>
         <source>Reprocess every active scan ({n})?
 
 This wipes every branch + intermediate node for those scans (including any page selection) and re-enqueues the raw inputs.</source>
@@ -2354,14 +2488,14 @@ This wipes every branch + intermediate node for those scans (including any page 
 这会清除这些扫描的每个分支和中间节点（包括任何页面选择），并重新将原始输入加入队列。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4008"/>
-        <location filename="../gui/MainWindow.py" line="4043"/>
         <location filename="../gui/MainWindow.py" line="4070"/>
+        <location filename="../gui/MainWindow.py" line="4105"/>
+        <location filename="../gui/MainWindow.py" line="4132"/>
         <source>Force rerun</source>
         <translation>强制重跑</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4011"/>
+        <location filename="../gui/MainWindow.py" line="4073"/>
         <source>Manual per-page tuning (deskew angle, page ROI, dewarp curl) survives a rerun — the pages come back as you corrected them. Clear it only if you want the pipeline&apos;s own estimate back.
 
 Per-page step disables are a different thing and are NOT cleared: keep using their toggles in the scans views.</source>
@@ -2370,181 +2504,181 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
 逐页禁用步骤是另一回事，不会被清除：请继续在扫描视图中使用它们的开关。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4016"/>
+        <location filename="../gui/MainWindow.py" line="4078"/>
         <source>Reprocess all</source>
         <translation>重新处理全部</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4021"/>
+        <location filename="../gui/MainWindow.py" line="4083"/>
         <source>Reprocess all and clear manual overrides</source>
         <translation>重新处理全部并清除手动覆盖</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4027"/>
+        <location filename="../gui/MainWindow.py" line="4089"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4044"/>
-        <location filename="../gui/MainWindow.py" line="4084"/>
+        <location filename="../gui/MainWindow.py" line="4106"/>
+        <location filename="../gui/MainWindow.py" line="4146"/>
         <source>Failed: {err}</source>
         <translation>失败：{err}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4050"/>
+        <location filename="../gui/MainWindow.py" line="4112"/>
         <source>Reprocessing {n} scan(s)…</source>
         <translation>正在重新处理 {n} 个扫描…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4071"/>
+        <location filename="../gui/MainWindow.py" line="4133"/>
         <source>Could not clear the manual overrides: {err}</source>
         <translation>无法清除手动覆盖：{err}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4078"/>
+        <location filename="../gui/MainWindow.py" line="4140"/>
         <source>Stop not wired in this build.</source>
         <translation>此构建未接入停止功能。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4083"/>
+        <location filename="../gui/MainWindow.py" line="4145"/>
         <source>Stop pipeline</source>
         <translation>停止流水线</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4095"/>
+        <location filename="../gui/MainWindow.py" line="4157"/>
         <source>Pipeline stopped. Dropped {n} queued item(s).</source>
         <translation>流水线已停止。丢弃了 {n} 个排队项。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4138"/>
+        <location filename="../gui/MainWindow.py" line="4200"/>
         <source>Batch submit failed: {e}</source>
         <translation>批量提交失败：{e}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4141"/>
+        <location filename="../gui/MainWindow.py" line="4203"/>
         <source>Submitted {n} Mistral batch job(s). Pull results later with &apos;Check result&apos;.</source>
         <translation>已提交 {n} 个 Mistral 批量任务。稍后用“检查结果”拉取结果。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4222"/>
+        <location filename="../gui/MainWindow.py" line="4284"/>
         <source>Checking Mistral batch job(s)…</source>
         <translation>正在检查 Mistral 批量任务…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4256"/>
+        <location filename="../gui/MainWindow.py" line="4318"/>
         <source>Cancelling {n} batch job(s)…</source>
         <translation>正在取消 {n} 个批量任务…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4273"/>
+        <location filename="../gui/MainWindow.py" line="4335"/>
         <source>Mistral jobs</source>
         <translation>Mistral 任务</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4303"/>
+        <location filename="../gui/MainWindow.py" line="4365"/>
         <source>Manage plugins…</source>
         <translation>管理插件…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4335"/>
+        <location filename="../gui/MainWindow.py" line="4397"/>
         <source>{title} cannot be opened</source>
         <translation>{title} 无法打开</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4337"/>
+        <location filename="../gui/MainWindow.py" line="4399"/>
         <source>This plugin window failed to start. See the Log tab for the reason.</source>
         <translation>此插件窗口启动失败。原因请查看日志标签页。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4368"/>
+        <location filename="../gui/MainWindow.py" line="4430"/>
         <source>Project not found: {p}</source>
         <translation>未找到项目：{p}</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4371"/>
+        <location filename="../gui/MainWindow.py" line="4433"/>
         <source>Open project?</source>
         <translation>打开项目？</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4372"/>
+        <location filename="../gui/MainWindow.py" line="4434"/>
         <source>Close the current project and open
 {p}?</source>
         <translation>关闭当前项目并打开
 {p}？</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="4409"/>
+        <location filename="../gui/MainWindow.py" line="4471"/>
         <source>OCR · loading…</source>
         <translation>OCR · 正在加载…</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5216"/>
+        <location filename="../gui/MainWindow.py" line="5278"/>
         <source>Compact table view</source>
         <translation>紧凑表格视图</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5217"/>
+        <location filename="../gui/MainWindow.py" line="5279"/>
         <source>Card grid view</source>
         <translation>卡片网格视图</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5218"/>
+        <location filename="../gui/MainWindow.py" line="5280"/>
         <source>Full-size carousel</source>
         <translation>全尺寸轮播</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5282"/>
+        <location filename="../gui/MainWindow.py" line="5344"/>
         <source>Show only the scans with a page flagged for review</source>
         <translation>仅显示含有待检查页面的扫描</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5296"/>
+        <location filename="../gui/MainWindow.py" line="5358"/>
         <source>Show selected</source>
         <translation>显示所选</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5299"/>
+        <location filename="../gui/MainWindow.py" line="5361"/>
         <source>Per-page view: each cell shows the starred (chosen) stage. Stage navigation is hidden.</source>
         <translation>逐页视图：每个单元格显示星标（选定）阶段。阶段导航已隐藏。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5585"/>
+        <location filename="../gui/MainWindow.py" line="5647"/>
         <source>Settings applied.</source>
         <translation>设置已应用。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5617"/>
-        <location filename="../gui/MainWindow.py" line="5662"/>
+        <location filename="../gui/MainWindow.py" line="5679"/>
+        <location filename="../gui/MainWindow.py" line="5724"/>
         <source>Worker processes</source>
         <translation>工作进程</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5618"/>
+        <location filename="../gui/MainWindow.py" line="5680"/>
         <source>The new worker count will apply on next startup.</source>
         <translation>新的工作进程数将在下次启动时生效。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5642"/>
+        <location filename="../gui/MainWindow.py" line="5704"/>
         <source>Theme</source>
         <translation>主题</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5643"/>
+        <location filename="../gui/MainWindow.py" line="5705"/>
         <source>Will apply on next startup.</source>
         <translation>将在下次启动时生效。</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5664"/>
+        <location filename="../gui/MainWindow.py" line="5726"/>
         <source>Don&apos;t warn again</source>
         <translation>不再警告</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5679"/>
+        <location filename="../gui/MainWindow.py" line="5741"/>
         <source>Log</source>
         <translation>日志</translation>
     </message>
     <message>
-        <location filename="../gui/MainWindow.py" line="5680"/>
+        <location filename="../gui/MainWindow.py" line="5742"/>
         <source>Console log history</source>
         <translation>控制台日志历史</translation>
     </message>
@@ -4422,30 +4556,30 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
         <translation>检测模型</translation>
     </message>
     <message>
-        <location filename="../processors/PageDewarper.py" line="731"/>
+        <location filename="../processors/PageDewarper.py" line="733"/>
         <source>Uncurl page</source>
         <translation>展平弯曲</translation>
     </message>
     <message>
-        <location filename="../processors/PageDewarper.py" line="732"/>
+        <location filename="../processors/PageDewarper.py" line="734"/>
         <source>Flattens the curve of the page near the spine.</source>
         <translation>展平书脊附近页面的弯曲。</translation>
     </message>
     <message>
-        <location filename="../processors/PageDewarper.py" line="782"/>
-        <location filename="../processors/PageRectifier.py" line="202"/>
+        <location filename="../processors/PageDewarper.py" line="784"/>
+        <location filename="../processors/PageRectifier.py" line="204"/>
         <source>Binding side</source>
         <extracomment>The camera frame a hand-set curl or a traced line belongs to: its `mode`. None = this step&apos;s own input, behind the keystone. &quot;joint&quot; = PageRectifier&apos;s camera fit (#322). An edit made in the other frame describes another surface, so it is dropped, not misread.</extracomment>
         <translation>装订侧</translation>
     </message>
     <message>
-        <location filename="../processors/PageDewarper.py" line="783"/>
-        <location filename="../processors/PageRectifier.py" line="203"/>
+        <location filename="../processors/PageDewarper.py" line="785"/>
+        <location filename="../processors/PageRectifier.py" line="205"/>
         <source>Straighten the last bends</source>
         <translation>校直剩余弯曲</translation>
     </message>
     <message>
-        <location filename="../processors/PageDewarper.py" line="784"/>
+        <location filename="../processors/PageDewarper.py" line="786"/>
         <source>Focal length</source>
         <translation>焦距</translation>
     </message>
@@ -4460,7 +4594,7 @@ Per-page step disables are a different thing and are NOT cleared: keep using the
         <translation>同时校正页面的透视和弯曲。</translation>
     </message>
     <message>
-        <location filename="../processors/PageRectifier.py" line="201"/>
+        <location filename="../processors/PageRectifier.py" line="203"/>
         <source>Camera distance (mm)</source>
         <translation>相机距离（毫米）</translation>
     </message>
@@ -4704,7 +4838,7 @@ Image…</source>
     <name>ScansDpiTab</name>
     <message>
         <location filename="../gui/ScansDpiTab.py" line="111"/>
-        <location filename="../gui/ScansDpiTab.py" line="396"/>
+        <location filename="../gui/ScansDpiTab.py" line="406"/>
         <source>Fix input DPI</source>
         <translation>修正输入 DPI</translation>
     </message>
@@ -4754,7 +4888,7 @@ Image…</source>
         <translation>点击编辑</translation>
     </message>
     <message>
-        <location filename="../gui/ScansDpiTab.py" line="397"/>
+        <location filename="../gui/ScansDpiTab.py" line="407"/>
         <source>{n} page(s) could not be read from their PDF again. Their DPI is updated but the image is not. See the Log tab.</source>
         <translation>{n} 页无法再次从其 PDF 读取。其 DPI 已更新但图像未更新。请查看日志标签页。</translation>
     </message>

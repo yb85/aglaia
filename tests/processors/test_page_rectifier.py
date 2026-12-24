@@ -288,3 +288,32 @@ def test_a_manual_quad_sends_the_page_to_the_pair(curled):
     assert out.meta["rectify_mode"] == "pair"
     assert out.meta["rectify_fallback"] == "manual_quad"
     assert "quad" in out.meta.get("manual", [])
+
+
+def test_the_distance_of_the_capture_sets_the_focal_prior():
+    """#391: measured → tight prior at that distance, before the chessboard's
+    focal; remembered from an earlier session → same start, loose prior."""
+    from aglaia.processors.PageRectifier import PageRectifier
+    step = PageRectifier.__new__(PageRectifier)
+    step.opt = type("O", (), {"camera_distance_mm": 300.0})()
+    step._calib_focal_px = None
+    step._capture_mm, step._measured = None, False
+    default = step._page_focal(150.0, (1200, 800))
+    step._capture_mm = 450.0
+    assert step._page_focal(150.0, (1200, 800)) == pytest.approx(1.5 * default)
+    step._calib_focal_px, step._measured = 1.0, True      # chessboard: ignored
+    assert step._page_focal(150.0, (1200, 800)) == pytest.approx(1.5 * default)
+
+
+def test_the_distance_reaches_the_fit_through_the_meta(curled):
+    sc, rend = curled
+    seen = []
+    for meta in ({}, {"camera_distance_mm": 420.0, "camera_distance_measured": True},
+                 {"camera_distance_mm": 420.0, "camera_distance_measured": False}):
+        proc = gh.build_processor(next(
+            s for s in _steps("book_curved_joint") if s["processor"] == "PageRectifier"))
+        buf = ImageBuffer(rend.image, ImageType.COLOR, dpi=rend.dpi)
+        buf.meta.update(meta)
+        proc._build_dewarp_problem(buf)
+        seen.append((proc._capture_mm, proc._measured))
+    assert seen == [(None, False), (420.0, True), (420.0, False)]

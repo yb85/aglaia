@@ -1143,7 +1143,9 @@ anchors) with three changes:
   (`lm_solver.Objective(fixed_pp=True)`);
 - the **focal is free** (`lm_solver.FocalFree`: one extra global, ln f, under
   an L2 prior). The prior: the calibration through `crop_focal` when there is
-  one (`focal_prior_sd_calibrated`, 0.05), else a camera at
+  one (`focal_prior_sd_calibrated`, 0.05) — or, before it, the camera distance
+  measured for the capture (`camera_distance_mm` meta, #391, same tight prior;
+  loose when it comes from an earlier session) —, else a camera at
   `camera_distance_mm` (300) from the page, f_px = D · dpi / 25.4
   (`focal_prior_sd`, 0.3 in ln f);
 - **vertical evidence is required** (`margin_shear_cost` 0: pitch free):

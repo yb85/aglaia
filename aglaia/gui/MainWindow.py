@@ -259,6 +259,12 @@ def _pipeline_rows(pdef: Optional[dict]) -> tuple[list[str], list[dict]]:
 
 
 class MainWindow(QMainWindow):
+    # Focal length in px at zoom = 1.0, measured with two cards (#391). Kept
+    # besides the distance: it stays true when the camera is moved and the DPI
+    # measured again.
+    _focal_base: Optional[float] = None
+    _distance_mm: Optional[float] = None    # camera distance set in this session
+
     # Broadcast: per-layout selected stage / visibility changed in DB.
     # All three scan views subscribe and resync their UI. Single source
     # of truth = `branches` table; one signal per kind of change.
@@ -1494,6 +1500,7 @@ class MainWindow(QMainWindow):
         # The next camera is a new session — possibly a new distance, so a new
         # DPI. Arm the prompt again.
         self._dpi_prompted = False
+        self._focal_base = None
         ct = getattr(self, "_capture_tab", None)
         if ct is not None and hasattr(ct, "set_preview_pixmap"):
             # Cleanly toggle off any hands-free trigger before tearing
@@ -1718,6 +1725,7 @@ class MainWindow(QMainWindow):
             "Full camera calibration isn't ready yet — use “Calibrate DPI”."))
         ct.btn_dpi_calibrate.clicked.connect(self.calibrate_dpi)
         ct.dpi_label.clicked.connect(self._prompt_manual_dpi)
+        ct.distance_label.clicked.connect(self._prompt_manual_distance)
         ct.btn_freehand.clicked.connect(self._on_freehand_clicked)
         ct.btn_apply_transform.clicked.connect(self._apply_selected_transform)
         ct.zoom_slider.valueChanged.connect(self._on_zoom_slider)
@@ -1763,6 +1771,8 @@ class MainWindow(QMainWindow):
                        calibrated=self._dpi_base is not None, manual=False)
         except Exception:
             pass
+        ct.set_distance(self.camera_distance_mm(),
+                        calibrated=self._distance_mm is not None)
         return ct
 
     def _refresh_dpi_readout(self) -> None:
@@ -1820,6 +1830,9 @@ class MainWindow(QMainWindow):
             self.args.options["general"]["input_dpi"] = self.effective_dpi()
         except Exception:
             pass
+        # The camera was moved: the focal length is the same, the distance not.
+        if self._focal_base is not None:
+            self._set_distance(self._focal_base * 25.4 / self._dpi_base)
         # Next session starts from this value, flagged uncalibrated (#208).
         from aglaia.app_data import db as _cfg
         _cfg.remember_capture_dpi(self.effective_dpi())
@@ -1876,6 +1889,7 @@ class MainWindow(QMainWindow):
         """Stop the current webcam and start a fresh one on ``cam_id`` with
         the given AVFoundation format index (None = auto). Re-wires the
         preview, overlay, and transform; re-probes the zoom range."""
+        self._focal_base = None      # another camera or format, another focal
         old = getattr(self, "webcam_thread", None)
         if old is not None:
             try:
@@ -2674,6 +2688,7 @@ class MainWindow(QMainWindow):
 
         # The dpi the panel shows: it follows the live camera zoom (#392).
         capture_dpi = self.effective_dpi()
+        raw_meta = self._distance_meta()
 
         # Convert BGR → RGB (the chain expects RGB)
         rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
@@ -2698,6 +2713,7 @@ class MainWindow(QMainWindow):
                 pipeline_version_id=self.pipeline_version_id,
                 step_idx=0, step_name=None, processor_name=None,
                 branch_label=None, depth=0, filestem=filestem, image_id=image_id,
+                meta=raw_meta or None,
             )
             scan_repo.set_root(scan_id, root_node_id)
 
@@ -2717,6 +2733,7 @@ class MainWindow(QMainWindow):
             parent_node_id=int(root_node_id),
             pipeline_version_id=self.pipeline_version_id, depth=0,
         )
+        buf.meta.update(raw_meta)
         self.processing_queue.put(buf)
         self.current_idx = max(self.current_idx, scan_idx + 1)
         self.status_label.setText(self.tr("Captured {stem}").format(stem=filestem))
@@ -3368,6 +3385,7 @@ class MainWindow(QMainWindow):
             parent=self,
         )
         dlg.calibration_committed.connect(self._on_dpi_calibration_committed)
+        dlg.focal_committed.connect(self._on_focal_committed)
         dlg.finished.connect(lambda _r: setattr(self, "_dpi_dialog", None))
         self._dpi_dialog = dlg
         dlg.show()
@@ -3384,6 +3402,54 @@ class MainWindow(QMainWindow):
         self.toast(self.tr("DPI calibrated — {dpi:.0f} dpi.").format(dpi=float(dpi)))
         # The dialog auto-closes on `accept()`; nothing more to do here.
 
+
+    def _on_focal_committed(self, focal_px: float, zoom: float) -> None:
+        self._focal_base = float(focal_px) / max(float(zoom), 1e-6)
+        if not self._dpi_base:
+            return
+        # Zoom changes the focal length and the DPI alike: the distance is the
+        # ratio of their values at zoom 1.
+        self._set_distance(self._focal_base * 25.4 / self._dpi_base)
+        self.toast(self.tr("Focal length calibrated — camera at {mm:.0f} mm.").format(
+            mm=self._distance_mm))
+
+    def _set_distance(self, mm: float) -> None:
+        """Camera distance of this session, remembered for the next one."""
+        self._distance_mm = float(mm)
+        from aglaia.app_data import db as _cfg
+        _cfg.remember_camera_distance(self._distance_mm)
+        ct = getattr(self, "_capture_tab", None)
+        if ct is not None and hasattr(ct, "set_distance"):
+            ct.set_distance(self._distance_mm, calibrated=True)
+
+    def camera_distance_mm(self) -> float:
+        """Distance from the camera to the page: set in this session, else the
+        last one set, else 300 mm (the page rectifier's default)."""
+        from aglaia.app_data import db as _cfg
+        return self._distance_mm or _cfg.camera_distance_default() or 300.0
+
+    def _distance_meta(self) -> dict:
+        """What a capture records of the camera distance. Nothing while it was
+        never set: the pipeline's own default applies."""
+        from aglaia.app_data import db as _cfg
+        measured = self._distance_mm is not None
+        if not measured and _cfg.camera_distance_default() is None:
+            return {}
+        return {"camera_distance_mm": self.camera_distance_mm(),
+                "camera_distance_measured": measured}
+
+    def _prompt_manual_distance(self) -> None:
+        """Let the user type the camera distance (the readout is clickable)."""
+        from PySide6.QtWidgets import QInputDialog
+        val, ok = QInputDialog.getDouble(
+            self, self.tr("Set the camera distance manually"),
+            self.tr("Distance from the camera to the page, in mm:"),
+            self.camera_distance_mm(), 100.0, 2000.0, 0)
+        if not ok:
+            return
+        self._focal_base = None      # the typed value wins over the cards
+        self._set_distance(val)
+        self.toast(self.tr("Camera distance set manually — {mm:.0f} mm.").format(mm=val))
 
     def effective_dpi(self) -> float:
         """Current scan DPI = the calibrated base (at zoom 1.0) scaled by the

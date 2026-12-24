@@ -6,6 +6,14 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Focal length calibration with two cards**, in the DPI window: after the DPI, hold
+  a card flat on a second one standing on its long side. It helps to flatten strongly
+  curled pages (#391).
+- **The camera distance in the capture panel**, under the DPI. Click it to type a value.
+  It is remembered for the next session.
+
 ### Fixed
 
 - **Some strongly curled pages came out too large** (up to 12 % on our test
