@@ -15,6 +15,7 @@ tall — the whole remap came out scaled by ref_h / ref_w, and the node was
 still stamped 300 dpi. A 1289x533 page landed at 520x224.
 """
 import numpy as np
+import pytest
 
 from aglaia.processors.PageDewarper import PageDewarper
 
@@ -91,6 +92,56 @@ def test_zoom_is_one_when_the_fit_fell_back_to_rough_dims():
 def test_zoom_ignores_degenerate_dims():
     assert PageDewarper._scale_zoom((1.1, 0.0), (1.1, 1.9)) == 1.0
     assert PageDewarper._scale_zoom((1.1, 1.9), (1.1, -1.0)) == 1.0
+
+
+@pytest.mark.parametrize("drift", [4.403 / 1.965, 12.0, 1 / 2.6, 1 / 12.0])
+def test_a_large_drift_of_the_page_unit_is_corrected(drift):
+    """#387: the fitted page drifted by more than a factor 2, both sides
+    alike (page and distance scaled together: the same image). The output
+    keeps the measured height; it was clipped, 12 % too large at 2.24."""
+    rough_w, rough_h = 1.3, 1.965
+    page_w, page_h = rough_w * drift * 0.9, rough_h * drift   # 0.9: real fits
+    zoom = PageDewarper._scale_zoom((rough_w, rough_h), (page_w, page_h))
+    params = _params()
+    params[6:8] = 0.0       # a flat sheet: the width is the page's own
+    _pts, _shp, w, h, _ws, _hs = PageDewarper._sample_grid(
+        2758, 1569, params=params, page_dims_w=page_w, page_dims_h=page_h,
+        decimate=4, zoom=zoom, focal=1.3)
+    assert abs(h - 0.5 * rough_h * 2758) <= 4
+    assert w < 1.2 * 0.5 * rough_w * 2758
+
+
+def test_an_absurd_page_is_contained():
+    """A page 100 times too flat: following its height would ask for a remap
+    100 times too wide."""
+    rough, page = (1.3, 1.965), (1.3, 0.01965)
+    zoom = PageDewarper._scale_zoom(rough, page)
+    assert zoom == PageDewarper._ZOOM_MAX
+    _pts, _shp, w, h, _ws, _hs = PageDewarper._sample_grid(
+        2758, 1569, params=_params(), page_dims_w=page[0], page_dims_h=page[1],
+        decimate=4, zoom=zoom, focal=1.3)
+    assert w < 3 * 0.5 * rough[0] * 2758 and h < 0.5 * rough[1] * 2758
+
+
+@pytest.mark.parametrize("scale, reasons, height", [
+    ((3.0, 3.0), None, 1.0),                        # the unit drifted
+    ((1.0, 3.0), ["dewarp:page_size"], 1.5),        # the height is wrong
+])
+def test_only_a_clipped_page_is_flagged(monkeypatch, scale, reasons, height):
+    """Through the step: the fitted page is replaced by a scaled rough page
+    (the remap then reads outside the crop: `max_oob` is lifted)."""
+    from aglaia.processors import sheet_models
+    from aglaia.processors.PageDewarper import DewarpOption
+    from tests.processors.test_dewarp_lm_backend import BASE, _buf
+    monkeypatch.setattr(
+        sheet_models, "get_page_dims_model",
+        lambda _c, rough, _p, **_k: np.asarray(rough) * scale)
+    out = PageDewarper(DewarpOption(**{
+        **BASE, "max_oob": 1e9, "review_max_stretch": 1e9})).process(_buf("left"))
+    rp = out.meta["replay_params"]
+    measured = 0.5 * rp["model_dims"][1] * max(rp["src_shape"])
+    assert out.buffer.shape[0] == pytest.approx(height * measured, abs=16)
+    assert out.meta.get("review_reasons") == reasons
 
 
 def test_zoom_is_clamped():

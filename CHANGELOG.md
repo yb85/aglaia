@@ -6,6 +6,14 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Some strongly curled pages came out too large** (up to 12 % on our test
+  photographs) next to their facing page. The size correction now follows the page
+  height measured in the image without a fixed limit. When the estimated page shape
+  is really wrong, the size stays bounded and the page is flagged for review.
+  Pages already processed keep their size until you process them again (#387).
+
 ## [1.0.2] — 2026-12-23
 
 ### Added
