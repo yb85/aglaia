@@ -2666,18 +2666,14 @@ class MainWindow(QMainWindow):
             return
 
         # Apply Undistortion if available
-        current_dpi = None
         if self.calibration:
             mtx = self.calibration["mtx"]
             dist = self.calibration["dist"]
-            # Use the zoom-scaled effective DPI rather than the raw
-            # calibration value, so DPI tracks the live camera zoom.
-            current_dpi = self.effective_dpi()
             # Same geometry as the DPI calibration dialog measures in.
             frame = CaptureUndistorter(mtx, dist)(frame)
 
-        input_dpi = self.args.options["general"].get("input_dpi", 100.0)
-        capture_dpi = float(current_dpi or input_dpi)
+        # The dpi the panel shows: it follows the live camera zoom (#392).
+        capture_dpi = self.effective_dpi()
 
         # Convert BGR → RGB (the chain expects RGB)
         rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)

@@ -218,9 +218,14 @@ shared with the DPI dialog):
 2. The same remap as `cv2.undistort(frame, mtx, dist, None, newcameramtx)`.
 3. Writes the raw frame as `.jpg`.
 4. Stamps DPI EXIF via PIL `.save(dpi=(dpi, dpi))`.
-5. Builds `ImageBuffer(rgb_frame, dpi=current_dpi or args.input_dpi or 100.0, ...)`.
+5. Builds `ImageBuffer(rgb_frame, dpi=self.effective_dpi(), ...)`: the DPI
+   shown in the capture panel, which follows the camera zoom, with or without a
+   camera calibration (#392).
 
-The calibration DPI overrides `--input-dpi` when both are present.
+A DPI measured or typed in the session overrides `--input-dpi`.
+
+Known limit: the camera matrix does not record the zoom it was measured at.
+Calibrate at the zoom you scan with (#392).
 
 ## Camera matrix into PageDewarper
 
