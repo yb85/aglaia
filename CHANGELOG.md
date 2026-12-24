@@ -13,6 +13,9 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   height measured in the image without a fixed limit. When the estimated page shape
   is really wrong, the size stays bounded and the page is flagged for review.
   Pages already processed keep their size until you process them again (#387).
+- **A capture taken after a zoom change was stored with the old dpi** when the camera
+  had no chessboard calibration. The scan now gets the dpi shown in the capture
+  panel (#392).
 
 ## [1.0.2] — 2026-12-23
 
