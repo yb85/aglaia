@@ -255,8 +255,13 @@ def before_after(conn, sid: int, w: int = 760, nudge: int = 0):
 with full_project(ATH) as conn:
     s1 = scan_by_stem(conn, "athanase_150")         # the landing-page scan
 
-    # Heavy-curl before/after (scan 1 has the spine bulge + hand).
-    b, a = before_after(conn, s1)
+    # The hero slider (scan 1 has the spine bulge + hand): the same card as
+    # the others, twice the pixels (it is shown larger).
+    b, a = before_after(conn, s1, w=1520)
+    save(b, "hero-before.jpg", q=72)
+    save(a, "hero-after.jpg", q=72)
+    # The heavy-curl card shows the other spread, so no picture appears twice.
+    b, a = before_after(conn, other_scan(conn, s1))
     save(b, "curl-before.jpg")
     save(a, "curl-after.jpg")
 
@@ -299,11 +304,6 @@ with full_project(AUG) as conn:
 
 with full_project(BAL) as conn:
     s = scan_by_stem(conn, "balthasar-theologique-iii_100")
-    # The hero slider: the same card, twice the pixels (it is shown larger).
-    b, a = before_after(conn, s, w=1520)
-    save(b, "hero-before.jpg", q=72)
-    save(a, "hero-after.jpg", q=72)
-    # "Medium mode" shows the other spread, so no picture appears twice.
     b, a = before_after(conn, other_scan(conn, s))
     save(b, "lit-before.jpg")
     save(a, "lit-after.jpg")
