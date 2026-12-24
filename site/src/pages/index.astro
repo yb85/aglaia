@@ -268,14 +268,15 @@ const pic = (name: string) => {
       <!-- SPEED / COMPUTE -->
       <section class="speed">
         <div class="speed__copy reveal">
-          <h2>Take full advantage of your <span>computing power</span></h2>
-          <p>Flattening a curved page is a fitting problem, and fitting is where
-            the time goes. Aglaïa solves it with a
-            <span>Levenberg–Marquardt optimizer</span> written for this problem
-            in particular: analytic Jacobians instead of finite differences, and
-            a Hessian whose <b>sparse arrowhead structure</b> is exploited
-            rather than ignored — so each iteration costs a fraction of the
-            general-purpose solve, and there are far fewer of them.</p>
+          <h2>Up to 350 pages per minute <span>on your own computer</span></h2>
+          <p>Flattening a curved page takes a lot of calculation: the shape of
+            the paper and the position of the camera have to be found from the
+            text itself. Aglaïa has a <span>Levenberg–Marquardt solver</span> just
+            for this. It takes about a tenth of a second per page on one
+            processor core, and several cores work at once.</p>
+          <p>The method is explained step by step in the
+            <a href="https://github.com/yb85/aglaia/blob/main/docs/technical_paper/page_rectifier.pdf">technical
+            paper</a> (if you like maths).</p>
           <p class="speed__quip">No idea what I am talking about?
             <b>IT&rsquo;S FAST</b> 🔥🔥🔥</p>
         </div>
@@ -1349,6 +1350,7 @@ aglaia run ~/scans/*.jpg            # headless batch</code></pre>
       .speed__copy p { color: #a6b6c8; line-height: 1.6; margin-top: 16px; font-size: 1.05rem; }
       .speed__copy p span { color: #8fd0ff; font-weight: 600;
             text-shadow: 0 0 14px rgba(143,208,255,.55), 0 0 34px rgba(143,208,255,.30); }
+      .speed__copy p a { color: #8fd0ff; text-decoration: underline; text-underline-offset: 3px; }
       .bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 22px; }
       .bar__head { display: flex; justify-content: space-between; align-items: baseline;
             gap: 12px; margin-bottom: 7px; }
