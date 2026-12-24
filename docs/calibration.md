@@ -212,13 +212,14 @@ plane it lies on (3 cm of book at 40 cm is ~7 %). Don't hold it.
 
 The page rectifier needs the focal length, above all on strongly curled pages.
 For a fixed camera, `f_px = D · dpi / 25.4`: with the DPI known, the distance `D`
-from the camera to the page gives it. The capture panel shows that distance under
+from the lens to the page gives it (the card lying on the page, not the raised one). The capture panel shows that distance under
 the DPI.
 
 **Measure it.** In the DPI window, once the card on the table gave a DPI, click
 **Calibrate focal length (2 cards)**. The DPI is registered at once. A picture then
 shows what to do (tick **Do not show again** to skip it): stand one card on its
-long side and hold the other one flat on top of it, like a T. The live view comes
+long side, in the same place as the first one (on the page, not on the table beside
+the book), and hold the other one flat on top of it, like a T. The live view comes
 back, finds the raised card and captures when it holds steady. Check that the green
 lines follow its edges, then click **Use this focal length**, or **Recapture**.
 Fingers may hide a part of the card, as long as a part of each side stays visible.

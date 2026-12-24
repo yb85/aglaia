@@ -1099,8 +1099,8 @@ Waiting on %s:%d…
     </message>
     <message>
         <location filename="../gui/CalibrationDialogs.py" line="931"/>
-        <source>Do not move the camera. Stand one card on its long side, and hold the other one flat on top of it, like a T. Leave a part of each side of the top card visible.</source>
-        <translation>请勿移动相机。将一张卡片以长边立起，把另一张平放在其上方，呈 T 形。上方卡片的每条边都要露出一部分。</translation>
+        <source>Do not move the camera. Stand one card on its long side, in the same place as the first one, and hold the other card flat on top of it, like a T. Leave a part of each side of the top card visible.</source>
+        <translation>请勿移动相机。在第一张卡片原来的位置，将一张卡片以长边立起，把另一张平放在其上方，呈 T 形。上方卡片的每条边都要露出一部分。</translation>
     </message>
     <message>
         <location filename="../gui/CalibrationDialogs.py" line="934"/>

@@ -928,9 +928,9 @@ class DpiCalibrationDialog(QDialog):
         self._stack.setCurrentIndex(self._PAGE_FOCAL_HELP)
         self._hide_all_actions()
         self._caption.setText(self.tr(
-            "Do not move the camera. Stand one card on its long side, and hold "
-            "the other one flat on top of it, like a T. Leave a part of each "
-            "side of the top card visible."))
+            "Do not move the camera. Stand one card on its long side, in the "
+            "same place as the first one, and hold the other card flat on top "
+            "of it, like a T. Leave a part of each side of the top card visible."))
         self._set_status(self.tr("The DPI is registered."), COLOR_FONT_MUTED)
         self._btn_help_ok.show()
         self._btn_help_ok.setFocus()
