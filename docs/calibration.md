@@ -208,6 +208,33 @@ tall, which cannot show a book page.
 Lay the card **on the page**, not beside the book: the card measures the
 plane it lies on (3 cm of book at 40 cm is ~7 %). Don't hold it.
 
+## Camera distance from two cards (prototype, #391)
+
+`scripts/card_distance.py` measures the distance and the focal length of a fixed
+camera from one photograph: a bank card on the table, a second one level at a
+known height above it (a box, or a third card standing on its long side,
+53.98 mm). It is not used by the app yet.
+
+```bash
+uv run python scripts/card_distance.py photo.jpg --height 53.98
+```
+
+The script writes `card_distance.jpg` with the wireframe of the two cards. Look
+at it first: if a line is not on the edge of a card, take the photograph again.
+Fingers may hide a part of a card, as long as a part of each side stays visible.
+Then copy the two printed values into the page rectifier step.
+
+The raised card looks larger by `r = D / (D - h)`. That ratio alone is wrong by
+10 to 20 % when the camera is tilted by a few degrees, so the script fits a
+pinhole camera on the visible sides of both cards. Zoom multiplies the focal
+length and the DPI by the same factor: **the distance does not depend on the
+zoom**, which is why it is the value to keep.
+
+On rendered photographs (camera at 400 mm, 170 dpi, tilted by about 4°), with
+fingers on the raised card: median error of the focal length 0.4 %, at most
+3.3 % when each side was at least 40 % visible. Not checked on real photographs
+yet.
+
 ## At capture time
 
 If `<APP_DATA>/camera_params.json` exists, `MainWindow.capture()`
