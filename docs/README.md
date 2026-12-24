@@ -11,6 +11,7 @@ Detailed docs for the Aglaïa project. Start at the project root `CLAUDE.md` for
 | [pipeline.md](./pipeline.md) | YAML pipeline schema, template substitution, default pipeline annotated |
 | [processors-review.md](./processors-review.md) | **Architecture review** — where processors bleed into each other, what the pipeline still keys on a processor's NAME, and the processor-protocol plan (REQUIRES/PROVIDES, EDITABLE, render_debug, summary) |
 | [processors.md](./processors.md) | DPIfixer, SkewFinder, PageDetector, Binarizer, PageDewarper — options, behavior, extension points, **drop-in user plugins** |
+| [technical_paper/](./technical_paper/README.md) | **The page rectifier explained** — a self-contained paper ([PDF](./technical_paper/page_rectifier.pdf)): camera and sheet model, cost, Levenberg–Marquardt solver, accuracy |
 | [imagebuffer.md](./imagebuffer.md) | Standard image envelope, meta keys, write logic |
 | [gui.md](./gui.md) | Capture GUI (aglaia), threads, key/voice bindings, calibration buttons |
 | [calibration.md](./calibration.md) | Camera calibration workflow, DPI calibration, camera_params.json |
