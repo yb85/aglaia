@@ -272,6 +272,17 @@ class CaptureTab(QWidget):
                     "credit-card-sized object."))
         outer.addWidget(self.dpi_label, 0, Qt.AlignmentFlag.AlignHCenter)
 
+        # Camera-to-page distance: it gives the page rectifier the focal length.
+        # Same behaviour as the DPI readout (`set_distance`).
+        self.distance_label = _ClickableLabel(self.tr("Distance: —"))
+        self.distance_label.setObjectName("DistanceReadout")
+        self.distance_label.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.distance_label.setToolTip(
+            self.tr("Distance from the camera to the page. It helps to flatten "
+                    "strongly curled pages. Click to set it manually, or measure "
+                    "it with two cards in the DPI calibration window."))
+        outer.addWidget(self.distance_label, 0, Qt.AlignmentFlag.AlignHCenter)
+
         # Resolution-quality caption — warns when the live DPI is too low for
         # legible book text. Hidden at adequate DPI; updated by `set_dpi`.
         self.dpi_warning = QLabel("")
@@ -529,6 +540,17 @@ class CaptureTab(QWidget):
             self.dpi_warning.setVisible(True)
         else:
             self.dpi_warning.setVisible(False)
+
+    def set_distance(self, mm: float, calibrated: bool) -> None:
+        """Update the camera distance readout, like `set_dpi`."""
+        if calibrated:
+            text = self.tr("Distance: {mm:.0f} mm")
+            style = f"color: {COLOR_FONT_PRIMARY}; font-weight: 600;"
+        else:
+            text = self.tr("Distance: {mm:.0f} mm (uncalibrated)")
+            style = f"color: {COLOR_FONT_MUTED};"
+        self.distance_label.setText(text.format(mm=mm))
+        self.distance_label.setStyleSheet(style)
 
     # ── Voice engine menu ─────────────────────────────────────────
     def set_voice_engines(self, engines, current=None) -> None:

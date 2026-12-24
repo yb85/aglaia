@@ -52,6 +52,7 @@ KEY_WORKERS_RAM_WARN_DISMISSED = "workers_ram_warn_dismissed"  # bool
 KEY_VOICE_AT_STARTUP = "voice_at_startup"  # bool
 KEY_CAPTURE_SOUND = "capture_sound"    # bool — a sound for each capture
 KEY_INPUT_DPI = "input_dpi"            # float — capture DPI default; the last one set wins (#208)
+KEY_CAMERA_DISTANCE = "camera_distance_mm"  # float — the same for the camera distance; 0 = never set (#391)
 KEY_CAMERA_TRANSFORMS = "camera_transforms"  # {camera name: "90+mirror+flip"} — the rig stays put between projects
 KEY_VIEW_MODE = "scans_view_mode"      # "list" | "grid" | "gallery"
 KEY_KEYBINDINGS = "keybindings"        # {action: [seq, …]} — QKeySequence
@@ -120,6 +121,7 @@ KEY_MISTRAL_SAME_LINE = "mistral_same_line"  # bool — at markdown export, spli
 KEY_MISTRAL_HEADERS = "mistral_headers"  # bool — at markdown export, wrap the
                                    # page's running head / number in <header>/
                                    # <footer> tags (else keep them inline).
+KEY_FOCAL_HELP_HIDDEN = "focal_help_hidden"  # bool — "do not show again" on the two-card picture
 KEY_PDF_JBIG2 = "export_jbig2"         # bool — how the Export tab starts
 KEY_PDF_OCR_LAYER = "pdf_ocr_layer"    # bool — the same, once a project has OCR
 KEY_PDF_MATCH_PAGE = "pdf_match_page"  # {"on": bool, "valign": str, "halign": str}
@@ -143,6 +145,7 @@ BUILTIN_DEFAULTS: dict[str, Any] = {
     KEY_VOICE_AT_STARTUP: False,
     KEY_CAPTURE_SOUND: False,
     KEY_INPUT_DPI: 100.0,
+    KEY_CAMERA_DISTANCE: 0.0,
     KEY_VIEW_MODE: "grid",
     KEY_KEYBINDINGS: {},
     KEY_DISABLE_TIP_BUTTONS: False,
@@ -162,6 +165,7 @@ BUILTIN_DEFAULTS: dict[str, Any] = {
     KEY_MISTRAL_FOOTNOTES: "numeric",
     KEY_MISTRAL_HEADERS: True,
     KEY_MISTRAL_SAME_LINE: False,
+    KEY_FOCAL_HELP_HIDDEN: False,
     KEY_PDF_JBIG2: False,
     KEY_PDF_OCR_LAYER: True,
     KEY_PDF_MATCH_PAGE: {"on": False, "valign": "auto", "halign": "center"},
@@ -272,6 +276,25 @@ def remember_capture_dpi(dpi: float) -> None:
     try:
         with session() as conn:
             set(conn, KEY_INPUT_DPI, float(dpi))
+    except Exception:
+        pass
+
+
+def camera_distance_default() -> float | None:
+    """The camera distance (mm) a session starts from: the last one measured
+    or typed, else None. Shown as "(uncalibrated)", like the DPI."""
+    try:
+        with session() as conn:
+            return float(get(conn, KEY_CAMERA_DISTANCE, 0.0) or 0.0) or None
+    except Exception:
+        return None
+
+
+def remember_camera_distance(mm: float) -> None:
+    """Store `mm` as the next session's camera distance. Best-effort."""
+    try:
+        with session() as conn:
+            set(conn, KEY_CAMERA_DISTANCE, float(mm))
     except Exception:
         pass
 

@@ -119,10 +119,11 @@ def _page(w=400, h=300):
     return img
 
 
-def _detect(manual=None, frame=None, **opts):
+def _detect(manual=None, frame=None, meta=None, **opts):
     """Returns (children, proc). `process` hands back the child list."""
     buf = ImageBuffer(_page(), ImageType.COLOR, dpi=300.0)
     buf.filestem = "page"
+    buf.meta.update(meta or {})
     if manual is not None:
         payload = {"layouts": manual}
         if frame:
@@ -206,3 +207,11 @@ def test_each_child_carries_the_frame_centre_as_its_principal_point():
     for kid in kids:
         x, y, _w, _h = kid.meta["parent_crop_xywh"]
         assert kid.meta["principal_point"] == [[200.0 - x, 150.0 - y]]
+
+
+def test_each_child_keeps_the_camera_distance_of_the_capture():
+    """#391: the page rectifier reads it, after the crop."""
+    meta = {"camera_distance_mm": 420.0, "camera_distance_measured": True}
+    kids, _ = _detect(meta=meta)
+    assert len(kids) == 2
+    assert all(meta.items() <= kid.meta.items() for kid in kids)

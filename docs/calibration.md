@@ -208,6 +208,57 @@ tall, which cannot show a book page.
 Lay the card **on the page**, not beside the book: the card measures the
 plane it lies on (3 cm of book at 40 cm is ~7 %). Don't hold it.
 
+## Focal length from two cards (#391)
+
+The page rectifier needs the focal length, above all on strongly curled pages.
+For a fixed camera, `f_px = D · dpi / 25.4`: with the DPI known, the distance `D`
+from the lens to the page gives it (the card lying on the page, not the raised one). The capture panel shows that distance under
+the DPI.
+
+**Measure it.** In the DPI window, once the card on the table gave a DPI, click
+**Calibrate focal length (2 cards)**. The DPI is registered at once. A picture then
+shows what to do (tick **Do not show again** to skip it): stand one card on its
+long side, in the same place as the first one (on the page, not on the table beside
+the book), and hold the other one flat on top of it, like a T. The live view comes
+back, finds the raised card and captures when it holds steady. Check that the green
+lines follow its edges, then click **Use this focal length**, or **Recapture**.
+Fingers may hide a part of the card, as long as a part of each side stays visible.
+
+**Type it.** Click the distance in the capture panel.
+
+| Where the distance comes from | Shown as | Prior of the rectifier |
+|---|---|---|
+| measured or typed in this session | `Distance: 412 mm` | tight (`focal_prior_sd_calibrated`) |
+| an earlier session (`camera_distance_mm` in `aglaia-config.db`) | `… (uncalibrated)` | loose (`focal_prior_sd`) |
+| never set | `Distance: 300 mm (uncalibrated)` | the step's own `camera_distance_mm` |
+
+A measured distance wins over the chessboard's focal length. An earlier session's
+does not.
+
+- **Zoom** multiplies the focal length and the DPI by the same factor, so the
+  distance does not depend on it.
+- **When the camera is moved**, measure the DPI again. After a two-card
+  measurement, the distance follows: the focal length of the camera is the same.
+  A typed distance stays as it is. Another camera or format forgets the focal
+  length, so measure again.
+- **Each capture keeps its distance** (`camera_distance_mm` and
+  `camera_distance_measured` in the metadata of the raw image), so processing it
+  again gives the same result. Imported files have none. "Fix input DPI" corrects
+  the distance together with the DPI.
+
+**Method** (`aglaia/workers/CardDistance.py`). The raised card looks larger by
+`r = D / (D - h)`, `h` = 53.98 mm. That ratio alone is wrong by 10 to 20 % when the
+camera is tilted by a few degrees, so a pinhole camera is fitted on the visible
+sides of both cards. On rendered photographs (camera at 400 mm, 170 dpi, tilted by
+about 4°), with fingers on the raised card: median error 0.4 %, at most 3.3 % when
+each side was at least 40 % visible. Not checked on real photographs yet.
+
+`scripts/card_distance.py` does the same on photographs, and writes the wireframe:
+
+```bash
+uv run python scripts/card_distance.py table.jpg raised.jpg --height 53.98
+```
+
 ## At capture time
 
 If `<APP_DATA>/camera_params.json` exists, `MainWindow.capture()`
@@ -218,9 +269,14 @@ shared with the DPI dialog):
 2. The same remap as `cv2.undistort(frame, mtx, dist, None, newcameramtx)`.
 3. Writes the raw frame as `.jpg`.
 4. Stamps DPI EXIF via PIL `.save(dpi=(dpi, dpi))`.
-5. Builds `ImageBuffer(rgb_frame, dpi=current_dpi or args.input_dpi or 100.0, ...)`.
+5. Builds `ImageBuffer(rgb_frame, dpi=self.effective_dpi(), ...)`: the DPI
+   shown in the capture panel, which follows the camera zoom, with or without a
+   camera calibration (#392).
 
-The calibration DPI overrides `--input-dpi` when both are present.
+A DPI measured or typed in the session overrides `--input-dpi`.
+
+Known limit: the camera matrix does not record the zoom it was measured at.
+Calibrate at the zoom you scan with (#392).
 
 ## Camera matrix into PageDewarper
 

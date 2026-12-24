@@ -21,6 +21,10 @@ Two dialogs live here:
       canvas so the user can outline the card themselves. A
       **Calibrate** button finalises the trace.
 
+  Once the DPI is measured with a card, **Calibrate focal length (2 cards)**
+  goes on with the live view: the same card and a second one make a T, and the
+  larger look of the raised card gives the focal length (#391).
+
 * :class:`FreehandRegistrationDialog` — thin modal wrapper around
   :class:`aglaia.gui.FreehandTab.FreehandRegistrationTab` so the SIFT
   freehand-capture setup also lives in a self-contained popup rather
@@ -38,7 +42,7 @@ from typing import TYPE_CHECKING, Callable, Optional
 
 import cv2
 import numpy as np
-from PySide6.QtCore import Qt, QSize, QTimer, Signal
+from PySide6.QtCore import QPointF, Qt, QSize, QTimer, Signal
 from PySide6.QtGui import QColor, QDoubleValidator, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton,
@@ -89,9 +93,14 @@ class _LivePreviewLabel(QLabel):
         self.setMinimumHeight(360)
         self._frame: Optional[np.ndarray] = None
         self._quad: Optional[np.ndarray] = None
+        self._card = None            # CardDistance.Card: only its visible sides
 
     def set_frame(self, bgr: Optional[np.ndarray]) -> None:
         self._frame = bgr
+        self.update()
+
+    def set_card(self, card) -> None:
+        self._card = card
         self.update()
 
     def set_quad(self, quad: Optional[np.ndarray]) -> None:
@@ -125,6 +134,18 @@ class _LivePreviewLabel(QLabel):
                 x0, y0 = pts[i]
                 x1, y1 = pts[(i + 1) % 4]
                 p.drawLine(int(x0), int(y0), int(x1), int(y1))
+        if self._card is not None:
+            def at(q) -> QPointF:
+                return QPointF(dx + q[0] * scale, dy + q[1] * scale)
+            quad, ends = self._card.quad, self._card.ends
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            p.setPen(QPen(QColor("#22c55e"), 1, Qt.PenStyle.DashLine))
+            for i in range(4):
+                p.drawLine(at(quad[i]), at(quad[(i + 1) % 4]))
+            p.setPen(QPen(QColor("#22c55e"), 4))
+            for (a, b), used in zip(ends, self._card.used):
+                if used:
+                    p.drawLine(at(a), at(b))
         p.end()
 
 
@@ -215,6 +236,7 @@ class DpiCalibrationDialog(QDialog):
     """Medium modal: method picker → (card live/trace) OR (ruler measure)."""
 
     calibration_committed = Signal(float, float, float, object, object)
+    focal_committed = Signal(float, float)      # focal length (px), zoom
 
     REFRESH_MS = 60          # live preview tick (~16 Hz)
     DETECT_MS = 400          # card-detect tick (~2.5 Hz)
@@ -272,6 +294,14 @@ class DpiCalibrationDialog(QDialog):
         self._stack = QStackedWidget()
         v.addWidget(self._stack, 1)
 
+        # Focal length with two cards: the card of the DPI step (as seen on
+        # the table), the zoom at that time, and the raised card.
+        self._focal_stage = False
+        self._table_card = None
+        self._table_zoom = 1.0
+        self._raised_live = None
+        self._pending_focal: Optional[tuple[float, float]] = None
+
         self._stack.addWidget(self._build_picker_page())     # 0
 
         self._live_preview = _LivePreviewLabel()             # 1
@@ -285,6 +315,8 @@ class DpiCalibrationDialog(QDialog):
         self._ruler = _LineMeasureLabel()                    # 3
         self._ruler.on_change = self._on_ruler_points_changed
         self._stack.addWidget(self._ruler)
+
+        self._stack.addWidget(self._build_focal_help())      # 4
 
         self._status = QLabel(self.tr("Waiting for camera…"))
         self._status.setStyleSheet(
@@ -353,6 +385,24 @@ class DpiCalibrationDialog(QDialog):
         self._btn_to_picker = QPushButton(self.tr("Back"))
         self._btn_to_picker.clicked.connect(self._on_back_to_picker)
 
+        # Focal length stage.
+        self._btn_focal = QPushButton(self.tr("Calibrate focal length (2 cards)"))
+        self._btn_focal.setEnabled(False)
+        self._btn_focal.clicked.connect(self._on_focal)
+        self._btn_help_ok = QPushButton(self.tr("OK"))
+        self._btn_help_ok.setStyleSheet(_PRIMARY_QSS)
+        self._btn_help_ok.clicked.connect(self._on_focal_help_ok)
+        self._btn_focal_capture = QPushButton(self.tr("Capture now"))
+        self._btn_focal_capture.setStyleSheet(_PRIMARY_QSS)
+        self._btn_focal_capture.clicked.connect(self._on_focal_capture)
+        self._btn_focal_help = QPushButton(self.tr("Show the picture"))
+        self._btn_focal_help.clicked.connect(self._show_focal_help)
+        self._btn_focal_confirm = QPushButton(self.tr("Use this focal length"))
+        self._btn_focal_confirm.setStyleSheet(_PRIMARY_QSS)
+        self._btn_focal_confirm.clicked.connect(self._on_focal_confirm)
+        self._btn_focal_retry = QPushButton(self.tr("Recapture"))
+        self._btn_focal_retry.clicked.connect(self._show_focal_live)
+
         self._btn_cancel = QPushButton(self.tr("Cancel"))
         self._btn_cancel.clicked.connect(self.reject)
 
@@ -364,8 +414,11 @@ class DpiCalibrationDialog(QDialog):
         for b in (self._btn_capture_refine, self._btn_trace_manual,
                   self._btn_back, self._btn_reset, self._btn_calibrate,
                   self._btn_confirm, self._btn_recapture,
+                  self._btn_help_ok, self._btn_focal_capture,
+                  self._btn_focal_confirm, self._btn_focal_retry,
+                  self._btn_focal_help,
                   self._btn_ruler_calibrate, self._btn_ruler_reset,
-                  self._btn_to_picker):
+                  self._btn_to_picker, self._btn_focal):
             row.addWidget(b)
         row.addStretch(1)
         sep = QFrame()
@@ -388,15 +441,25 @@ class DpiCalibrationDialog(QDialog):
         self._detect_timer.timeout.connect(self._tick_detect)
 
     # ── view state ──────────────────────────────────────────────────
-    _PAGE_PICKER, _PAGE_LIVE, _PAGE_MANUAL, _PAGE_RULER = 0, 1, 2, 3
+    _PAGE_PICKER, _PAGE_LIVE, _PAGE_MANUAL, _PAGE_RULER, _PAGE_FOCAL_HELP = range(5)
 
     def _hide_all_actions(self) -> None:
         for w in (self._chk_auto, self._dist_row, self._btn_capture_refine,
                   self._btn_trace_manual, self._btn_calibrate, self._btn_reset,
                   self._btn_back, self._btn_confirm, self._btn_recapture,
                   self._btn_ruler_calibrate, self._btn_ruler_reset,
-                  self._btn_to_picker):
+                  self._btn_to_picker, self._btn_focal, self._btn_help_ok,
+                  self._btn_focal_capture, self._btn_focal_confirm,
+                  self._btn_focal_retry, self._btn_focal_help):
             w.hide()
+
+    def _show_focal_button(self) -> None:
+        """Shown with the card method, active once a DPI can be used."""
+        ready = (self._pending_quad is not None and self._btn_confirm.isEnabled())
+        self._btn_focal.setEnabled(ready)
+        self._btn_focal.setToolTip("" if ready else self.tr(
+            "Measure the DPI with a card first."))
+        self._btn_focal.show()
 
     def _show_picker(self) -> None:
         self._stack.setCurrentIndex(self._PAGE_PICKER)
@@ -418,6 +481,7 @@ class DpiCalibrationDialog(QDialog):
         self._btn_capture_refine.show()
         self._btn_trace_manual.show()
         self._btn_to_picker.show()
+        self._show_focal_button()
 
     def _show_manual_buttons(self) -> None:
         self._stack.setCurrentIndex(self._PAGE_MANUAL)
@@ -433,6 +497,8 @@ class DpiCalibrationDialog(QDialog):
         self._btn_confirm.setEnabled(True)
         self._btn_confirm.show()
         self._btn_recapture.show()
+        if self._method == "card":
+            self._show_focal_button()
 
     def _show_ruler(self) -> None:
         self._stack.setCurrentIndex(self._PAGE_RULER)
@@ -570,6 +636,9 @@ class DpiCalibrationDialog(QDialog):
 
     def _tick_detect(self) -> None:
         if self._live_frame is None:
+            return
+        if self._focal_stage:
+            self._tick_focal()
             return
         try:
             from aglaia.workers.CreditCardDPI import detect_card
@@ -797,6 +866,7 @@ class DpiCalibrationDialog(QDialog):
                 ).format(dpi=self._pending_dpi, pct=pct), _COLOR_HINT_WARN)
                 return
             self._btn_confirm.setEnabled(False)
+            self._show_focal_button()
             self._set_status(self.tr(
                 "Not reliable: the long and short sides disagree by {pct:.1f} %. "
                 "Lay the card flat on the page, take your hand away, and "
@@ -808,16 +878,186 @@ class DpiCalibrationDialog(QDialog):
             "Click <b>Use this DPI</b> to apply, or <b>Recapture</b>."
         ).format(dpi=self._pending_dpi, cross=cross))
 
+    # ── focal length with two cards (#391) ───────────────────────────
+    #: Height of the raised card: the other card stands on its long side.
+    CARD_HEIGHT_MM = 53.98
+    MAX_CARD_MOVE = 0.02     # of the card's size between two ticks = steady
+
+    def _zoom(self) -> float:
+        return max(float(getattr(self._webcam, "current_zoom", 1.0)), 1e-6)
+
+    def _build_focal_help(self) -> QWidget:
+        from PySide6.QtSvgWidgets import QSvgWidget
+
+        from aglaia.assets import asset_path
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(0, 0, 0, 0)
+        picture = QSvgWidget(str(asset_path("help", "two_cards.svg")))
+        picture.renderer().setAspectRatioMode(Qt.AspectRatioMode.KeepAspectRatio)
+        lay.addWidget(picture, 1)
+        self._chk_help_hidden = QCheckBox(self.tr("Do not show again"))
+        lay.addWidget(self._chk_help_hidden)
+        return page
+
+    def _on_focal(self) -> None:
+        """Register the DPI, then go on with the focal length."""
+        if self._pending_dpi is None or self._pending_quad is None:
+            return
+        from aglaia.app_data import db as cfg
+        from aglaia.workers.CardDistance import card_at
+        self._table_card = card_at(self._captured_frame, self._pending_quad)
+        self._table_zoom = self._zoom()
+        self._emit_dpi()
+        self._focal_stage = True
+        self._btn_cancel.setText(self.tr("Close"))    # the DPI is kept
+        self._live_preview.set_quad(None)
+        try:
+            with cfg.session() as conn:
+                hidden = bool(cfg.get(conn, cfg.KEY_FOCAL_HELP_HIDDEN, False))
+        except Exception:
+            hidden = False
+        self._chk_help_hidden.setChecked(hidden)
+        if hidden:
+            self._show_focal_live()
+        else:
+            self._show_focal_help()
+
+    def _show_focal_help(self) -> None:
+        self._detect_timer.stop()
+        self._stack.setCurrentIndex(self._PAGE_FOCAL_HELP)
+        self._hide_all_actions()
+        self._caption.setText(self.tr(
+            "Do not move the camera. Stand one card on its long side, in the "
+            "same place as the first one, and hold the other card flat on top "
+            "of it, like a T. Leave a part of each side of the top card visible."))
+        self._set_status(self.tr("The DPI is registered."), COLOR_FONT_MUTED)
+        self._btn_help_ok.show()
+        self._btn_help_ok.setFocus()
+
+    def _on_focal_help_ok(self) -> None:
+        from aglaia.app_data import db as cfg
+        try:
+            with cfg.session() as conn:
+                cfg.set(conn, cfg.KEY_FOCAL_HELP_HIDDEN,
+                        self._chk_help_hidden.isChecked())
+        except Exception:
+            pass
+        self._show_focal_live()
+
+    def _show_focal_live(self) -> None:
+        self._stack.setCurrentIndex(self._PAGE_LIVE)
+        self._captured_frame = None
+        self._raised_live = None
+        self._pending_focal = None
+        self._steady_ticks = 0
+        self._hide_all_actions()
+        self._live_preview.set_card(None)
+        self._caption.setText(self.tr(
+            "Hold the top card flat and centred on the standing card. The green "
+            "lines must follow its edges."))
+        self._set_status(self.tr("Looking for the raised card…"), COLOR_FONT_MUTED)
+        self._chk_auto.show()
+        self._btn_focal_capture.setEnabled(False)
+        self._btn_focal_capture.show()
+        self._btn_focal_help.show()
+        self._preview_timer.start(self.REFRESH_MS)
+        self._detect_timer.start(self.DETECT_MS)
+
+    def _table_at_zoom(self):
+        """The table card as the camera would see it at the present zoom."""
+        from aglaia.workers.CardDistance import scaled
+        h, w = self._live_frame.shape[:2]
+        return scaled(self._table_card, self._zoom() / self._table_zoom, (w, h))
+
+    def _tick_focal(self) -> None:
+        from aglaia.workers.CardDistance import find_raised, side_hidden
+        try:
+            card = find_raised(self._live_frame, self._table_at_zoom(), fast=True)
+        except Exception:
+            card = None
+        before, self._raised_live = self._raised_live, card
+        self._live_preview.set_card(card)
+        self._btn_focal_capture.setEnabled(card is not None)
+        if card is None:
+            self._steady_ticks = 0
+            self._set_status(self.tr("Looking for the raised card…"), COLOR_FONT_MUTED)
+            return
+        if side_hidden(card):
+            self._steady_ticks = 0
+            self._set_status(self.tr(
+                "A side of the card is hidden. Move your fingers."), _COLOR_HINT_WARN)
+            return
+        size = float(np.linalg.norm(card.quad[2] - card.quad[0]))
+        steady = (before is not None and
+                  float(np.abs(card.quad - before.quad).max()) < self.MAX_CARD_MOVE * size)
+        self._steady_ticks = self._steady_ticks + 1 if steady else 0
+        if self._chk_auto.isChecked():
+            if self._steady_ticks >= self.STEADY_TICKS:
+                self._on_focal_capture()
+                return
+            self._set_status(self.tr("Card found. Hold steady…"), COLOR_BG_TOGGLE_ON)
+        else:
+            self._set_status(self.tr(
+                "Card found. Click <b>Capture now</b>."), COLOR_FONT_PRIMARY)
+
+    def _on_focal_capture(self) -> None:
+        """Freeze the frame, measure, and let the user check the lines."""
+        from aglaia.workers.CardDistance import find_raised, fit, side_hidden
+        if self._live_frame is None:
+            return
+        frame = self._live_frame.copy()
+        self._steady_ticks = 0
+        h, w = frame.shape[:2]
+        table = self._table_at_zoom()
+        try:
+            card = find_raised(frame, table)
+            result = fit(table, card, self.CARD_HEIGHT_MM, (w, h)) if card else None
+        except (ValueError, np.linalg.LinAlgError):
+            result = None
+        if result is None:
+            self._set_status(self.tr(
+                "The raised card was lost. Hold it steady."), _COLOR_HINT_WARN)
+            return
+        self._preview_timer.stop()
+        self._detect_timer.stop()
+        self._captured_frame = frame
+        self._pending_focal = (result.focal_px, self._zoom())
+        self._live_preview.set_frame(frame)
+        self._live_preview.set_card(card)
+        self._hide_all_actions()
+        self._btn_focal_confirm.show()
+        self._btn_focal_confirm.setFocus()
+        self._btn_focal_retry.show()
+        self._caption.setText(self.tr(
+            "Check that the green lines follow the edges of the card. If not, "
+            "click <b>Recapture</b>."))
+        text = self.tr("Camera at ≈ <b>{mm:.0f} mm</b> (± {sd:.0f}).").format(
+            mm=result.distance_mm, sd=2 * result.distance_sd_mm)
+        if side_hidden(card) or result.rms_px > 3.0:
+            self._set_status(text + " " + self.tr(
+                "Not sure: a side is hidden, or the card is not flat."), _COLOR_HINT_WARN)
+        else:
+            self._set_status(text, COLOR_BG_TOGGLE_ON)
+
+    def _on_focal_confirm(self) -> None:
+        if self._pending_focal is not None:
+            self.focal_committed.emit(*self._pending_focal)
+            self.accept()
+
     def _on_confirm(self) -> None:
         if self._pending_dpi is None:
             return
+        self._emit_dpi()
+        self.accept()
+
+    def _emit_dpi(self) -> None:
         zoom = float(getattr(self._webcam, "current_zoom", 1.0))
         base_dpi = self._pending_dpi / max(zoom, 1e-6)
         self.calibration_committed.emit(
             float(self._pending_dpi), float(base_dpi), float(zoom),
             self._captured_frame, self._pending_quad,
         )
-        self.accept()
 
     def _on_recapture(self) -> None:
         self._pending_dpi = None

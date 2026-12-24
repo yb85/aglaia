@@ -108,3 +108,34 @@ def test_setting_the_dpi_remembers_it_but_the_next_session_is_uncalibrated(
     assert nxt.effective_dpi() == 310.0
     assert nxt._dpi_base is None
     assert nxt.prompt_dpi_if_uncalibrated() is True
+
+
+@pytest.mark.parametrize("calibrated", [False, True])
+def test_a_capture_after_a_zoom_gets_the_dpi_of_the_panel(qapp, monkeypatch, calibrated):
+    """150 dpi measured at 1x, zoom at 2x: the scan is stored at 300 (#392)."""
+    import sys
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    import numpy as np
+
+    module = sys.modules[MainWindow.__module__]
+    for name in ("db_session", "Persister", "ScanRepo", "CaptureUndistorter"):
+        monkeypatch.setattr(module, name, MagicMock())
+    module.CaptureUndistorter.return_value.side_effect = lambda frame: frame
+    module.ScanRepo.return_value.get.return_value = {"idx": 1}
+    module.ScanRepo.return_value.create.return_value = 1
+    module.Persister.return_value.persist_node.return_value = 1
+    window = MagicMock(calibration={"mtx": None, "dist": None} if calibrated else None,
+                       _ocr_worker=None, current_idx=0, slug_name="s",
+                       pipeline_version_id=1, _dpi_base=150.0)
+    window.args.options = {"general": {"input_dpi": 150.0}}
+    window.webcam_thread = SimpleNamespace(
+        current_zoom=2.0, get_frame=lambda: np.zeros((8, 8, 3), np.uint8))
+    window._current_zoom = lambda: MainWindow._current_zoom(window)
+    window.effective_dpi = lambda: MainWindow.effective_dpi(window)
+
+    MainWindow.capture(window)
+
+    assert module.ScanRepo.return_value.create.call_args.kwargs["capture_dpi"] == 300.0
+    assert window.processing_queue.put.call_args.args[0].dpi == 300.0

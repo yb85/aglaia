@@ -1502,6 +1502,10 @@ class PageDetector(AbstractImageProcessor):
                 int(fx2 - fx1), int(fy2 - fy1),
             ]
             l_buf.meta["principal_point"] = [[_ppx - fx1, _ppy - fy1]]
+            # The camera distance is the same for both pages (#391).
+            for key in ("camera_distance_mm", "camera_distance_measured"):
+                if key in input_buf.meta:
+                    l_buf.meta[key] = input_buf.meta[key]
 
             # NOTE: We do NOT write here; the chain owns persistence.
             input_buf.children.append(l_buf)

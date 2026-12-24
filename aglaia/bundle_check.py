@@ -19,7 +19,8 @@ import sys
 
 #: feature → modules, on every platform.
 COMMON: dict[str, tuple[str, ...]] = {
-    "window": ("PySide6.QtWidgets", "PySide6.QtSvg", "qdarktheme", "darkdetect"),
+    "window": ("PySide6.QtWidgets", "PySide6.QtSvg", "PySide6.QtSvgWidgets",
+               "qdarktheme", "darkdetect"),
     "page processing": ("cv2", "scipy.optimize", "scipy.interpolate", "doxapy",
                         "page_dewarp.dewarp"),
     "pdf": ("pikepdf", "pypdfium2", "PIL.TiffImagePlugin"),
